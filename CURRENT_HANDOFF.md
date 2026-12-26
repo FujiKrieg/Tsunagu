@@ -1093,7 +1093,7 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 ### CI de Tsunagu e estado dos forks
 - Tsunagu branch `work/windows-desktop`, HEAD `cf800379778f203fbe5727455e336363bcb35322`: CI run `52024936592` — `completed/success`. Sandbox Gradle, backend Go build/vet/test e cross-compile para Windows, macOS e Linux (x64/ARM64) passaram.
 - Tsunagu PR #1 permanece aberta e em draft, base `main`, head `work/windows-desktop`. Não mesclar.
-- Os commits funcionais auditados permanecem Moku `d6f15be958f73fc29513044b97dd9f42dd318ebc` e Tsunagu `d6f15be958f73fc29513044b97dd9f42dd318ebc`? **Não usar este campo para identificar build**; o manifesto do Setup deverá registrar os SHAs reais compilados. A mudança de isolamento descrita acima é Moku-only; Tsunagu não recebeu alteração funcional neste marco.
+- Moku SHA que contém o hardening de isolamento e passou no teste Rust Windows: `08b1b6f39da58c35e89537f7c0a4d6c33d6a696d`. Tsunagu SHA exato cuja CI passou neste checkpoint: `cf800379778f203fbe5727455e336363bcb35322`. A mudança de isolamento descrita acima é Moku-only; Tsunagu não recebeu alteração funcional neste marco.
 
 ### Perfil manual e próximos gates
 - Para manter um perfil Moku Test preexistente, iniciar o aplicativo de teste definindo `MOKU_TEST_TSUNAGU_DATA_DIR` para o caminho isolado pretendido. Não reutilizar `TSUNAGU_DATA_DIR` para isso, pois essa variável pertence ao Moku normal.
