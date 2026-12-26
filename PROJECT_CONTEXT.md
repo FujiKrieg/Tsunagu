@@ -4572,3 +4572,22 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - O componente agora usa um contador de geração para ignorar resultados assíncronos obsoletos e invalida a geração ao desmontar. Ao mudar o ID da obra, cancela a busca global anterior, zera erros/resultados e atualiza a consulta para o novo título. Ao reconstruir candidatos da mesma obra, preserva a URL selecionada quando ela continua disponível e reindexa os resultados globais.
 - Moku commit `4c741922197d4ac5bf0f75fb1216c193e3994a53`; Desktop Validation run `52009434001`: **completed/success** — Svelte/TypeScript, traduções, unit tests e production frontend build.
 - Correção isolada no frontend Moku; nenhum código do Tsunagu foi alterado. Não gerar Setup para este ajuste pontual. A confirmação runtime segue para a próxima sessão Moku Test, junto dos testes manuais já pendentes; não mexer no perfil normal nem nos dados do Suwayomi.
+
+## Correções adicionais — Cover Picker e ordem canônica do leitor (26/12/2026)
+
+### Cover Picker: limitar e cancelar o hash de imagens
+- A auditoria encontrou que `dedupeByImage` iniciava o carregamento/hash de todas as capas candidatas com `Promise.all`, sem limite. Uma obra com muitos vínculos podia disparar uma rajada de requisições, decodificações e operações de canvas de uma só vez.
+- Novo helper puro `mapWithConcurrency` limita o trabalho a quatro imagens simultâneas, preserva a ordem de entrada e aceita `AbortSignal`. Testes cobrem o limite real, preservação da ordem, cancelamento sem iniciar os itens restantes, signal já cancelado e lista vazia.
+- `getHash`/ `loadThumb` aceitam cancelamento. Ao cancelar, os handlers da imagem são removidos, a origem da imagem é descartada e nenhum hash parcial é gravado no cache.
+- `CoverPickerPanel` mantém um `AbortController` para a reconstrução de candidatos. Uma nova reconstrução cancela a anterior; mudança de obra e desmontagem também cancelam imediatamente o lote antigo. Resultados antigos continuam protegidos pela geração monotônica já adicionada.
+
+### Leitor: usar a mesma ordem canônica em todos os pontos de navegação
+- A lista de exibição da Biblioteca (`activeChapterList`) respeita a ordenação escolhida pelo usuário. A lista própria do leitor (`readerChapterList`) preserva a ordem canônica da fonte e as preferências/filtros de scanlator.
+- O leitor ainda usava a lista da Biblioteca no seletor de capítulos, no cálculo de anterior/próximo e na descoberta do próximo capítulo do Long Strip. Isso criava uma divergência real entre a ordem exibida na Biblioteca e a ordem usada pela navegação do leitor.
+- `MangaReader` e `ReaderControls` agora consultam `seriesState.readerChapterList` nos caminhos de navegação/seletor. A ordenação da Biblioteca não é alterada.
+- Novo helper `adjacentReaderChapters` centraliza o cálculo de capítulo anterior, próximo e restante; testes confirmam que a navegação continua em source order mesmo quando a Biblioteca está configurada para número descendente e que IDs ausentes não recebem vizinhos adivinhados.
+
+### Validação
+- Moku commit final de código `5956e7ba9186dd360e6113db54ab30003adc3a0e`; Desktop Validation run `52010359404`: **completed/success** — Svelte/TypeScript, traduções, unit tests e build frontend de produção.
+- As correções são somente no frontend Moku; não alteram o backend Tsunagu. Nenhum Windows Test Installer foi gerado.
+- O teste manual no Moku Test continua necessário: verificar Cover Picker com várias obras e propagação de capa; confirmar seleção/navegação de capítulos com biblioteca ordenada asc/desc; repetir os casos reportados de seek 20/33, 28 e 34/46. Não tocar no perfil Moku normal nem nos dados do Suwayomi.
