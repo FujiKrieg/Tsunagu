@@ -88,3 +88,39 @@ func TestCachedAndPrune(t *testing.T) {
 		t.Fatal("a fresh image was pruned")
 	}
 }
+
+
+func TestDownloadToFilePreservesSVGContentType(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>`)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		_, _ = w.Write(svg)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	path, err := DownloadToFile(srv.URL, dir, "icon")
+	if err != nil {
+		t.Fatalf("DownloadToFile rejected SVG: %v", err)
+	}
+	if filepath.Ext(path) != ".svg" {
+		t.Fatalf("SVG was stored with extension %q, want .svg", filepath.Ext(path))
+	}
+	if got, ok := Cached(dir, "icon", time.Hour); !ok || got != path {
+		t.Fatalf("Cached = %q, %v; want %q, true", got, ok, path)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(svg) {
+		t.Fatalf("cached SVG content mismatch: err=%v", err)
+	}
+}
+
+func TestSaveBytesToFilePreservesSVGContentType(t *testing.T) {
+	dir := t.TempDir()
+	path, err := SaveBytesToFile([]byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`), "image/svg+xml", dir, "icon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Ext(path) != ".svg" {
+		t.Fatalf("SVG was stored with extension %q, want .svg", filepath.Ext(path))
+	}
+}
