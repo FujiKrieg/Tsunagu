@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -241,4 +243,23 @@ func nullableCoverValue(value string) any {
 		return nil
 	}
 	return value
+}
+
+
+func TestReadCachedCoverPreservesSVGContentType(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "extension.svg")
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>`)
+	if err := os.WriteFile(path, svg, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, contentType, ok := readCachedCover(path)
+	if !ok {
+		t.Fatal("readCachedCover rejected SVG")
+	}
+	if contentType != "image/svg+xml" {
+		t.Fatalf("content type = %q, want image/svg+xml", contentType)
+	}
+	if string(data) != string(svg) {
+		t.Fatal("cached SVG bytes changed")
+	}
 }
