@@ -913,3 +913,40 @@ Instalar no ambiente isolado Moku Test e validar: persistência após reinício;
 - Home: ambiência Off/On apenas na Home; barra de progresso da rotação, ícones Popular com fallback e modal de altura fixa/scroll interno.
 - Leitor: fit ao tamanho da janela e normalização conservadora de páginas; preservação de posição durante reflow do longstrip.
 - Próxima etapa é validar no Moku Test isolado os casos reais de Xcomic/MangaBowl/novels e o scroll/leitor. Ainda não existe aceite manual. Perfil normal/Suwayomi intocados; repository isolation continua bloqueado até o usuário aceitar a Home e as correções atuais.
+
+
+## Ponto de continuidade atual — auditoria e correções de 26/12/2026
+
+### Estado real dos forks
+- Branches corretas: `work/windows-desktop` nos dois forks.
+- Moku: SHA `e7d96494d480834ee6cd74e3433859ab1f28e9cd`; Moku Desktop Validation run `52014654403` passou integralmente.
+- Tsunagu: SHA `d6f15be958f73fc29513044b97dd9f42dd318ebc`; CI run `52014641406` estava em execução quando este handoff foi escrito. Conferir o resultado e jobs antes de declarar a correção SVG concluída.
+- Não houve alterações em main nem nos repositórios originais. Nenhum Setup/instalador foi gerado nesta rodada.
+
+### Alterações concluídas nesta rodada
+- Moku: restaurado o ano no ActivityHeatmap para `--text-xs`, mantendo compensação de zoom; commit `227374cff95757e4788c993d1efcd5f6344697e9`.
+- Moku: modal Home Highlights reduzido para no máximo `80vh/760px`; scroll permanece no corpo do modal e Save fica no rodapé fixo; commit `e7d96494d480834ee6cd74e3433859ab1f28e9cd`.
+- Tsunagu: SVG agora é armazenado como `.svg`, mantido no catálogo de extensões do cache e servido como `image/svg+xml`. Cache antigo SVG com nome `.jpg` também é identificado pelo elemento XML raiz, sem apagar cache ou modificar dados; testes em `backend/internal/image/cache_test.go` e `backend/internal/api/rest/covers_test.go`.
+- Ambiência conferida no código: somente Off/On e aplicada somente na Home.
+
+### Não reabrir
+- Seek bar e Cover Picker: usuário confirmou que estão resolvidos.
+- Não inventar fluxo/controle de navegação de capítulos.
+- Contagem de páginas/imagens por capítulo foi descartada.
+- Não antecipar repository isolation ou Chapters antes da aceitação das pendências atuais.
+
+### Próximas tarefas, em ordem
+1. Confirmar resultado final do CI Tsunagu do SHA `d6f15be`; corrigir qualquer falha de compilação/teste antes de prosseguir.
+2. No Moku Test: verificar se os ícones de fontes em Home Highlights agora aparecem; o MIME SVG é uma causa concreta corrigida, mas o sintoma real precisa ser revalidado.
+3. Verificar o modal de Highlights em tela real: tamanho externo reduzido, listas roláveis e Cancel/Save sempre acessíveis.
+4. Verificar o Heatmap: tamanho do ano restaurado e Home sem scroll externo em 75% de zoom.
+5. Validar Xcomic/Manga Ball PT-BR e primeira carga de plugins de novel com `sourceId=0`.
+6. Validar opções existentes do leitor e longstrip.
+7. Biblioteca: não modificar virtualização ainda. Reproduzir em sistema ocioso e coletar Performance JSON schemaVersion 3 + backend log sincronizados; correlacionar frame gaps e operações de dados antes de escolher uma correção.
+8. Só após a aceitação das correções atuais da Home e extensões, retomar o desenho/implementação da separação independente de extensões por repositório. Chapters permanece depois dessa etapa.
+
+### Restrições importantes para a próxima sessão
+- Não alterar perfil principal ou dados originais do Suwayomi.
+- Não fazer reset/import/export de perfil para testar.
+- Não gerar Setup para pequenas alterações; esta rodada foi validada por CI, sem instalador.
+- Distinguir implementação, testes automáticos, CI, teste real e aprovação do usuário.
