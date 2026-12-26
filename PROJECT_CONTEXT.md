@@ -4644,3 +4644,30 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - Próxima ordem: concluir projeções V2 source/chapter com dual-read/compatibilidade V1; testar capability negotiation; depois rebuild SQLite conservador em cópia do schema 0044 removendo UNIQUE(package_name), criando UNIQUE(repository_id, package_name), chave de variantes incluindo repository_key e runtime_id persistente; ajustar triggers/queries/resolvers/import-export/backup; por fim Moku catálogo/ações por extension row ID e teste integrado com dois repositórios iguais.
 - Preservação obrigatória: IDs locais e todos os dados de obra, source provenance, variantes, capítulos, downloads/arquivos, progresso, bookmarks, histórico, pastas, tags, gêneros, capas/overrides/cache, trackers, preferências e sync. Origem NULL/ambígua permanece desconhecida; nunca associar por título, package name ou source ID isolado. Re-add precisa reativar a mesma identidade sem mover instalações/dados entre repositórios.
 - CI Tsunagu run 52015014100 no HEAD 82b70b9cd309beb5db41d71971f7decbd242fae5: success. Moku Desktop Validation run 52017379011 no HEAD 095275d84d1ac4f0b0e759064c6e9ebdca5bdc37: success.
+
+## Estado consolidado da auditoria — 26/12/2026 (19:46 BRT)
+
+Esta atualização substitui apenas os estados operacionais antigos abaixo; os registros históricos permanecem preservados.
+
+### Estado remoto confirmado
+- Moku: branch `work/windows-desktop`, HEAD documental `fb94e6d61bca0e4d527126633f88efb04d44e051`. Esse HEAD atualiza o ADR; o último commit de código/teste na linha atual é `095275d84d1ac4f0b0e759064c6e9ebdca5bdc37`.
+- Tsunagu: branch `work/windows-desktop`, HEAD documental `abadd33ab1e250ea97fbd1d7cf2273c2f115e0c5`. Esse HEAD sincroniza o handoff; o último commit funcional é `d6f15be958f73fc29513044b97dd9f42dd318ebc`.
+- Comparação com `main`: Moku 1.249 commits ahead / 0 behind; Tsunagu 1.098 ahead / 0 behind.
+- Tsunagu PR #1 permanece aberta, draft, base `main`, head `work/windows-desktop`; não fazer merge.
+- `PROJECT_CONTEXT.md` e `CURRENT_HANDOFF.md` foram conferidos byte a byte entre os dois forks antes desta atualização.
+
+### CI do checkpoint
+- Moku Desktop Validation run `52019353986`, no HEAD documental `fb94e6d`: `completed/success`; job Frontend check, tests and static build concluído.
+- Tsunagu CI run `52019348279`, no HEAD `abadd33`: sandbox `success`; backend `build / vet / test` `success`; `cross-compile` ainda `in_progress` na última consulta (26/12/2026 19:46 BRT). Não considerar CI completa até o job terminar.
+
+### Código auditado neste checkpoint
+- Moku Home Highlights: `src/lib/components/home/HomeHighlightsSettings.svelte`; modal limitado a `min(80vh, 760px)`, corpo com scroll interno e cabeçalho/rodapé fixos. Ícones seguem `ExtensionIcon.svelte` → `Thumbnail.svelte` → `serverImageUrl`.
+- Moku Heatmap: `src/lib/components/home/ActivityHeatmap.svelte`; rótulo do ano voltou a usar `var(--text-xs)`. O ajuste de layout compensa o `uiZoom` próprio; isso não substitui o teste real com escala do Windows em 125% no monitor QHD.
+- Moku leitor: `pageNormalization.ts` e `pageNormalization.test.ts` confirmam mediana de proporções portrait com mínimo de três amostras e tolerância relativa de 12%; paisagem/spreads/outliers ficam fora. A validação visual no Moku Test continua pendente.
+- Moku Biblioteca: `libraryScrollDiagnostics.ts` está ligado ao `LibraryGrid.svelte`, com amostragem RAF, janela virtual, long tasks e encerramento após 450 ms sem scroll. `PerformanceSettings.svelte` exporta um wrapper schema 1 contendo `libraryScroll` schema 1 e `appPerformance` schema 3. É observabilidade, não uma correção de virtualização.
+- Tsunagu SVG: `backend/internal/image/cache.go` grava SVG com extensão `.svg`; `backend/internal/api/rest/covers.go` mantém MIME `image/svg+xml` e reconhece SVG legado com extensão `.jpg` pelo elemento XML raiz. Testes correspondentes estão em `backend/internal/image/cache_test.go` e `backend/internal/api/rest/covers_test.go`.
+
+### Limites e decisões preservados
+- Nenhuma alteração funcional foi feita nesta auditoria; não havia evidência para mudar código sem a validação manual e os diagnósticos pendentes.
+- Seek bar e Cover Picker permanecem resolvidos e não devem ser reabertos. Contagem de páginas/imagens por capítulo continua descartada.
+- Não iniciar a migration de coexistência multi-repositório, Sync V2 ativo ou Chapters antes dos gates de aceite definidos no handoff.
