@@ -1,11 +1,13 @@
 package rest
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"log"
@@ -463,9 +465,33 @@ func readCachedCover(path string) ([]byte, string, bool) {
 	case ".svg":
 		contentType = "image/svg+xml"
 	default:
-		contentType = "image/jpeg"
+		// Older versions could cache SVG extension icons with a .jpg suffix.
+		// Sniff the XML root so those existing cache entries remain displayable.
+		if isSVGImage(b) {
+			contentType = "image/svg+xml"
+		} else {
+			contentType = "image/jpeg"
+		}
 	}
 	return b, contentType, true
+}
+
+func isSVGImage(data []byte) bool {
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return false
+		}
+		switch value := token.(type) {
+		case xml.StartElement:
+			return strings.EqualFold(value.Name.Local, "svg")
+		case xml.CharData:
+			if strings.TrimSpace(string(value)) != "" {
+				return false
+			}
+		}
+	}
 }
 
 // publicImageClient fetches /proxy/img targets, which any caller can name.
