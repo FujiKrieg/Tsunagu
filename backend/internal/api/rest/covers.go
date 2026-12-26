@@ -460,6 +460,8 @@ func readCachedCover(path string) ([]byte, string, bool) {
 		contentType = "image/webp"
 	case ".gif":
 		contentType = "image/gif"
+	case ".svg":
+		contentType = "image/svg+xml"
 	default:
 		contentType = "image/jpeg"
 	}
