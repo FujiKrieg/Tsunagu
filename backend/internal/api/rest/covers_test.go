@@ -247,19 +247,24 @@ func nullableCoverValue(value string) any {
 
 
 func TestReadCachedCoverPreservesSVGContentType(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "extension.svg")
-	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>`)
-	if err := os.WriteFile(path, svg, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	data, contentType, ok := readCachedCover(path)
-	if !ok {
-		t.Fatal("readCachedCover rejected SVG")
-	}
-	if contentType != "image/svg+xml" {
-		t.Fatalf("content type = %q, want image/svg+xml", contentType)
-	}
-	if string(data) != string(svg) {
-		t.Fatal("cached SVG bytes changed")
+	svg := []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>`)
+	for _, name := range []string{"extension.svg", "legacy-extension.jpg"} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), name)
+			if err := os.WriteFile(path, svg, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			data, contentType, ok := readCachedCover(path)
+			if !ok {
+				t.Fatal("readCachedCover rejected SVG")
+			}
+			if contentType != "image/svg+xml" {
+				t.Fatalf("content type = %q, want image/svg+xml", contentType)
+			}
+			if string(data) != string(svg) {
+				t.Fatal("cached SVG bytes changed")
+			}
+		})
 	}
 }
