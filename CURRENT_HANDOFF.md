@@ -982,3 +982,34 @@ Instalar no ambiente isolado Moku Test e validar: persistência após reinício;
 ### CI deste checkpoint
 - Moku run 52017379011 success no HEAD 095275d84d1ac4f0b0e759064c6e9ebdca5bdc37.
 - Tsunagu run 52015014100 success no HEAD 82b70b9cd309beb5db41d71971f7decbd242fae5 (backend e sandbox).
+
+## Retomada confirmada após auditoria dos HEADs — 26/12/2026 (19:46 BRT)
+
+### Estado exato do GitHub
+- Moku branch `work/windows-desktop`: HEAD `fb94e6d61bca0e4d527126633f88efb04d44e051` (documentação/ADR); último commit de código/teste `095275d84d1ac4f0b0e759064c6e9ebdca5bdc37`.
+- Tsunagu branch `work/windows-desktop`: HEAD `abadd33ab1e250ea97fbd1d7cf2273c2f115e0c5` (documentação); último commit funcional `d6f15be958f73fc29513044b97dd9f42dd318ebc`.
+- Moku está 1.249 commits ahead / 0 behind de `main`; Tsunagu está 1.098 ahead / 0 behind.
+- Tsunagu PR #1 permanece open + draft, base `main`, head `work/windows-desktop`; não mesclar.
+
+### Actions
+- Moku Desktop Validation `52019353986`: `completed/success`, job Frontend check, tests and static build.
+- Tsunagu CI `52019348279`: sandbox `success`; backend build/vet/test `success`; cross-compile ainda `in_progress` na última consulta às 19:46 BRT. Próxima ação administrativa é verificar o resultado final desse job; não declarar CI completa antes disso.
+
+### O que o código atual já contém
+- Home Highlights modal: máximo `80vh/760px`, scroll no corpo, cabeçalho e rodapé preservados. A cadeia de ícones é `HomeHighlightsSettings.svelte` → `ExtensionIcon.svelte` → `Thumbnail.svelte` → proxy de imagem.
+- Heatmap: ano usa `--text-xs`; falta validação visual com Windows 125% no monitor QHD. Distinguir escala do Windows/DPR do `uiZoom` do Moku.
+- SVG de extensões: Tsunagu salva `.svg`, devolve MIME correto e recupera cache legado `.jpg` se o XML tiver raiz SVG; testes novos cobrem download/save e leitura das duas extensões.
+- Leitor: normalização do Long Strip está implementada e unit-tested; `fitWithinWindow` e comportamento de reflow continuam precisando de aceite visual no Moku Test.
+- Biblioteca: o coletor automático já está no `LibraryGrid`; exportar em Configurações → Performance → Biblioteca scroll → Atualizar → Baixar. O arquivo wrapper `moku-library-scroll-*.json` tem schema 1; dentro dele `appPerformance` tem schema 3. Reproduzir em sistema ocioso, parar e aguardar 450 ms. No mesmo intervalo, abrir Backend Log com Ctrl+Shift+I e copiar `Copy performance diagnostics` e `Copy all`. Não limpar antes de copiar. Não alterar overscan/virtualização antes de correlacionar frame gaps, long tasks, GraphQL e backend.
+
+### Bloqueio real e próxima sequência
+1. Aguardar/confirmar o fim do cross-compile do Tsunagu run `52019348279`.
+2. O último Setup verificado (`51932415662`) foi construído para Moku `26a6740f9fe0a7831e1b4dcb6989f0053ecd63ec`, anterior ao conjunto de código atual (`095275d` / Tsunagu `d6f15be`). Não usar esse artefato como prova das correções atuais. Após CI completa, gerar um único Setup Moku Test que agrupe este conjunto de alterações, em vez de instaladores para cada ajuste pequeno.
+3. No perfil isolado Moku Test, validar: ícones de fontes em Home Highlights; altura/scroll/Cancel/Save do modal; Heatmap no QHD/Windows 125%; Xcomic PT-BR e Manga Ball PT-BR (não MangaBowl), conferindo metadata, capítulos e conteúdo real após reabrir/cache; primeira carga de fontes de novel com `sourceId=0`; opções existentes do leitor e Long Strip.
+4. Para a Biblioteca, coletar o JSON `moku-library-scroll-*.json` e os dois trechos do Backend Log no mesmo intervalo. A captura existe; a causa do stutter ainda não está comprovada. Não mexer na virtualização antes dessa correlação.
+5. Só depois do aceite manual das pendências de Home e idiomas retomar a identidade composta por repositório. Manter Sync V2 desabilitado até projeções V2, dual-read e migration real estarem validados. Chapters permanece depois desse marco.
+
+### Resultado desta auditoria
+- Nenhum código funcional foi alterado nesta retomada. A decisão de não abrir outro bloco de implementação é intencional: os próximos gates dependem de CI final e validação real no Windows; iniciar repository isolation agora contrariaria a ordem registrada.
+- `PROJECT_CONTEXT.md` e `CURRENT_HANDOFF.md` continuam destinados a permanecer idênticos nos dois forks.
+- Nenhum Setup novo foi produzido nesta etapa; não houve merge, reset, force push, migration real ou acesso aos dados originais do Suwayomi.
