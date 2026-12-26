@@ -1013,3 +1013,32 @@ Instalar no ambiente isolado Moku Test e validar: persistência após reinício;
 - Nenhum código funcional foi alterado nesta retomada. A decisão de não abrir outro bloco de implementação é intencional: os próximos gates dependem de CI final e validação real no Windows; iniciar repository isolation agora contrariaria a ordem registrada.
 - `PROJECT_CONTEXT.md` e `CURRENT_HANDOFF.md` continuam destinados a permanecer idênticos nos dois forks.
 - Nenhum Setup novo foi produzido nesta etapa; não houve merge, reset, force push, migration real ou acesso aos dados originais do Suwayomi.
+
+
+## Continuidade real — checagem do Setup Moku Test (26/12/2026)
+
+### Estado remoto confirmado
+- Moku, branch `work/windows-desktop`: HEAD `b73c4d0f74f9835ac1cbe8362c89559372bc1466`. A última alteração funcional auditada é `095275d84d1ac4f0b0e759064c6e9ebdca5bdc37`; os commits seguintes são documentação e sincronização do handoff.
+- Moku Desktop Validation: run `52020354401`, evento `push`, `completed/success`, no HEAD exato `b73c4d0f74f9835ac1cbe8362c89559372bc1466`.
+- Tsunagu, branch `work/windows-desktop`: HEAD `39db8d8d75c6064263e7fbfc51d6b64beb073682`. A última alteração funcional auditada é `d6f15be958f73fc29513044b97dd9f42dd318ebc`; os commits seguintes são documentação/sincronização do handoff.
+- Tsunagu CI: run `52020365782`, evento `pull_request`, `completed/success`, no HEAD exato `39db8d8d75c6064263e7fbfc51d6b64beb073682`.
+- Tsunagu PR #1 permanece aberta, em draft, base `main`, head `work/windows-desktop`. Não mesclar.
+
+### Situação do instalador
+- `.github/workflows/windows-test-build.yml` é intencionalmente manual: gatilho `workflow_dispatch`. Não alterar para disparo automático por push.
+- Na verificação de 26/12/2026, não havia nenhuma execução `workflow_dispatch` desse workflow na branch `work/windows-desktop`.
+- O artefato mais recente listado era `Moku-Test-Windows-x64-4bdcb0630bb96a427686d235f08c8a5eeeffe758`, Actions artifact `17925327179`, run `51980748268`, criado em 26/12/2026 17:32 UTC, para o Moku SHA `4bdcb0630bb96a427686d235f08c8a5eeeffe758`. A comparação com o HEAD atual indicou 66 commits de diferença. Não usar esse artefato como build das correções atuais.
+- O workflow resolve e fixa o HEAD atual de `mYagoSec/Tsunagu` em `work/windows-desktop` e espera CI concluída com sucesso para esse SHA exato. Portanto, após qualquer commit documental no Tsunagu, confirmar a CI do novo SHA antes do dispatch e evitar novos commits nessa branch entre a confirmação e o início da build.
+- O workflow publica o Setup x64, checksum SHA-256 e `BUILD-MANIFEST.txt` no artefato Actions; a inspeção deve confirmar os SHAs compilados e o layout do ZIP antes de instalar.
+
+### Próxima sequência
+1. Confirmar os HEADs e as CIs dos commits documentais sincronizados nos dois forks.
+2. Na página [Windows Test Installer](https://github.com/mYagoSec/Moku/actions/workflows/windows-test-build.yml), selecionar `work/windows-desktop` em **Run workflow** e confirmar o disparo manual.
+3. Verificar o resultado integral do run, o único Setup x64, o manifesto, os SHAs Moku/Tsunagu, o SHA-256 e os três arquivos na raiz do artefato, sem ZIP aninhado.
+4. Só após a inspeção estática do artefato, preparar a validação no Moku Test com perfil isolado.
+
+### Limites preservados
+- Esta atualização é documental; não altera código funcional nem configurações de build.
+- Não instalar artefato antigo, não tocar no perfil principal, não resetar/importar/exportar perfil e não modificar dados do Suwayomi.
+- Não fazer merge do Tsunagu PR #1, não criar tags/releases e não iniciar migration real, Sync V2 ou repository isolation.
+- Os próximos testes manuais continuam sendo os gates de Home Highlights, Heatmap em QHD/Windows 125%, Xcomic PT-BR, Manga Ball PT-BR, novel `sourceId=0`, leitor/Long Strip e coleta sincronizada dos diagnósticos de scroll da Biblioteca.
