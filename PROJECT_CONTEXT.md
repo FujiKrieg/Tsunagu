@@ -4728,3 +4728,38 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 - Não instalar artefato antigo; não mexer no perfil principal ou nos dados originais do Suwayomi; não resetar/importar/exportar perfil.
 - Sem alterações em `main` ou upstreams, sem merge do PR #1, sem tags/releases e sem migrations reais/Sync V2/repository isolation.
 - Os testes visuais/funcionais de Home Highlights, Heatmap em QHD/Windows 125%, Xcomic PT-BR, Manga Ball PT-BR, novel `sourceId=0`, leitor/Long Strip e coleta dos diagnósticos de scroll da Biblioteca continuam pendentes no Moku Test.
+
+
+## Marco de isolamento Moku Test — hardening + teste Rust nativo Windows (26/12/2026, 20:48 BRT)
+
+### Resultado validado no Windows
+- Moku HEAD funcional/documental deste marco: `08b1b6f39da58c35e89537f7c0a4d6c33d6a696d`.
+- Desktop Validation run `52026670983`: `completed/success` no SHA exato.
+- Nova CI `Windows Rust Validation`, run `52026671026`: `completed/success` no mesmo SHA, em `windows-latest`, executando `cargo test --manifest-path src-tauri/Cargo.toml --lib --locked`.
+- Resultado do Rust: **10 testes aprovados, 0 falhas**. Inclui os nove cenários de resolução segura do diretório de dados, além do teste existente de diretórios de biblioteca.
+- A CI Rust nova roda quando `src-tauri/**` ou o próprio workflow `.github/workflows/windows-rust-validation.yml` mudam. Ela compila o crate Tauri nativamente no Windows e não publica artefatos.
+
+### Política de isolamento do backend
+- Builds Moku Test (`MOKU_TEST_BUILD=1`) não usam `TSUNAGU_BIN` global: carregam exclusivamente o backend incluído no bundle de teste.
+- O Moku normal continua usando `TSUNAGU_DATA_DIR` quando definido; essa configuração não é removida nem alterada para o usuário.
+- Moku Test não consome `TSUNAGU_DATA_DIR` como seu próprio caminho. Essa variável é tratada como um caminho protegido, para impedir que o diretório de teste seja igual, pai ou descendente do diretório de dados normal.
+- Para um perfil Moku Test explícito, a variável dedicada é `MOKU_TEST_TSUNAGU_DATA_DIR`. Ela é aceita somente se absoluta, sem traversal `..`, e comprovadamente separada do diretório normal padrão e do override normal. Em Windows a comparação é case-insensitive.
+- Sem override dedicado, Moku Test usa `app_config_dir()/Tsunagu`, que depende do identificador do bundle de teste. O identificador normal é `io.github.MokuProject.Moku`; o de teste é `io.github.MokuProject.Moku.Test`. A documentação Tauri descreve `app_config_dir` como a pasta de configuração específica do bundle identifier.
+- Se o caminho seguro não puder ser resolvido/criado, o backend falha fechado e emite o evento `Failed`; não recua para a pasta compartilhada nem para o diretório atual.
+- O workflow Windows Rust também ignora o caminho do sidecar global e prepara apenas arquivos placeholder de CI, sem empacotá-los para distribuição.
+
+### CI de Tsunagu e estado dos forks
+- Tsunagu branch `work/windows-desktop`, HEAD `cf800379778f203fbe5727455e336363bcb35322`: CI run `52024936592` — `completed/success`. Sandbox Gradle, backend Go build/vet/test e cross-compile para Windows, macOS e Linux (x64/ARM64) passaram.
+- Tsunagu PR #1 permanece aberta e em draft, base `main`, head `work/windows-desktop`. Não mesclar.
+- Os commits funcionais auditados permanecem Moku `d6f15be958f73fc29513044b97dd9f42dd318ebc` e Tsunagu `d6f15be958f73fc29513044b97dd9f42dd318ebc`? **Não usar este campo para identificar build**; o manifesto do Setup deverá registrar os SHAs reais compilados. A mudança de isolamento descrita acima é Moku-only; Tsunagu não recebeu alteração funcional neste marco.
+
+### Perfil manual e próximos gates
+- Para manter um perfil Moku Test preexistente, iniciar o aplicativo de teste definindo `MOKU_TEST_TSUNAGU_DATA_DIR` para o caminho isolado pretendido. Não reutilizar `TSUNAGU_DATA_DIR` para isso, pois essa variável pertence ao Moku normal.
+- Não registrar um caminho pessoal específico no repositório; o valor será informado no comando de lançamento do Moku Test.
+- O Windows Test Installer continua manual (`workflow_dispatch`). Nenhum Setup novo foi gerado nesta etapa; nenhum run manual novo foi encontrado e o artefato antigo não é válido para as alterações atuais.
+- Próxima sequência: confirmar CI dos novos HEADs documentais sincronizados, iniciar manualmente o Windows Test Installer, inspecionar manifesto/SHA-256/SHAs e layout do artefato, só então validar Moku Test com perfil isolado.
+- Testes visuais/funcionais ainda pendentes no Moku Test: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
+
+### Limites preservados
+- Nenhum acesso, reset, import/export ou alteração no perfil principal ou nos dados originais do Suwayomi.
+- Sem alteração em `main`/upstreams, sem merge do PR #1, sem tags/releases, sem migration real, Sync V2 ou repository isolation.
