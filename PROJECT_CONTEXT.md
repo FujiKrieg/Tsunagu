@@ -4564,3 +4564,40 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - Tsunagu: 8c67c572408c0d67c6c5b57cf79ba740082d83af; CI push 51980507635 e PR 51980514278 success, incluindo backend build/vet/test, cross-compile e sandbox Gradle.
 - O workflow antigo disparou automaticamente um Windows Test Installer (51980748268) no commit 4bdcb06, antes de o gatilho ser mudado para manual; ele terminou success, mas o artefato não foi baixado, inspecionado nem distribuído. Não é entrega desta revisão nem motivo para instalar.
 - Não preparar outro Setup nesta etapa. A validação funcional final continua manual no Moku Test: confirmar em Xcomic e Manga Ball PT-BR que título/sinopse, nomes/numeração e páginas/imagens pertencem à variante PT-BR; reabrir a mesma obra para confirmar que a ficha e o inventário corrigidos são reutilizados sem nova busca remota.
+
+
+## 44.4. Retomada técnica — correções da Home e ícones de extensões (26/12/2026)
+
+### Decisões de continuidade confirmadas
+- O usuário confirmou diretamente que seek bar e Cover Picker já estão corrigidos há bastante tempo. Não reabrir sem regressão nova, concreta e reproduzível.
+- Não inventar trabalho de navegação de capítulos; a contagem de páginas/imagens por capítulo foi descartada.
+- Ambiência permanece somente na Home, com opções Off/On. Preview e demais páginas não devem receber ambiência.
+- Separação de identidade de extensões entre repositórios permanece uma etapa estrutural futura, depois da aceitação das correções atuais da Home e extensões.
+
+### Home — correções deste checkpoint
+- Moku commit `227374cff95757e4788c993d1efcd5f6344697e9`: restaurado o texto do ano do ActivityHeatmap de `--text-2xs` para `--text-xs`, preservando a compensação de zoom introduzida posteriormente. A mudança que havia reduzido o rótulo foi identificada no commit histórico `ed4ffcb86e667a3333808ce3997b793a1aa62885`.
+- Moku commit `e7d96494d480834ee6cd74e3433859ab1f28e9cd`: modal Home Highlights reduzido de `min(88vh, 900px)` para `min(80vh, 760px)`. Mantidos layout flex, cabeçalho/rodapé não encolhíveis e `.settings-body` com scroll interno e `min-height: 0`; o botão Save continua no rodapé fixo.
+- Moku Desktop Validation run `52014185730` passou para a restauração do ano; run `52014654403` passou no SHA final `e7d9649`, incluindo Svelte/TypeScript, traduções, testes unitários e build de produção.
+- A ausência de scroll externo da Home em zoom de 75% ainda precisa de teste visual/real no Moku Test. CSS e testes geométricos não substituem essa aceitação.
+
+### Home Highlights — caminho dos ícones e correção SVG
+- Frontend: `HomeHighlightsSettings.svelte` carrega extensões instaladas; `toSource` preserva `iconUrl`; `ExtensionIcon` usa `Thumbnail`; `serverImageUrl` acrescenta autenticação do servidor ao caminho local.
+- Backend: `toExtension` expõe `/proxy/icon/{extensionID}`; `IconProxyHandler` busca o ícone remoto e grava o cache local. Foi encontrado um defeito concreto no formato SVG: `ExtFromContentType` não reconhecia SVG e o armazenava como JPEG; `readCachedCover` também identificava o conteúdo pelo sufixo e respondia como JPEG.
+- Tsunagu: adicionados suporte a `.svg` em `ExtFromContentType` e `imageExts`; `readCachedCover` agora responde `image/svg+xml` e reconhece também SVG antigo salvo com sufixo `.jpg`, sem exigir limpeza ou alteração do banco de dados. Testes adicionados em `backend/internal/image/cache_test.go` e `backend/internal/api/rest/covers_test.go`.
+- Commits Tsunagu: `1f72b4a30ba1a71a614dfa2dc287895d424ccbc4`, `4d64f2b0023dc98a390cd57def16df86f39b130d`, `0698ac14b9bb9e0afd1cb47fa0b2fde3c9815009`, `ff11ef6aa55e3b4bacf7b6ef64c26aa96a50f7ed`, `d6f15be958f73fc29513044b97dd9f42dd318ebc`.
+- O defeito de MIME está comprovado no código; ainda falta confirmar no Moku Test se os ícones das fontes configuradas são SVG e se a correção resolve o sintoma observado. Não declarar a aceitação visual concluída antes do teste manual.
+
+### Idioma das extensões, novels e leitor
+- Correções Moku/Tsunagu para escolha de variante, metadata e inventário PT-BR já existem no código atual; commits funcionais `c0af4854656e5b4e7a53ef34e8bcffc365fa6b6b` (Moku) e `8c67c572408c0d67c6c5b57cf79ba740082d83af` (Tsunagu) passaram CI.
+- A validação manual de Xcomic PT-BR e Manga Ball PT-BR ainda é necessária: conferir título/sinopse, lista e numeração dos capítulos e conteúdo/páginas reais; reabrir para verificar cache e identidade da variante.
+- Plugins de novel podem usar legitimamente `sourceId=0`; a exceção é somente para NOVEL. CI passou, mas runtime de extensões instaladas ainda precisa ser confirmado.
+- Leitor: `fitWithinWindow`, `normalizePageSize` e correção de âncora do longstrip já estão implementados. Preservar; falta validação visual/real no Moku Test. Não modificar os originais.
+
+### Biblioteca — diagnóstico ainda aberto
+- O sampler `library.scroll.frame_gap` mede gaps de RAF durante scroll; ele não corrige o stutter. A medição anterior de até 323,7 ms tinha somente três amostras e status parcial.
+- Não foi encontrado nesta retomada um novo Performance Measurements JSON nem backend log completo correspondente à reprodução mais recente. Não mexer na virtualização nem aplicar retries genéricos sem evidência.
+- Próximo diagnóstico: reprodução com o sistema ocioso, coletar o JSON schemaVersion 3 e o backend log no mesmo intervalo, correlacionar os gaps RAF com GraphQL, `browseSourceOperations` e operações por fonte. Separar pausa de frame por carga externa de queda de frames causada pela aplicação.
+
+### Estado de validação
+- Moku SHA funcional mais recente neste checkpoint: `e7d96494d480834ee6cd74e3433859ab1f28e9cd`; Desktop Validation `52014654403` concluído com sucesso.
+- Tsunagu SHA funcional mais recente: `d6f15be958f73fc29513044b97dd9f42dd318ebc`. CI `52014641406` foi iniciado, mas estava em execução no momento deste registro; não declarar sucesso até conferir o resultado final e os jobs backend/sandbox.
