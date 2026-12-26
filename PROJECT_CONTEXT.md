@@ -4564,3 +4564,11 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - Tsunagu: 8c67c572408c0d67c6c5b57cf79ba740082d83af; CI push 51980507635 e PR 51980514278 success, incluindo backend build/vet/test, cross-compile e sandbox Gradle.
 - O workflow antigo disparou automaticamente um Windows Test Installer (51980748268) no commit 4bdcb06, antes de o gatilho ser mudado para manual; ele terminou success, mas o artefato não foi baixado, inspecionado nem distribuído. Não é entrega desta revisão nem motivo para instalar.
 - Não preparar outro Setup nesta etapa. A validação funcional final continua manual no Moku Test: confirmar em Xcomic e Manga Ball PT-BR que título/sinopse, nomes/numeração e páginas/imagens pertencem à variante PT-BR; reabrir a mesma obra para confirmar que a ficha e o inventário corrigidos são reutilizados sem nova busca remota.
+
+## Correção de concorrência no Cover Picker (26/12/2026)
+
+- Auditoria do fluxo encontrou uma corrida em `CoverPickerPanel.svelte`: a deduplicação assíncrona das capas podia terminar depois de uma mudança de obra ou de uma nova reconstrução da lista base e sobrescrever a seleção/candidatos mais recentes. A lista de resultados da busca global também mantinha índices calculados sobre o tamanho antigo da lista base.
+- Novo helper puro `composeCoverPickerCandidates` reconstrói a lista composta e recalcula os índices da busca global sempre que a lista base muda. Testes cobrem lista-base inicial, alteração no número de candidatos-base e lista-base vazia.
+- O componente agora usa um contador de geração para ignorar resultados assíncronos obsoletos e invalida a geração ao desmontar. Ao mudar o ID da obra, cancela a busca global anterior, zera erros/resultados e atualiza a consulta para o novo título. Ao reconstruir candidatos da mesma obra, preserva a URL selecionada quando ela continua disponível e reindexa os resultados globais.
+- Moku commit `4c741922197d4ac5bf0f75fb1216c193e3994a53`; Desktop Validation run `52009434001`: **completed/success** — Svelte/TypeScript, traduções, unit tests e production frontend build.
+- Correção isolada no frontend Moku; nenhum código do Tsunagu foi alterado. Não gerar Setup para este ajuste pontual. A confirmação runtime segue para a próxima sessão Moku Test, junto dos testes manuais já pendentes; não mexer no perfil normal nem nos dados do Suwayomi.
