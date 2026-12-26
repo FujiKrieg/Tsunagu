@@ -4534,7 +4534,7 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - Longstrip captura a página de referência antes de mudar placeholder para proporção real e antes/depois da normalização. A âncora usa busca binária pela página sob a linha de leitura, evitando uma varredura O(n) do capítulo a cada carga.
 
 ### Estado de aceitação
-- O código e CI estão verdes, mas ainda falta teste manual do comportamento real no Windows/Moku Test, especialmente Xcomic PT-BR, MangaBowl PT-BR, novels, scroll longo, rotação/ambiente Home e as duas novas opções do leitor.
+- O código e CI estão verdes, mas ainda falta teste manual do comportamento real no Windows/Moku Test, especialmente Xcomic PT-BR, Manga Ball PT-BR, novels, scroll longo, rotação/ambiente Home e as duas novas opções do leitor.
 - Não declarar a divergência de idioma aceita só pela label PT-BR: confirmar nomes/números dos capítulos e páginas realmente servidos pelo source PT-BR.
 - Não iniciar repository isolation nem o roadmap Chapters antes dessa rodada manual. Não alterar perfil Moku normal nem dados do Suwayomi.
 
@@ -4563,4 +4563,4 @@ No perfil isolado Moku Test, sem reset/import/export e sem tocar no perfil princ
 - Moku preview: otimização c0af4854656e5b4e7a53ef34e8bcffc365fa6b6b remove a resolução extra quando a variante selecionada já é a default; validação 51986302371 **completed/success** no SHA funcional c0af.
 - Tsunagu: 8c67c572408c0d67c6c5b57cf79ba740082d83af; CI push 51980507635 e PR 51980514278 success, incluindo backend build/vet/test, cross-compile e sandbox Gradle.
 - O workflow antigo disparou automaticamente um Windows Test Installer (51980748268) no commit 4bdcb06, antes de o gatilho ser mudado para manual; ele terminou success, mas o artefato não foi baixado, inspecionado nem distribuído. Não é entrega desta revisão nem motivo para instalar.
-- Não preparar outro Setup nesta etapa. A validação funcional final continua manual no Moku Test: confirmar em Xcomic e MangaBowl PT-BR que título/sinopse, nomes/numeração e páginas/imagens pertencem à variante PT-BR; reabrir a mesma obra para confirmar que a ficha e o inventário corrigidos são reutilizados sem nova busca remota.
+- Não preparar outro Setup nesta etapa. A validação funcional final continua manual no Moku Test: confirmar em Xcomic e Manga Ball PT-BR que título/sinopse, nomes/numeração e páginas/imagens pertencem à variante PT-BR; reabrir a mesma obra para confirmar que a ficha e o inventário corrigidos são reutilizados sem nova busca remota.
