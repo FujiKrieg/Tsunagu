@@ -939,7 +939,7 @@ Instalar no ambiente isolado Moku Test e validar: persistência após reinício;
 1. Confirmar resultado final do CI Tsunagu do SHA `d6f15be`; corrigir qualquer falha de compilação/teste antes de prosseguir.
 2. No Moku Test: verificar se os ícones de fontes em Home Highlights agora aparecem; o MIME SVG é uma causa concreta corrigida, mas o sintoma real precisa ser revalidado.
 3. Verificar o modal de Highlights em tela real: tamanho externo reduzido, listas roláveis e Cancel/Save sempre acessíveis.
-4. Verificar o Heatmap: tamanho do ano restaurado e Home sem scroll externo em 75% de zoom.
+4. Verificar o Heatmap: tamanho do ano restaurado e Home sem scroll externo no monitor QHD com escala do Windows em 125%; distinguir escala do Windows do uiZoom interno do Moku.
 5. Validar Xcomic/Manga Ball PT-BR e primeira carga de plugins de novel com `sourceId=0`.
 6. Validar opções existentes do leitor e longstrip.
 7. Biblioteca: não modificar virtualização ainda. Reproduzir em sistema ocioso e coletar Performance JSON schemaVersion 3 + backend log sincronizados; correlacionar frame gaps e operações de dados antes de escolher uma correção.
@@ -950,3 +950,35 @@ Instalar no ambiente isolado Moku Test e validar: persistência após reinício;
 - Não fazer reset/import/export de perfil para testar.
 - Não gerar Setup para pequenas alterações; esta rodada foi validada por CI, sem instalador.
 - Distinguir implementação, testes automáticos, CI, teste real e aprovação do usuário.
+
+
+## Continuidade real — auditoria aprofundada (26/12/2026)
+
+### Ambiente
+- Monitor do usuário: QHD com escala do Windows em 125%. A referência a Home em zoom 75% no handoff anterior era incorreta. Não confundir Windows scaling/devicePixelRatio com uiZoom interno do Moku.
+
+### Biblioteca — captura exportável já existe
+- Moku HEAD 095275d84d1ac4f0b0e759064c6e9ebdca5bdc37; Desktop Validation run 52017379011 success.
+- Reproduzir o engasgo na Biblioteca, parar e aguardar 450 ms. Abrir Configurações → Performance → Biblioteca scroll → Atualizar → Baixar. O arquivo moku-library-scroll-*.json inclui amostras RAF/gaps, velocidade/scrollTop, janela virtual/rendered count, contexto de viewport/zoom/DPR e operações GraphQL appPerformance schema v3.
+- No mesmo teste, abrir Backend Log com Ctrl+Shift+I; usar Copy performance diagnostics e Copy all. Não limpar antes de copiar. Enviar o JSON e as duas cópias do mesmo intervalo. O relatório estruturado é limitado/sanitizado; o log integral é mais detalhado.
+- Não alterar virtualização antes de correlacionar gaps de frame/long tasks com GraphQL e backend. Reproduzir em sistema ocioso e manter escala Windows 125%.
+
+### Leitor
+- fitWithinWindow: CSS presentation-only; mantém aspecto e cabe dentro da janela do leitor, sem reprocessar bytes originais.
+- normalizePageSize: Long Strip only; mediana de portrait ratios, mínimo três amostras e tolerância relativa 12%; landscape/spreads/outliers permanecem sem ajuste. Helpers testados em pageNormalization.test.ts. Long Strip restaura âncora durante reflow.
+- Ambos implementados e persistidos. Falta validação visual no Moku Test em QHD/Windows 125%.
+
+### Idiomas
+- Fonte legacy já anexada à mesma extensão, mas sem legacy_source_id específico, podia manter identidade incompleta. Ao selecionar PT-BR, backend podia usar ext.SourceID preferido/default; fast path de metadata também podia devolver ficha inglesa em cache.
+- Correção de persistência no Attach/Merge Tsunagu 54b613afd2150ff9884a100f6570b64e03a65ff8; inferência conservadora Moku a7ffffa97503ef8ceac4c69eba10771b3a2cd496 e follow-ups finais Moku c0af4854656e5b4e7a53ef34e8bcffc365fa6b6b / Tsunagu 8c67c572408c0d67c6c5b57cf79ba740082d83af.
+- Não reverter todo o sistema de variantes: perderia seleção exata PT-BR/EN e proteção de proveniência. Validar Xcomic/Manga Ball com metadata, capítulos, conteúdo real e reabertura/cache.
+
+### Repositórios — identidade composta
+- Já presentes: migrations 0041/0042 para repository_key/proveniência; registry sandbox indexado por runtimeId; framework de capabilities e codec V2 com testes.
+- Ainda não presente em produção: remoção de UNIQUE(package_name) das extensions; upsert com chave composta; PK composta em extension_source_variants; projeção V2 completa do Moku Sync (supportedSyncCapabilities permanece vazio); migration real integrada no schema 0044.
+- A migration V2 atual é protótipo sintético/test-only e parte do schema 0040. Nenhuma coexistência real entre dois repositórios com o mesmo packageName foi validada.
+- Próximo bloco: terminar dual-read/projection V2 e capability Sync; preparar fixture de migração schema 0044; então migration/rebuild transacional com contagens/foreign_key_check/rollback, APIs e frontend por IDs; preservar obras, proveniência, capítulos, downloads, progresso, bookmarks, histórico, pastas, tags, trackers, capas, cache e sync. Proveniência ambígua permanece desconhecida.
+
+### CI deste checkpoint
+- Moku run 52017379011 success no HEAD 095275d84d1ac4f0b0e759064c6e9ebdca5bdc37.
+- Tsunagu run 52015014100 success no HEAD 82b70b9cd309beb5db41d71971f7decbd242fae5 (backend e sandbox).
