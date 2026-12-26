@@ -4700,3 +4700,31 @@ Esta atualização substitui apenas os estados operacionais antigos abaixo; os r
 - Não instalar artefato antigo, não tocar no perfil principal, não resetar/importar/exportar perfil e não modificar dados do Suwayomi.
 - Não fazer merge do Tsunagu PR #1, não criar tags/releases e não iniciar migration real, Sync V2 ou repository isolation.
 - Os próximos testes manuais continuam sendo os gates de Home Highlights, Heatmap em QHD/Windows 125%, Xcomic PT-BR, Manga Ball PT-BR, novel `sourceId=0`, leitor/Long Strip e coleta sincronizada dos diagnósticos de scroll da Biblioteca.
+
+
+## Marco concluído — CIs integrais dos HEADs sincronizados (26/12/2026, 20:27 BRT)
+
+Esta seção atualiza o estado operacional após a conclusão das verificações iniciadas pela sincronização documental anterior. Os registros históricos acima permanecem como histórico.
+
+### Resultado exato
+- Moku, branch `work/windows-desktop`, HEAD `90532d3e4662ec5de21c9065be2154f261ba3430`: Desktop Validation run `52023859479` — `completed/success`. Diagnósticos Svelte/TypeScript, verificações de tradução, testes unitários e build frontend de produção passaram.
+- Tsunagu, branch `work/windows-desktop`, HEAD `4d52d467335bb9df1c2f1eca114e27ec8ba9de6e`: CI PR run `52023869170` — `completed/success`. Sandbox `gradle test` passou; backend `go build ./...`, `go vet ./...` e `go test ./...` passaram; cross-compile passou para windows/amd64, windows/arm64, darwin/amd64, darwin/arm64, linux/amd64 e linux/arm64.
+- Tsunagu PR #1 continua aberta e em draft, base `main`, head `work/windows-desktop`. Não mesclar.
+- Os dois commits funcionais auditados continuam sendo Moku `095275d84d1ac4f0b0e759064c6e9ebdca5bdc37` e Tsunagu `d6f15be958f73fc29513044b97dd9f42dd318ebc`; os commits desde eles são documentação. Nenhuma alteração funcional foi adicionada neste checkpoint.
+
+### Instalador — estado ainda pendente
+- A busca de 26/12/2026 não encontrou execução `workflow_dispatch` do Windows Test Installer para a branch `work/windows-desktop`.
+- O artefato mais recente continua sendo Actions artifact `17925327179`, run `51980748268`, Moku SHA `4bdcb0630bb96a427686d235f08c8a5eeeffe758`; ele antecede o HEAD atual em 66 commits e não deve ser instalado como build atual.
+- O workflow `.github/workflows/windows-test-build.yml` continua manual por decisão explícita. No disparo, ele fixa o SHA do Moku iniciado e resolve/pina o HEAD atual do Tsunagu, exigindo CI verde para esse SHA exato antes de compilar.
+- Esta atualização documental sincronizada cria um novo HEAD de Tsunagu e, por estar dentro do PR que contém alterações backend/sandbox, aciona nova verificação PR. É obrigatório confirmar a CI do novo SHA antes do disparo manual; depois disso, não fazer novos commits no Tsunagu até o workflow fixar o SHA.
+
+### Próxima sequência
+1. Aguardar/confirmar CI verde no novo HEAD documental do Tsunagu e Desktop Validation verde no novo HEAD do Moku.
+2. Disparar manualmente o [Windows Test Installer](https://github.com/mYagoSec/Moku/actions/workflows/windows-test-build.yml), branch `work/windows-desktop`.
+3. Inspecionar o run e o artefato: exatamente um Setup x64, `BUILD-MANIFEST.txt`, checksum SHA-256 e os dois SHAs compilados; confirmar os três arquivos na raiz do ZIP, sem ZIP aninhado.
+4. Somente depois da verificação estática do pacote, preparar a validação no Moku Test com perfil isolado.
+
+### Limites
+- Não instalar artefato antigo; não mexer no perfil principal ou nos dados originais do Suwayomi; não resetar/importar/exportar perfil.
+- Sem alterações em `main` ou upstreams, sem merge do PR #1, sem tags/releases e sem migrations reais/Sync V2/repository isolation.
+- Os testes visuais/funcionais de Home Highlights, Heatmap em QHD/Windows 125%, Xcomic PT-BR, Manga Ball PT-BR, novel `sourceId=0`, leitor/Long Strip e coleta dos diagnósticos de scroll da Biblioteca continuam pendentes no Moku Test.
