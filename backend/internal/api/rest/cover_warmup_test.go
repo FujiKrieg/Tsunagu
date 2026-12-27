@@ -94,3 +94,63 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 		}
 	}
 }
+
+
+type blockingCoverWarmer struct {
+	started chan int64
+	release chan struct{}
+}
+
+func (w *blockingCoverWarmer) Warm(_ context.Context, id int64) error {
+	w.started <- id
+	<-w.release
+	return nil
+}
+
+func TestCoverWarmupStartsConfiguredWorkersConcurrently(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (media_id INTEGER NOT NULL, cover_url TEXT);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg'),
+			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/two.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &blockingCoverWarmer{
+		started: make(chan int64, 2),
+		release: make(chan struct{}, 2),
+	}
+	warmup := NewCoverWarmup(db, fake, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	warmup.Start(ctx)
+
+	started := make([]int64, 0, 2)
+	deadline := time.After(3 * time.Second)
+	for len(started) < 2 {
+		select {
+		case id := <-fake.started:
+			started = append(started, id)
+		case <-deadline:
+			t.Fatalf("only %d warmup workers started concurrently; IDs=%v", len(started), started)
+		}
+	}
+	// Release both blocked handlers so the workers can exit cleanly.
+	fake.release <- struct{}{}
+	fake.release <- struct{}{}
+}

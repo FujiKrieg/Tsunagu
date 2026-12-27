@@ -47,7 +47,7 @@ func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmu
 	}
 	return &CoverWarmup{
 		db: db, target: target, workers: workers,
-		pending: make(map[int64]coverWarmState), wake: make(chan struct{}, 1),
+		pending: make(map[int64]coverWarmState), wake: make(chan struct{}, workers),
 	}
 }
 
