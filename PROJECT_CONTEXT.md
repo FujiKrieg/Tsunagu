@@ -5125,3 +5125,10 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - A tentativa anterior do Setup ("52081075472") falhou corretamente porque havia fixado o Tsunagu "ab1f2d44e685276f7b404dbb185129c57a908c88", cuja CI ainda falhava no teste antigo que esperava reutilizar/reescrever a linha legada. O teste foi então corrigido para exigir uma linha MediaSource separada por variante. O próximo Setup precisa resolver o HEAD atual do Tsunagu e aguardar sucesso de backend + sandbox desse SHA exato.
 - Ainda não foi feita validação Windows/runtime das capas, nem foi gerado Setup contendo os commits acima. O aceite depende de abrir Moku Test isolado, esperar a fila no startup e confirmar que as capas estão locais ao rolar a Biblioteca; depois adicionar uma obra, aplicar metadata e trocar a capa para verificar invalidação/atualização.
 
+
+
+### Ordem de inicialização do backfill de metadata (27/12/2026)
+
+- O backfill automático de metadata agora só é iniciado depois que CoverWarmup foi criado, injetado em metadata.Manager e iniciado. Isso fecha a janela em que o enriquecimento podia alterar uma capa antes de o callback de pré-carga estar conectado.
+- Commit Tsunagu: "42e460841e19f2b7c7e31cd5fc247615e7f4791e". CI push "52082689948" está em execução e CI PR "52082695913" está na fila; aguardar sucesso no SHA exato antes de gerar Setup.
+- As validações de Moku Desktop e Windows Rust no commit documental anterior "bc6646b27eac316e472ab6efb863a96c73127480" passaram (runs "52082502470" e "52082502670"). O Setup ainda precisa ser refeito depois do CI Tsunagu final, porque a tentativa anterior fixou um Tsunagu SHA que tinha um teste de variante falhando.
