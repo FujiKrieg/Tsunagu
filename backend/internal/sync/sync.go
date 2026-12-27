@@ -1966,6 +1966,86 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	// Ties break by id so offset paging returns every title once.
 	orderSQL += ", m.id " + dir
 
+	pageArgs := append(append([]interface{}{}, args...), limit, q.Offset)
+	// Keep count, ordering, page selection and row hydration in one SQLite
+	// statement. The old three-query path counted the library, fetched IDs,
+	// then performed a second lookup for every selected media row.
+	const mediaColumns = `m.id, m.extension_id, m.extension_name, m.external_id, m.content_type, m.title,
+		m.cover_path, m.cover_local_path, m.description, m.status, m.author, m.artist,
+		m.extension_removed_at, m.added_at, m.last_viewed_at, m.details_fetched_at,
+		m.updated_at, m.chapters_synced_at, m.cover_override, m.content_block_rank,
+		m.metadata_search_failed_at, m.chapters_checked_at, m.sync_key`
+	pageSQL := "SELECT " + mediaColumns + ", COUNT(*) OVER() AS total_count FROM media m " +
+		orderJoin + whereSQL + " " + orderSQL + " LIMIT ? OFFSET ?"
+
+	pageStarted := time.Now()
+	rows, err := s.db.QueryContext(ctx, pageSQL, pageArgs...)
+	if err != nil {
+		idPageDuration = time.Since(pageStarted)
+		status = "page_query_error"
+		return nil, 0, fmt.Errorf("query library page: %w", err)
+	}
+
+	ordered := make([]sqlcgen.Medium, 0, limit)
+	for rows.Next() {
+		var media sqlcgen.Medium
+		var matchedTotal int64
+		if err := rows.Scan(
+			&media.ID,
+			&media.ExtensionID,
+			&media.ExtensionName,
+			&media.ExternalID,
+			&media.ContentType,
+			&media.Title,
+			&media.CoverPath,
+			&media.CoverLocalPath,
+			&media.Description,
+			&media.Status,
+			&media.Author,
+			&media.Artist,
+			&media.ExtensionRemovedAt,
+			&media.AddedAt,
+			&media.LastViewedAt,
+			&media.DetailsFetchedAt,
+			&media.UpdatedAt,
+			&media.ChaptersSyncedAt,
+			&media.CoverOverride,
+			&media.ContentBlockRank,
+			&media.MetadataSearchFailedAt,
+			&media.ChaptersCheckedAt,
+			&media.SyncKey,
+			&matchedTotal,
+		); err != nil {
+			_ = rows.Close()
+			idPageDuration = time.Since(pageStarted)
+			status = "page_scan_error"
+			return nil, 0, fmt.Errorf("scan library page: %w", err)
+		}
+		if len(ordered) == 0 {
+			totalRows = int(matchedTotal)
+		}
+		ordered = append(ordered, media)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		idPageDuration = time.Since(pageStarted)
+		status = "page_iter_error"
+		return nil, 0, fmt.Errorf("iterate library page: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		idPageDuration = time.Since(pageStarted)
+		status = "page_close_error"
+		return nil, 0, fmt.Errorf("close library page: %w", err)
+	}
+	idPageDuration = time.Since(pageStarted)
+	selectedIDs = len(ordered)
+	returnedRows = len(ordered)
+	if len(ordered) > 0 {
+		return ordered, totalRows, nil
+	}
+
+	// Window counts are unavailable when OFFSET points past the final row.
+	// Preserve the API's total count for empty/out-of-range pages.
 	countStarted := time.Now()
 	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM media m"+whereSQL, args...).Scan(&totalRows); err != nil {
 		countDuration = time.Since(countStarted)
@@ -1973,61 +2053,9 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 		return nil, 0, fmt.Errorf("count library: %w", err)
 	}
 	countDuration = time.Since(countStarted)
-
-	pageArgs := append(append([]interface{}{}, args...), limit, q.Offset)
-	idSQL := "SELECT m.id FROM media m " + orderJoin + whereSQL + " " + orderSQL + " LIMIT ? OFFSET ?"
-	idPageStarted := time.Now()
-	rows, err := s.db.QueryContext(ctx, idSQL, pageArgs...)
-	if err != nil {
-		idPageDuration = time.Since(idPageStarted)
-		status = "id_page_error"
-		return nil, 0, fmt.Errorf("query library: %w", err)
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			idPageDuration = time.Since(idPageStarted)
-			status = "id_scan_error"
-			return nil, 0, err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		idPageDuration = time.Since(idPageStarted)
-		status = "id_iter_error"
-		return nil, 0, err
-	}
-	idPageDuration = time.Since(idPageStarted)
-	selectedIDs = len(ids)
-	if len(ids) == 0 {
-		status = "empty"
-		return nil, totalRows, nil
-	}
-
-	hydrateStarted := time.Now()
-	fetched, err := s.q.ListMediaByIDs(ctx, ids)
-	if err != nil {
-		hydrateDuration = time.Since(hydrateStarted)
-		status = "hydrate_error"
-		return nil, 0, fmt.Errorf("hydrate library page: %w", err)
-	}
-	hydrateDuration = time.Since(hydrateStarted)
-	byID := make(map[int64]sqlcgen.Medium, len(fetched))
-	for _, m := range fetched {
-		byID[m.ID] = m
-	}
-	ordered := make([]sqlcgen.Medium, 0, len(ids))
-	for _, id := range ids {
-		if m, ok := byID[id]; ok {
-			ordered = append(ordered, m)
-		}
-	}
-	returnedRows = len(ordered)
+	status = "empty"
 	return ordered, totalRows, nil
-}
+}}
 
 type chapterSummary struct {
 	SourceID  string
