@@ -209,7 +209,7 @@ func TestLanguageVariantsOfOnePackageKeepDistinctChapterRoutes(t *testing.T) {
 }
 
 
-func TestAttachPersistsExplicitLanguageVariantOnLegacySourceRows(t *testing.T) {
+func TestAttachKeepsLegacySourceAndCreatesSelectedLanguageVariant(t *testing.T) {
 	for _, crossTitle := range []bool{false, true} {
 		name := "same title"
 		if crossTitle {
@@ -241,13 +241,22 @@ func TestAttachPersistsExplicitLanguageVariantOnLegacySourceRows(t *testing.T) {
 			if attached.MediaID != target.ID {
 				t.Fatalf("attached source media ID = %d, want target %d", attached.MediaID, target.ID)
 			}
-			if attached.ID != originalSource.ID {
-				t.Fatalf("attached source ID = %d, want existing legacy source %d", attached.ID, originalSource.ID)
+			if attached.ID == originalSource.ID {
+				t.Fatalf("PT-BR reused legacy source row %d instead of creating its own variant", originalSource.ID)
 			}
 			if !attached.LegacySourceID.Valid || attached.LegacySourceID.Int64 != portuguese.SourceID {
-				t.Fatalf("legacy source ID = %+v, want selected PT-BR variant %d", attached.LegacySourceID, portuguese.SourceID)
+				t.Fatalf("attached source identity = %+v, want PT-BR variant %d", attached.LegacySourceID, portuguese.SourceID)
 			}
 
+			legacy, err := f.q.GetMediaSource(f.ctx, originalSource.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if legacy.MediaID != original.ID || legacy.LegacySourceID.Valid {
+				t.Fatalf("legacy source row was rebound: %+v; it must remain on original media %d without a guessed variant", legacy, original.ID)
+			}
+
+			f.chapters(attached, 3)
 			resolved, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
 				ExtensionID: portuguese.ID,
 				ExternalID: "/language-work",
@@ -256,8 +265,16 @@ func TestAttachPersistsExplicitLanguageVariantOnLegacySourceRows(t *testing.T) {
 			if err != nil {
 				t.Fatalf("resolve attached language variant: %v", err)
 			}
-			if resolved.ID != originalSource.ID || !resolved.LegacySourceID.Valid || resolved.LegacySourceID.Int64 != portuguese.SourceID {
-				t.Fatalf("resolved source = %+v; want exact PT-BR source row %d", resolved, originalSource.ID)
+			if resolved.ID != attached.ID || resolved.MediaID != target.ID || !resolved.LegacySourceID.Valid || resolved.LegacySourceID.Int64 != portuguese.SourceID {
+				t.Fatalf("resolved PT-BR source = %+v; want source %d on media %d", resolved, attached.ID, target.ID)
+			}
+			download, err := f.q.GetChapterDownloadContext(f.ctx, f.chapterID("src.a", "/language-work", 3))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRoute := fmt.Sprintf("ext-%d@%d", portuguese.ID, portuguese.SourceID)
+			if download.ExtensionPackageName != wantRoute {
+				t.Fatalf("PT-BR chapter route = %q, want exact source route %q", download.ExtensionPackageName, wantRoute)
 			}
 		})
 	}
@@ -868,6 +885,8 @@ func TestForSourceKeepsLegacyPreferredRowAndCreatesSelectedLanguageVariant(t *te
 	english := f.exts["src.a"]
 	english.SourceID = 11001
 	english.Lang = "en"
+	f.setExtensionLanguage("src.a", english.SourceID, english.Lang)
+	english = f.exts["src.a"]
 
 	media, source, err := f.store.ForSource(f.ctx, titles.Listing{
 		Extension: english,

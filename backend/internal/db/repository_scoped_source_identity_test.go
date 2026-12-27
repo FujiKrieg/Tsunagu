@@ -19,7 +19,7 @@ func openRepositoryScopedSourceIdentityDB(t *testing.T) (*sql.DB, *sqlcgen.Queri
 	conn.SetMaxOpenConns(1)
 	for _, statement := range []string{
 		`CREATE TABLE repositories (id INTEGER PRIMARY KEY, index_url TEXT NOT NULL, repository_key TEXT)`,
-		`CREATE TABLE extensions (id INTEGER PRIMARY KEY, repository_id INTEGER NOT NULL, package_name TEXT NOT NULL, apk_url TEXT NOT NULL DEFAULT '')`,
+		`CREATE TABLE extensions (id INTEGER PRIMARY KEY, repository_id INTEGER NOT NULL, package_name TEXT NOT NULL, apk_url TEXT NOT NULL DEFAULT '', source_id INTEGER NOT NULL DEFAULT 0)`,
 		`CREATE TABLE extension_source_variants (
 			package_name TEXT NOT NULL, source_id INTEGER NOT NULL, extension_id INTEGER,
 			repository_key TEXT, name TEXT NOT NULL DEFAULT '', lang TEXT NOT NULL DEFAULT 'all',
@@ -240,7 +240,7 @@ func TestGetMediaByExtensionIDRejectsForeignRepositorySource(t *testing.T) {
 func TestGetMediaSourceByExtensionIDDoesNotBorrowAnotherVariant(t *testing.T) {
 	ctx := context.Background()
 	conn, q, keyA, _ := openRepositoryScopedSourceIdentityDB(t)
-	if _, err := conn.Exec(`ALTER TABLE extensions ADD COLUMN source_id INTEGER NOT NULL DEFAULT 101`); err != nil {
+	if _, err := conn.Exec(`UPDATE extensions SET source_id = 101 WHERE id = 10`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := conn.Exec(`
