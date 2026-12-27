@@ -135,6 +135,13 @@ func TestCoverWarmupStartsConfiguredWorkersConcurrently(t *testing.T) {
 			cover_path TEXT
 		);
 		CREATE TABLE metadata_links (media_id INTEGER NOT NULL, cover_url TEXT);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
 		INSERT INTO media (id, added_at, cover_path)
 			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg'),
 			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/two.jpg');

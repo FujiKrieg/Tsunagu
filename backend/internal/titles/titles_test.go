@@ -931,16 +931,22 @@ func TestForSourceKeepsLegacyPreferredRowAndCreatesSelectedLanguageVariant(t *te
 		t.Fatalf("selected PT-BR listing was not kept on its own source row: title=%q description=%+v", selected.Title, selected.Description)
 	}
 
-	// The imported row remains the preferred English source; the PT-BR result
-	// must not overwrite its identity or the library's active title metadata.
+	// The imported preferred row stays unbound until English is explicitly
+	// refreshed. It is still eligible only for the extension's preferred
+	// SourceID; the PT-BR resolution must not rebind or overwrite it.
 	preferred, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
 		ExtensionID: english.ID, ExternalID: "/same-work", LegacySourceID: 11001,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preferred.ID != source.ID || !preferred.LegacySourceID.Valid || preferred.LegacySourceID.Int64 != 11001 {
-		t.Fatalf("preferred English source changed unexpectedly: %+v", preferred)
+	if preferred.ID != source.ID || preferred.LegacySourceID.Valid {
+		t.Fatalf("preferred English legacy row was rebound while resolving PT-BR: %+v", preferred)
+	}
+	if _, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: english.ID, ExternalID: "/same-work", LegacySourceID: 22002,
+	}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("PT-BR lookup borrowed the unbound English row: %v", err)
 	}
 	if updated.Title != "English title" || !updated.Description.Valid || updated.Description.String != "English description" {
 		t.Fatalf("non-active PT-BR source overwrote active English title details: title=%q description=%+v", updated.Title, updated.Description)
