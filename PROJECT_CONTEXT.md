@@ -5269,3 +5269,29 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - **Variantes — identidade e metadados:** a consulta SQL legacy de `GetMediaByExtensionID` não permite que uma variante secundária reutilize sem critério uma linha legacy sem `legacy_source_id`; só a variante base/preferida pode usar esse fallback. Testes cobrem EN/PT-BR no mesmo título. O Moku aplica título, sinopse, status, autor e artista da `MediaSource` selecionada ao cabeçalho. Logs agregados no Tsunagu mostram o mapa `sourceId:lang` anunciado pela extensão, a variante resolvida e a linha de fonte que entregou os capítulos, sem registrar títulos/IDs externos.
 - **Scroll:** LibraryGrid observa o viewport estável, não o root dinâmico da grade virtualizada; as leituras e atualizações de layout são agrupadas em RAF. ActivityHeatmap e HeroStage também adiam mutações de layout para o próximo frame. O Svelte/TypeScript e os testes passaram, mas o congelamento visual ainda não foi aceito no Windows Moku Test.
 - **Estado operacional:** os dois documentos compartilhados continuam byte-idênticos nos dois forks. Nenhum Setup foi gerado. Continuam pendentes de aceite em runtime: ausência de tela preta na Home, scroll fluido, latência real da Biblioteca, arquivos de capas no cache antes da Biblioteca e conteúdo realmente PT-BR nos capítulos/imagens de Manga Ball PT-BR e X Comic PT-BR. Não solicitar nova bateria ampla de testes ao usuário nem tratar CI como aceite manual. Nenhuma funcionalidade nova foi adicionada.
+
+
+## Candidato Windows integrado — validação e empacotamento (27/12/2026)
+
+### Revisões e evidências automatizadas
+
+- Moku `work/windows-desktop`: HEAD operacional `ea07142fe1fd862590a720653246a7a1ca51a6ff`. Esse commit altera somente o comentário descritivo de `.github/workflows/windows-test-build.yml` para iniciar um rebuild explícito; não modifica o código da aplicação. O código funcional validado está no pai `83e46a48e70ebea4596b8d207d963cd3b945c56a`, cujo commit anterior de código da aplicação é `6cc4901c58fb59c04b0c1aa4d35582ad6debdc17`.
+- Moku Desktop Validation `52188890767` no SHA `ea07142fe1fd862590a720653246a7a1ca51a6ff`: **success** — `pnpm check`, `pnpm check:i18n`, `pnpm test` e `pnpm build:static`.
+- Windows Rust Validation `52188890757` no mesmo SHA: **success** — testes unitários Tauri executados no runner Windows.
+- Tsunagu `work/windows-desktop`: HEAD `30a32fa45de81493511f796ca5c29ad967436efe`; o commit de handoff é documental e o código imediatamente anterior está em `3763a34133c0d8b6c347a61932b9a30da262c8a1`. CI `52187591786` (evento `pull_request`) no SHA exato `30a32fa...`: **success**, incluindo build/vet/test Go, cross-compile Windows/macOS/Linux amd64/arm64 e testes Gradle do sandbox. O push duplicado `52187587216` foi cancelado pela regra de concorrência; não representa falha do CI aprovado.
+- A PR Tsunagu #1 permanece aberta como draft contra `main`; não foi feito merge.
+
+### Código atual relevante consultado
+
+- Moku Home: `src/lib/components/home/Home.svelte`, boundaries para HeroStage, ActivityFeed, ActivityHeatmap e StatsGrid, com fallback localizado e diagnóstico por painel. O erro HTTP 500/tela preta original ainda não tem causa raiz reproduzida.
+- Moku Biblioteca/scroll: `src/lib/components/library/LibraryGrid.svelte` e `src/lib/core/performance/libraryScrollDiagnostics.ts`; observação de viewport estável, medições agrupadas em RAF e atribuição dos eventos de imagem pelo início do Resource Timing.
+- Moku identidade de variantes: `src/lib/core/chapterSourceSelection.ts` e `chapterSourceSelection.test.ts`; inferência legacy utiliza `Extension.packageName`, exige variante instalada única do mesmo pacote/idioma e não adivinha quando há ambiguidade.
+- Moku leitor: `src/lib/components/media/manga/ReaderProgressBar.svelte`, `src/lib/components/media/manga/lib/seekActivation.ts` e testes; a proteção de gesto, capítulo/layout e clique nativo existe e está coberta por testes. `src/lib/components/media/shared/ChapterPicker.svelte` usa `chapterPickerScroll.ts` para centralizar o capítulo atual.
+- Tsunagu capas: `backend/internal/api/rest/cover_warmup.go`, `cover_warmup_test.go`, `covers.go` e `backend/internal/server/server.go`; fila limitada, scan por lotes de 128, quatro workers configurados no servidor, timeout de 45 s por tentativa e espera de até 180 s antes do listener HTTP. A cache local persistida continua servindo a Biblioteca; falhas reais de origem não são contadas como sucesso.
+- Tsunagu Biblioteca: `backend/internal/sync/sync.go` (`QueryLibrary`), `library_test.go` e `library_page_benchmark_test.go`; página e total são retornados em uma consulta SQLite com `COUNT(*) OVER()`, com fallback de contagem para página vazia.
+
+### Limites de aceitação
+
+- CI verde confirma os testes/builds automatizados, não aceitação manual. Permanecem sem aceite em Windows: Home sem HTTP 500; scroll/virtualização sem congelamento; tempos reais de carga fria/quente da Biblioteca; presença física das capas válidas no cache antes do scroll; páginas e capítulos efetivamente em PT-BR para Manga Ball PT-BR e X Comic PT-BR; comportamento do seek/Chapter Picker em uso real.
+- Os benchmarks sintéticos e os testes unitários não substituem medições no banco/perfil do usuário. Para a Biblioteca, correlacionar Performance JSON e Backend Log da mesma sessão antes de qualquer novo ajuste.
+- Não reabrir funcionalidades aprovadas/descartadas sem regressão reproduzível. Não tocar nos dados originais do Suwayomi, perfil normal, branches principais ou repositórios upstream.
