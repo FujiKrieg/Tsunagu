@@ -3,6 +3,7 @@ package graph
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"tsunagu/backend/internal/db"
@@ -24,6 +25,27 @@ func TestLibraryChapterMetricsMatchExistingQueries(t *testing.T) {
 	}
 	if metricIndexCount != 1 {
 		t.Fatalf("active-source chapter metrics index count = %d, want 1", metricIndexCount)
+	}
+
+	indexRows, err := conn.QueryContext(ctx, `PRAGMA index_info('idx_chapters_media_source_number')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var indexColumns []string
+	for indexRows.Next() {
+		var sequence, columnID int
+		var columnName string
+		if err := indexRows.Scan(&sequence, &columnID, &columnName); err != nil {
+			indexRows.Close()
+			t.Fatal(err)
+		}
+		indexColumns = append(indexColumns, columnName)
+	}
+	if err := indexRows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strings.Join(indexColumns, ","), "media_id,source_id,number,bookmarked"; got != want {
+		t.Fatalf("active chapter metrics index columns = %q, want covering columns %q", got, want)
 	}
 	insertMedia := func(externalID string) int64 {
 		t.Helper()
