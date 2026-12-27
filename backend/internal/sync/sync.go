@@ -1870,7 +1870,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 			idPageDuration < 100*time.Millisecond && hydrateDuration < 100*time.Millisecond {
 			return
 		}
-		log.Printf("library_sql_perf status=%s total_ms=%d count_ms=%d id_page_ms=%d hydrate_ms=%d total=%d selected=%d returned=%d offset=%d limit=%d sort=%s filters=%d",
+		log.Printf("library_sql_perf strategy=single_page_query status=%s total_ms=%d count_ms=%d page_ms=%d hydrate_ms=%d total=%d selected=%d returned=%d offset=%d limit=%d sort=%s filters=%d",
 			status, elapsed.Milliseconds(), countDuration.Milliseconds(), idPageDuration.Milliseconds(),
 			hydrateDuration.Milliseconds(), totalRows, selectedIDs, returnedRows, q.Offset, limit, sortBy, filterCount)
 	}()
@@ -2055,7 +2055,7 @@ func (s *Syncer) QueryLibrary(ctx context.Context, q LibraryQuery) ([]sqlcgen.Me
 	countDuration = time.Since(countStarted)
 	status = "empty"
 	return ordered, totalRows, nil
-}}
+}
 
 type chapterSummary struct {
 	SourceID  string
