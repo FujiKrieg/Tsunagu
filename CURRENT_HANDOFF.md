@@ -1727,3 +1727,32 @@ Não solicitar bateria ampla enquanto o artefato não estiver pronto. Não modif
 - Etapa ativa na última consulta: **Build sandbox JAR from the same Tsunagu revision**. Ainda não iniciou a criação do runtime Java reduzido, validação dos componentes staged, build Tauri, verificação do Setup/manifesto/SHA-256 ou upload.
 - A lista de artefatos ainda está vazia. Não disponibilizar nem testar qualquer Setup até que a execução termine em `success` e as verificações finais estejam completas.
 - A execução já fixou Moku `ea07142fe1fd862590a720653246a7a1ca51a6ff` e Tsunagu `30a32fa45de81493511f796ca5c29ad967436efe`. Os commits documentais posteriores nas branches não mudam esses checkouts.
+
+
+## Entrega concluída — Moku Test 0.16.0 Windows x64 (27/12/2026)
+
+### Artefato e verificação independente
+
+- Workflow: Windows Test Installer #52188890773 — **success**, todos os passos.
+- Moku revision pinada: ea07142fe1fd862590a720653246a7a1ca51a6ff; Tsunagu revision pinada: 30a32fa45de81493511f796ca5c29ad967436efe.
+- Artifact ID: 18007263566; ZIP: Moku-Test-Windows-x64-ea07142fe1fd862590a720653246a7a1ca51a6ff; 124.793.257 bytes; expira em 10/01/2027.
+- Installer: Moku-Test_0.16.0_x64-setup.exe; 125.056.576 bytes.
+- SHA-256 do instalador: 6012e72be5bacc38d83bdc7683e397a1ec23fcacc936bd9d327bb89cae2d0a75 — recalculado após extração e igual ao BUILD-MANIFEST.txt e ao sidecar .sha256.
+- SHA-256 do ZIP: b7a3f158e95a4b2472746a7966dc42f436e7e25b09eba3fefbbb0b852ba34a18. ZIP passou no teste de integridade; arquivo contém exatamente Setup, manifesto e sidecar, sem extras. O comando file reconheceu o Setup como PE Windows GUI / NSIS. Não foi executado no Windows nesta etapa.
+- Download do artefato: https://github.com/mYagoSec/Moku/actions/runs/52188890773 . Build Manifest registra os runs Moku Desktop 52188890767, Rust 52188890757 e Tsunagu CI 52187591786, todos success nos SHAs fixados.
+
+### Próximo passo obrigatório — aceite manual focalizado
+
+Instalar somente no perfil isolado Moku Test e conferir o comportamento real. Priorizar:
+1. Inicialização READY e Home; se houver HTTP 500/tela preta, guardar Performance JSON e Backend Log da mesma sessão.
+2. Log cover_warmup_startup, arquivos efetivos no cache de capas antes do scroll e recuperação quando a origem falhar.
+3. Biblioteca fria/quente, ordenação A–Z versus latestUploaded e scroll longo, guardando diagnósticos sincronizados para comparar o ganho real.
+4. Manga Ball PT-BR e X Comic PT-BR: idioma efetivo da linha MediaSource, extensionId@SourceID, capítulos/ordem e imagens reais das páginas.
+5. Seek e Chapter Picker no leitor; observar salto para slot errado, duplo seek, cancelamento e centralização do capítulo atual.
+
+Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403/DNS/404/timeout de servidores de imagem permanecem falhas reais, não "cache aquecido". Não testar por cima do perfil normal, não alterar o banco/dados originais do Suwayomi, não fazer merge e não publicar release.
+
+### CI documental posterior
+
+- Moku branch HEAD af5546e3c79c37f0547183acc0c4f57c988f53aa: Desktop 52189394769 e Windows Rust 52189394768 — **success**.
+- Tsunagu branch HEAD 0149e148aca6ae04a28fed2648dc3bb2128a0ca8: PR CI 52189394384 ainda estava em andamento na última consulta; push duplicado cancelado pela regra de concorrência. A CI aprovada que alimentou o instalador é a PR 52187591786 para o SHA 30a32fa...
