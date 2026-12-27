@@ -1693,3 +1693,28 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - **Variantes — identidade e metadados:** a consulta SQL legacy de `GetMediaByExtensionID` não permite que uma variante secundária reutilize sem critério uma linha legacy sem `legacy_source_id`; só a variante base/preferida pode usar esse fallback. Testes cobrem EN/PT-BR no mesmo título. O Moku aplica título, sinopse, status, autor e artista da `MediaSource` selecionada ao cabeçalho. Logs agregados no Tsunagu mostram o mapa `sourceId:lang` anunciado pela extensão, a variante resolvida e a linha de fonte que entregou os capítulos, sem registrar títulos/IDs externos.
 - **Scroll:** LibraryGrid observa o viewport estável, não o root dinâmico da grade virtualizada; as leituras e atualizações de layout são agrupadas em RAF. ActivityHeatmap e HeroStage também adiam mutações de layout para o próximo frame. O Svelte/TypeScript e os testes passaram, mas o congelamento visual ainda não foi aceito no Windows Moku Test.
 - **Estado operacional:** os dois documentos compartilhados continuam byte-idênticos nos dois forks. Nenhum Setup foi gerado. Continuam pendentes de aceite em runtime: ausência de tela preta na Home, scroll fluido, latência real da Biblioteca, arquivos de capas no cache antes da Biblioteca e conteúdo realmente PT-BR nos capítulos/imagens de Manga Ball PT-BR e X Comic PT-BR. Não solicitar nova bateria ampla de testes ao usuário nem tratar CI como aceite manual. Nenhuma funcionalidade nova foi adicionada.
+
+
+## Handoff operacional — candidato integrado Moku Test (27/12/2026)
+
+### SHAs e CI
+
+- Moku branch `work/windows-desktop`: `ea07142fe1fd862590a720653246a7a1ca51a6ff`. Commit somente de workflow/comentário; código da aplicação permanece no pai `83e46a48e70ebea4596b8d207d963cd3b945c56a` (último commit de código de aplicação considerado aqui: `6cc4901c58fb59c04b0c1aa4d35582ad6debdc17`).
+- Moku Desktop Validation `52188890767`: **success** no SHA exato; diagnósticos Svelte/TypeScript, i18n, testes unitários e build estático passaram.
+- Moku Windows Rust Validation `52188890757`: **success** no SHA exato; testes unitários Rust passaram no runner Windows.
+- Tsunagu branch `work/windows-desktop`: `30a32fa45de81493511f796ca5c29ad967436efe`. CI PR `52187591786`: **success** no SHA exato; backend build/vet/test, cross-compile e sandbox Gradle passaram. A PR #1 continua draft/open e não foi integrada.
+- Links das validações: https://github.com/mYagoSec/Moku/actions/runs/52188890767 ; https://github.com/mYagoSec/Moku/actions/runs/52188890757 ; https://github.com/mYagoSec/Tsunagu/actions/runs/52187591786 .
+
+### Instalador Windows Test
+
+- Execução `52188890773`: criada na branch Moku `work/windows-desktop`, SHA `ea07142fe1fd862590a720653246a7a1ca51a6ff`.
+- Os gates Moku exatos passaram; o workflow resolveu o Tsunagu e confirmou a CI do SHA `30a32fa45de81493511f796ca5c29ad967436efe`; ambos os checkouts exatos concluíram.
+- Na última consulta (27/12/2026, 23:36:54 UTC), a execução ainda estava **in_progress**, na etapa `Install Go`. A consulta de artefatos retornou lista vazia. Portanto, **não há Setup novo disponível ou validado neste handoff**.
+- Próxima ação operacional: consultar a execução `52188890773` e acompanhar, na ordem, backend Go Windows, sandbox JAR, runtime Java reduzido, validação dos componentes, build Tauri, verificação do Setup/manifesto/SHA-256 e upload. Em caso de falha, ler o log da etapa e corrigir somente a causa comprovada; não usar o artefato antigo `52169821346` para estes testes.
+- Workflow usado: `.github/workflows/windows-test-build.yml`; a única alteração desta rodada foi a linha de comentário que habilita o rebuild explícito. O gate de CI dos dois SHAs e a verificação do conteúdo do artefato foram preservados.
+
+### Próxima validação funcional após o artefato
+
+Usar somente o Setup produzido por `52188890773` e somente o perfil Moku Test isolado. Fazer a validação focalizada: Home/HTTP 500 e, se falhar, Performance JSON + Backend Log na mesma sessão; log `cover_warmup_startup` e existência física das capas no cache antes do scroll; comportamento da Biblioteca fria/quente e do scroll; títulos/ordem dos capítulos e imagens reais das páginas de Manga Ball PT-BR e X Comic PT-BR confirmando a rota `extensionId@SourceID`; seek e Chapter Picker no leitor. Falhas de origem 403/DNS/404/timeout devem permanecer identificadas como falhas, não como cache concluído.
+
+Não solicitar bateria ampla enquanto o artefato não estiver pronto. Não modificar perfil normal, dados originais do Suwayomi, upstreams, `main` nem fazer merge/force-push. CI e build não equivalem a aceite do usuário.
