@@ -517,6 +517,7 @@ func Start(opts Options) (*Server, error) {
 		Sy: syncer, Sc: supervised, Dm: downloadMgr, Au: automationMgr, Ls: localScanner, Tk: trackerMgr,
 		Md: metadataMgr, Sr: streamResolver, Q: q, DB: conn, Fs: fsMgr, Cfg: store, Cf: cfMgr, Am: authMgr, Ms: syncEngine, Wu: webUI, Sv: serving,
 		MediaDir: absMediaDir, Name: Name, Version: opts.Version, BuildTime: opts.BuildTime,
+		CoverWarmer: coverWarmup,
 	}
 	registerGraphQL(mux, graphResolver)
 
