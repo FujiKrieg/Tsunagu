@@ -1149,3 +1149,24 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 - Nenhum acesso, reset, import/export ou alteração no perfil principal ou nos dados originais do Suwayomi.
 - Sem alteração em `main`/upstreams, sem merge do PR #1, sem tags/releases, sem migration real, Sync V2 ou repository isolation.
 - Testes manuais ainda pendentes: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
+## Estado atual: Setup Moku Test 0.16.0 pronto para teste (27/12/2026)
+
+### Resultado desta etapa
+- O botão `Run workflow` não aparecia porque o arquivo de workflow do instalador estava apenas em `work/windows-desktop`, não na branch padrão `main`. A instrução anterior de clicar nesse botão não se aplicava.
+- Corrigido sem tocar na `main`: commit Moku `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a` agora dispara o instalador apenas em push que altera `.github/workflows/windows-test-build.yml` na branch `work/windows-desktop`; `workflow_dispatch` continua presente. Pushes normais de código não iniciam builds do Setup.
+- Windows Test Installer run [52033181532](https://github.com/mYagoSec/Moku/actions/runs/52033181532) — `completed/success`.
+- Moku Desktop Validation run `52033181544` e Windows Rust Validation run `52033181518`: ambos aprovados no commit Moku `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a`.
+- Tsunagu build SHA `b6da4ecd9a25b763068bb460231b487d47fd6958`, CI run `52029187114` — sucesso no mesmo SHA.
+
+### Setup e verificação
+- Arquivo: `Moku-Test_0.16.0_x64-setup.exe` (125.036.008 bytes).
+- SHA-256 confirmado por recálculo dos bytes: `4cfda693e95991f4f96b85a4780f5acc7109aa0445adf57a91e19eb77fb24ceb`; igual ao checksum fornecido no artifact.
+- Artifact ID GitHub Actions: `17945623110`; nome `Moku-Test-Windows-x64-bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a`; run `52033181532`; expira em 10/01/2027.
+- ZIP inspecionado: exatamente três arquivos na raiz — Setup, `.sha256` e `BUILD-MANIFEST.txt`; sem pasta/ZIP portátil aninhado. Digest do ZIP informado pelo GitHub: `sha256:8737e968bc80841fe761554b1d68d420750ceda88eda847528004057e7a29c7c`.
+- O manifesto identifica Moku SHA `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a`, Tsunagu SHA `b6da4ecd9a25b763068bb460231b487d47fd6958`, IDs dos três gates CI e `MOKU_TEST_BUILD=1`.
+- O ZIP do Actions é somente o transporte; não é distribuição portátil. Escopo de distribuição continua sendo exclusivamente Setup `.exe`.
+
+### Próxima ação
+1. Testar o Setup Moku Test usando perfil/diretório separado, sem tocar na instalação normal nem nos dados originais do Suwayomi.
+2. Se precisar definir explicitamente o diretório Tsunagu do teste, usar `MOKU_TEST_TSUNAGU_DATA_DIR`; não usar `TSUNAGU_DATA_DIR` para o perfil de teste.
+3. Depois da instalação isolada, verificar primeiro inicialização/backend e separação de dados; em seguida retomar a sequência manual pendente: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
