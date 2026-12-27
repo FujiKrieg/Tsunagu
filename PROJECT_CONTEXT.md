@@ -5161,3 +5161,28 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - A asserção de variante foi ajustada para o cenário correto: o registro inglês legado sem SourceID continua sem ser reescrito durante o lookup PT-BR; o lookup para SourceID 22002 deve devolver a linha PT-BR recém-criada, e nunca a linha inglesa antiga. A expectativa anterior de ErrNoRows estava errada porque a linha própria PT-BR já deveria existir após ForSource.
 - Commit Tsunagu: "ac5a3a8a8c9eb31390e2fc48caeaf50d73152298". CI precisa passar no SHA exato após este commit; ainda não existe novo Setup contendo essa revisão.
 - As duas validações do Moku passaram no SHA de código "15b5745f0fd80ab6ab1f9a6ec1d00400b9ec3058": Desktop run "52083899588" success e Windows Rust run "52083899670" success.
+
+
+## Correção da inferência de variante legacy no Moku (27/12/2026)
+
+### Causa confirmada no cliente
+
+- A seleção de variantes de idioma para obras legadas sem `MediaSource.sourceId` usa `src/lib/core/chapterSourceSelection.ts`, chamada por `src/lib/components/series/SeriesDetail.svelte`.
+- A lista entregue a `preferredLegacySourceLanguage` e `buildChapterSourceRequests` é `Extension[]`, mantida em `src/lib/state/installedExtensions.svelte.ts` e obtida por `tsunagu.installedExtensions()`. O contrato real em `src/lib/server-adapters/types.ts` e a consulta de `src/lib/server-adapters/tsunagu/extensions.ts` expõem `packageName`.
+- O helper declarava `InstalledLanguageVariant.pkgName` e comparava `variant.pkgName === source.packageName`. Como a lista real não possui `pkgName`, a correspondência de mesmo pacote nunca era encontrada. Nas rotas legadas por ID base, isso impedia inferir a variante instalada única para o idioma configurado e podia deixar a seleção no idioma padrão da extensão. Os testes antigos usavam fixtures artificiais com `pkgName`, por isso não reproduziam o formato real.
+- Corrigido em `src/lib/core/chapterSourceSelection.ts`: `InstalledLanguageVariant` agora é `Pick<Extension, "id" | "lang" | "packageName">`, e a comparação usa `variant.packageName`. Os fixtures de `src/lib/core/chapterSourceSelection.test.ts` passaram a usar `packageName`, igual ao catálogo real.
+- Commits Moku: `a2c83bbfa619f5ed0cc5b37a59543ea33453c2f6` (helper) e `bc65edc84dd08e4b42d3ba145361f196e9b30419` (testes).
+
+### Validação
+
+- Moku SHA `bc65edc84dd08e4b42d3ba145361f196e9b30419`: Desktop Validation `52087310001` success (diagnósticos Svelte/TypeScript, traduções, testes unitários e build estático); Windows Rust Validation `52087309996` success.
+- A correção está implementada e coberta pelos testes automatizados/CI. Ainda **não** foi validada em execução real pelo usuário com Manga Ball PT-BR e X Comic PT-BR; não marcar como aprovada manualmente.
+- O caminho de ponta a ponta permanece: rota `extensionId@SourceID` no cliente; `resolveExtension` em `backend/internal/api/graph/convert.go`; consulta dos capítulos em `backend/internal/api/graph/schema.resolvers.go`; contexto do capítulo em `backend/internal/db/queries/chapters.sql`; páginas no resolver `chapterResolver.Pages`; chamada ao sandbox por `backend/internal/sandbox/client.go` e seleção do objeto `Source` em `sandbox/src/main/kotlin/tsunagu/registry/ExtensionRegistry.kt` e `sandbox/src/main/kotlin/tsunagu/loader/ExtensionLoader.kt`.
+- A inspeção do Suwayomi confirmou o princípio arquitetural: `SourceTable` mantém ID e idioma por fonte; `MangaTable.sourceReference` aponta para o SourceID exato; `GetSource.getSourceOrNull` carrega/cacheia a instância por SourceID; `Manga.fetchMangaAndChapters` usa essa fonte para obter os capítulos; e `Page.getPageImage` resolve a mesma fonte pelo `sourceReference` da manga. As capas da biblioteca usam `ThumbnailDownloadHelper`/`ThumbnailFileProvider`, enquanto as páginas usam cache local por capítulo. Referências consultadas no fork original: `server/src/main/kotlin/suwayomi/tachidesk/manga/model/table/SourceTable.kt`, `MangaTable.kt`, `ChapterTable.kt`, `manga/impl/util/source/GetSource.kt`, `manga/impl/Manga.kt`, `manga/impl/Chapter.kt`, `manga/impl/Page.kt` e `manga/impl/ThumbnailDownloadHelper.kt`.
+- A abordagem do Tsunagu segue a mesma separação lógica com `media_sources.legacy_source_id` e capítulos ligados por `source_id`, mantendo uma obra/library media com várias fontes em vez de exigir uma linha Manga independente por fonte.
+
+### Home e capas persistentes — limite de validação
+
+- A Home mantém o rollback seletivo de `5e617a87eade6fd537c24a1ea21dbad67b77d7bf`, que removeu a publicação progressiva/reindexação suspeita sem remover ambiência, até dez destaques, descrições/sinopses ou configuração. A causa do HTTP 500 original ainda depende de reprodução e log sincronizado; o rollback não prova sozinho que o erro desapareceu.
+- Tsunagu mantém pré-carga persistente de capas em `backend/internal/api/rest/cover_warmup.go`, integrada em `backend/internal/server/server.go`, servida por `backend/internal/api/rest/covers.go`, com eventos da camada GraphQL e backfill de metadata. O código enfileira obras salvas em lotes de 128 e usa dois workers; `cover_local_path` registra o arquivo no cache durável. Ainda falta comprovar em Windows que todas as capas válidas da biblioteca real estão locais antes de serem necessárias, incluindo falhas/stale/retry e troca de capa.
+- O código, os testes e a CI não equivalem ao aceite do usuário. O próximo gate é o Moku Test montado com os SHAs exatos e validação manual isolada; preservar os dados originais do Suwayomi.
