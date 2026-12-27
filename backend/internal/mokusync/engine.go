@@ -100,21 +100,35 @@ func libraryAddedMediaIDs(ctx context.Context, q querier, targets []target) ([]i
 	seen := make(map[int64]struct{})
 	ids := make([]int64, 0, len(targets))
 	for _, t := range targets {
-		if t.kind != KindLibrary {
+		var key string
+		switch t.kind {
+		case KindLibrary:
+			in, err := present(ctx, q, KindLibrary, t.key, t.field)
+			if err != nil {
+				return nil, err
+			}
+			if !in {
+				continue
+			}
+			key = t.field
+		case KindTitleSource, KindTitleOrder:
+			// Remote source membership/order can change the active cover for a saved title.
+			key = t.key
+		default:
 			continue
 		}
-		in, err := present(ctx, q, KindLibrary, t.key, t.field)
-		if err != nil {
-			return nil, err
-		}
-		if !in {
-			continue
-		}
-		id, ok, err := resolveMedia(ctx, q, t.field)
+		id, ok, err := resolveMedia(ctx, q, key)
 		if err != nil {
 			return nil, err
 		}
 		if !ok {
+			continue
+		}
+		var saved bool
+		if err := q.QueryRowContext(ctx, `SELECT added_at IS NOT NULL FROM media WHERE id = ?`, id).Scan(&saved); err != nil {
+			return nil, err
+		}
+		if !saved {
 			continue
 		}
 		if _, exists := seen[id]; exists {

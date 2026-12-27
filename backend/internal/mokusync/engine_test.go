@@ -2,6 +2,7 @@ package mokusync
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -497,6 +498,38 @@ func TestRemoteLibraryAddQueuesCoverWarmupAfterApply(t *testing.T) {
 	}
 	var mediaID int64
 	if err := target.db.QueryRowContext(target.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 1 || queued[0] != mediaID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
+	}
+}
+
+
+func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
+	n := newNode(t, "target", nil)
+	n.setInLibrary(2, true)
+	if _, err := n.e.Capture(n.ctx); err != nil {
+		t.Fatal(err)
+	}
+	var mediaID int64
+	if err := n.db.QueryRowContext(n.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+
+	var queued []int64
+	n.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+	op := Op{
+		Origin: "remote-device",
+		Seq:    1,
+		Clock:  n.e.hlc.Now(n.wall).String(),
+		Kind:   KindTitleOrder,
+		Key:    mediaKey(2),
+		Field:  "order",
+		Type:   OpSet,
+		Value:  json.RawMessage(`["example.source\\u001f/title/2"]`),
+	}
+	if err := n.e.Apply(n.ctx, []Op{op}); err != nil {
 		t.Fatal(err)
 	}
 	if len(queued) != 1 || queued[0] != mediaID {
