@@ -456,3 +456,89 @@ func TestExtensionSourceVariantIdentityModeIsCachedAcrossRepeatedUpserts(t *test
 		t.Fatalf("source-variant schema probes = %d, want 1 across three upserts", countingDB.indexListQueries)
 	}
 }
+
+func TestGetMediaByExtensionIDKeepsLegacyRowsOnPreferredVariant(t *testing.T) {
+	ctx := context.Background()
+	conn, err := Open(filepath.Join(t.TempDir(), "legacy-variant-resolution.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	q := sqlcgen.New(conn)
+
+	repoURL := "https://legacy-variant.example/index.min.json"
+	repoKey, err := repository.RepositoryIdentityKey(repoURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO repositories (id, index_url, repository_key)
+		VALUES (1, ?, ?)
+	`, repoURL, repoKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO extensions
+			(id, repository_id, package_name, name, version, content_type, lang, apk_url, installed, source_id)
+		VALUES
+			(1, 1, 'org.example.legacy-variants', 'Legacy variants', '1.0', 'manga', 'en',
+			 'https://legacy-variant.example/extension.apk', TRUE, 11001)
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	// This untyped legacy row belongs to the extension's preferred/base source,
+	// not to every source variant sharing the same package and external ID.
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media (id, extension_name, external_id, content_type, title)
+		VALUES (1, 'Legacy variants', '/same-work', 'manga', 'Legacy English title')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media_sources
+			(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, priority, legacy_source_id)
+		VALUES
+			(10, 1, 'extension', 1, 'Legacy variants', 'org.example.legacy-variants',
+			 '/same-work', 'Legacy English title', 0, NULL)
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := q.GetMediaByExtensionID(ctx, sqlcgen.GetMediaByExtensionIDParams{
+		ExtensionID: 1, ExternalID: "/same-work", LegacySourceID: 22002,
+	}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("non-preferred Portuguese variant borrowed the untyped legacy media row: %v", err)
+	}
+
+	preferred, err := q.GetMediaByExtensionID(ctx, sqlcgen.GetMediaByExtensionIDParams{
+		ExtensionID: 1, ExternalID: "/same-work", LegacySourceID: 11001,
+	})
+	if err != nil || preferred.ID != 1 {
+		t.Fatalf("preferred English variant did not retain its untyped legacy row: media=%+v err=%v", preferred, err)
+	}
+
+	// Once a Portuguese source has an explicit identity, its own row must still
+	// resolve normally without borrowing the preferred variant's legacy row.
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media (id, extension_name, external_id, content_type, title)
+		VALUES (2, 'Legacy variants', '/same-work', 'manga', 'Portuguese title')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media_sources
+			(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, priority, legacy_source_id)
+		VALUES
+			(11, 2, 'extension', 1, 'Legacy variants', 'org.example.legacy-variants',
+			 '/same-work', 'Portuguese title', 0, 22002)
+	`); err != nil {
+		t.Fatal(err)
+	}
+	portuguese, err := q.GetMediaByExtensionID(ctx, sqlcgen.GetMediaByExtensionIDParams{
+		ExtensionID: 1, ExternalID: "/same-work", LegacySourceID: 22002,
+	})
+	if err != nil || portuguese.ID != 2 {
+		t.Fatalf("explicit Portuguese variant row did not resolve: media=%+v err=%v", portuguese, err)
+	}
+}
