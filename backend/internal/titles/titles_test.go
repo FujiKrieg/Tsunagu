@@ -863,13 +863,13 @@ func TestForSourcesStillWritesWhenSearchListingChanges(t *testing.T) {
 }
 
 
-func TestForSourceBindsLegacyRowToSelectedLanguageAndRefreshesActiveDetails(t *testing.T) {
+func TestForSourceKeepsLegacyPreferredRowAndCreatesSelectedLanguageVariant(t *testing.T) {
 	f := newFixture(t)
 	english := f.exts["src.a"]
 	english.SourceID = 11001
 	english.Lang = "en"
 
-	_, source, err := f.store.ForSource(f.ctx, titles.Listing{
+	media, source, err := f.store.ForSource(f.ctx, titles.Listing{
 		Extension: english,
 		ExternalID: "/same-work",
 		Title: "English title",
@@ -899,14 +899,40 @@ func TestForSourceBindsLegacyRowToSelectedLanguageAndRefreshesActiveDetails(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selected.ID != source.ID || selected.MediaID != updated.ID {
-		t.Fatalf("selected source/media changed unexpectedly: source=%d media=%d, original source=%d", selected.ID, selected.MediaID, source.ID)
+	if updated.ID != media.ID || selected.MediaID != media.ID {
+		t.Fatalf("selected language created a different library title: media=%d source_media=%d, want original media=%d", updated.ID, selected.MediaID, media.ID)
+	}
+	if selected.ID == source.ID {
+		t.Fatalf("PT-BR reused the legacy preferred source row %d instead of creating its own variant", source.ID)
 	}
 	if !selected.LegacySourceID.Valid || selected.LegacySourceID.Int64 != 22002 {
-		t.Fatalf("selected legacy source identity = %+v, want PT-BR source ID 22002", selected.LegacySourceID)
+		t.Fatalf("selected PT-BR source identity = %+v, want source ID 22002", selected.LegacySourceID)
 	}
-	if updated.Title != "Título em português" || !updated.Description.Valid || updated.Description.String != "Descrição em português" {
-		t.Fatalf("active title details were not refreshed from PT-BR: title=%q description=%+v", updated.Title, updated.Description)
+	if selected.Title != "Título em português" || !selected.Description.Valid || selected.Description.String != "Descrição em português" {
+		t.Fatalf("selected PT-BR listing was not kept on its own source row: title=%q description=%+v", selected.Title, selected.Description)
+	}
+
+	// The imported row remains the preferred English source; the PT-BR result
+	// must not overwrite its identity or the library's active title metadata.
+	preferred, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: english.ID, ExternalID: "/same-work", LegacySourceID: 11001,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preferred.ID != source.ID || !preferred.LegacySourceID.Valid || preferred.LegacySourceID.Int64 != 11001 {
+		t.Fatalf("preferred English source changed unexpectedly: %+v", preferred)
+	}
+	if updated.Title != "English title" || !updated.Description.Valid || updated.Description.String != "English description" {
+		t.Fatalf("non-active PT-BR source overwrote active English title details: title=%q description=%+v", updated.Title, updated.Description)
+	}
+
+	sources, err := f.q.ListMediaSources(f.ctx, media.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sources) != 2 {
+		t.Fatalf("media has %d source rows after adding PT-BR, want separate English and PT-BR rows", len(sources))
 	}
 }
 
