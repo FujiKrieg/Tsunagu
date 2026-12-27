@@ -1230,3 +1230,33 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Próxima investigação de desempenho: separar a medição de `LatestChapterByMediaIDs` da consulta de métricas; medir contagens/cardinalidades e plano no perfil de teste, sem pedir ou copiar o banco real do usuário.
 - Capas ainda precisam de validação com os mesmos hosts que falharam, inclusive verificar stale cache e retry depois de 10 minutos. O backoff reduz tempestade de requests, mas não torna o upstream disponível nem acelera o primeiro timeout.
 - Moku e Tsunagu devem continuar com estas duas cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` byte a byte idênticas.
+
+## Continuação — habilitar benchmark isolado de LatestChapterByMediaIDs (27/12/2026)
+
+### Auditoria e correção do gate
+
+- HEAD Moku: `c33d118f6f0b7ed60e7e04b6cf0493f4b73f41b0`. Moku Desktop Validation run `52054421085` e Windows Rust Validation run `52054421114`: ambos `completed/success`. Nenhuma alteração funcional foi feita no Moku nesta etapa.
+- HEAD Tsunagu após a correção: `cf306fe12bca59e8ffde411bef422b0d5758edba`, na branch `work/windows-desktop`.
+- A auditoria encontrou que o benchmark `BenchmarkLatestChapterByMediaIDs` já existia em `backend/internal/api/graph/library_metrics_benchmark_test.go`, mas o seletor do passo diagnóstico em `.github/workflows/ci.yml` não o incluía. O código de produção e o SQL não precisaram de alteração.
+- Commit `cf306fe12bca59e8ffde411bef422b0d5758edba` altera somente a expressão do benchmark para incluir `BenchmarkLatestChapterByMediaIDs` junto com `BenchmarkLibraryChapterMetrics` e `BenchmarkQueryLibraryPage`. A mensagem inclui `[library-benchmark]`, que habilita o passo diagnóstico somente na execução de push. O run de PR testa build/test/cross-compile e sandbox; o benchmark ser skipped nele é esperado.
+- O fixture de benchmark é sintético e descartável: `seedLibraryChapterMetricsBenchmark` cria banco em `b.TempDir()`, 100 obras e 30.000 capítulos, comparando lotes de 12/48/100. Não abre, copia ou altera o banco do usuário. O resultado mede a consulta SQL/backend, não o tempo completo de renderização do Moku.
+
+### Caminho de execução auditado
+
+- Moku: `Library.svelte` chama `loadLibrary`; `src/lib/state/library.svelte.ts` mede `library.load`/etapas primary e auxiliary e publica a biblioteca principal antes de iniciar consultas auxiliares; `src/lib/server-adapters/tsunagu/library.ts` pede `latestChapter { number uploadedAt }` e pagina em `gql.ts`. `LibraryGrid.svelte` mantém virtualização e captura de scroll/frame/long-task em `libraryScrollDiagnostics.ts`. Essa telemetria distingue latência GraphQL, trabalho frontend e stutter de frame; não é, por si só, uma correção.
+- Tsunagu: `backend/internal/api/graph/schema.resolvers.go` resolve `Media.LatestChapter` via `LatestChapterByMedia` DataLoader em `loaders.go`, que chama `LatestChapterByMediaIDs` em `backend/internal/db/queries/chapters.sql` e registra o tempo via `logProfiledLoaderQuery`. O contador combinado segue no loader independente `ChapterMetricsByMedia` e em `LibraryChapterMetricsByMediaIDs`.
+- Teste de correção `backend/internal/api/graph/library_latest_chapter_test.go` valida fonte ativa, desempate por `source_order`, ausência de resultado sem fonte/capítulos e uso do índice `idx_chapters_source_number_order` no plano. `library_chapter_metrics_test.go` valida o índice covering 0045 e os resultados dos contadores.
+- Não criar índice ou migration especulativa antes de comparar resultados medidos e planos. Não mexer em overscan/virtualização da Biblioteca sem correlacionar a telemetria do Moku com os logs de backend no mesmo teste.
+
+### Estado de CI no momento do registro
+
+- Backoff do proxy remoto: Tsunagu push run [52054245135](https://github.com/mYagoSec/Tsunagu/actions/runs/52054245135) e PR run [52054248611](https://github.com/mYagoSec/Tsunagu/actions/runs/52054248611), commit `ecf77d9268cfbe95ca9a489f442a2b5dda6a7d56`: ambos `completed/success`, com backend e sandbox aprovados.
+- Benchmark selector: Tsunagu push run [52055135379](https://github.com/mYagoSec/Tsunagu/actions/runs/52055135379) e PR run [52055140207](https://github.com/mYagoSec/Tsunagu/actions/runs/52055140207): `in_progress` na última consulta. No push, build/vet/test e Gradle ainda estavam em execução e o benchmark ainda não havia iniciado. Não declarar o commit de diagnóstico aprovado nem inferir medições até o run terminar e o log do step ser lido.
+- O PR #1 do Tsunagu continua aberto em draft, base `main`, head `work/windows-desktop`; nenhum merge foi feito.
+
+### Próxima sequência
+
+1. Confirmar os dois runs do commit `cf306fe`; ler o log do step e registrar os valores de `BenchmarkLatestChapterByMediaIDs` para 12/48/100 keys, além de backend, cross-compile e sandbox.
+2. Usar os valores apenas como diagnóstico de SQL sintético. Se houver custo relevante, analisar o plano real de query com cardinalidade sintética representativa e desenhar A/B antes de alterar consulta/índice.
+3. No perfil isolado Moku Test, correlacionar Performance JSON e Backend Log sincronizados: operação GraphQL `Library`, loader `LatestChapterByMedia`, `LibraryChapterMetricsByMedia`, frame gaps e long tasks. Não copiar nem acessar o banco original do Suwayomi.
+4. Manter pendente a validação manual de stale-cache/retry de capas nos mesmos hosts que falharam, incluindo nova tentativa após 10 minutos. Backoff reduz requisições repetidas; não remove o primeiro timeout nem corrige indisponibilidade do upstream.
