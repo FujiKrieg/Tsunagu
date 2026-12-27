@@ -5295,3 +5295,15 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - CI verde confirma os testes/builds automatizados, não aceitação manual. Permanecem sem aceite em Windows: Home sem HTTP 500; scroll/virtualização sem congelamento; tempos reais de carga fria/quente da Biblioteca; presença física das capas válidas no cache antes do scroll; páginas e capítulos efetivamente em PT-BR para Manga Ball PT-BR e X Comic PT-BR; comportamento do seek/Chapter Picker em uso real.
 - Os benchmarks sintéticos e os testes unitários não substituem medições no banco/perfil do usuário. Para a Biblioteca, correlacionar Performance JSON e Backend Log da mesma sessão antes de qualquer novo ajuste.
 - Não reabrir funcionalidades aprovadas/descartadas sem regressão reproduzível. Não tocar nos dados originais do Suwayomi, perfil normal, branches principais ou repositórios upstream.
+
+
+## Moku Test 0.16.0 — artefato Windows x64 verificado (27/12/2026)
+
+- Windows Test Installer run 52188890773 terminou **success** em todos os passos. Moku SHA fixado: ea07142fe1fd862590a720653246a7a1ca51a6ff; Tsunagu SHA fixado: 30a32fa45de81493511f796ca5c29ad967436efe.
+- Artefato GitHub Actions ID 18007263566, nome Moku-Test-Windows-x64-ea07142fe1fd862590a720653246a7a1ca51a6ff, ZIP de 124.793.257 bytes; expira em 10/01/2027.
+- Conteúdo do ZIP verificado localmente: exatamente Moku-Test_0.16.0_x64-setup.exe (125.056.576 bytes), BUILD-MANIFEST.txt (619 bytes) e o sidecar SHA-256 (98 bytes); nenhum arquivo ou diretório extra.
+- SHA-256 do Setup recalculado independentemente e conferido com o manifesto e o sidecar: 6012e72be5bacc38d83bdc7683e397a1ec23fcacc936bd9d327bb89cae2d0a75.
+- SHA-256 do ZIP baixado: b7a3f158e95a4b2472746a7966dc42f436e7e25b09eba3fefbbb0b852ba34a18; teste de integridade do ZIP passou. O executável foi identificado como PE Windows x86 (GUI), instalador NSIS. Isso confirma o formato, não execução/instalação no Windows.
+- Moku Desktop run 52188890767 e Windows Rust run 52188890757: **success** no Moku SHA fixado. Tsunagu PR CI 52187591786: **success** no Tsunagu SHA fixado. A atualização documental mais recente do Moku (af5546e3c79c37f0547183acc0c4f57c988f53aa) também passou Desktop 52189394769 e Windows Rust 52189394768.
+- Estado de aceitação: build/artefato e checksums aprovados automaticamente e verificados; **não** há aprovação manual de runtime do usuário. O Tsunagu handoff documental mais recente 0149e148aca6ae04a28fed2648dc3bb2128a0ca8 aguardava CI PR 52189394384 na última consulta; o código funcional usado no Setup permanece o SHA aprovado 30a32fa...
+- O Setup foi disponibilizado em artefato de teste; não é release pública nem substitui o perfil normal. Aceite deve ser feito somente no Moku Test isolado, preservando banco/backup original do Suwayomi.
