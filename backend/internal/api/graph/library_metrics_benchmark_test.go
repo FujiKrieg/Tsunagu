@@ -392,7 +392,7 @@ func validateLibraryLoaderBatch[T any](name string, rows []T, errs []error, want
 	return nil
 }
 
-// BenchmarkLibraryCardFieldsLibraryScale fills out the other fields requested
+// BenchmarkLibraryChapterMetricsCardFieldsLibraryScale fills out the other fields requested
 // by Moku's Library cards. It measures folder memberships, tracker links and
 // AniList metadata, then runs those together with chapter metrics/latest
 // chapter in parallel to expose SQLite pool contention between GraphQL fields.
@@ -401,7 +401,7 @@ func validateLibraryLoaderBatch[T any](name string, rows []T, errs []error, want
 // title, one metadata link per title, and sparse tracker links. It uses a local
 // temporary SQLite file with a warmed process cache and does not model the
 // user's external HDD, exact tracker coverage, Windows, or background load.
-func BenchmarkLibraryCardFieldsLibraryScale(b *testing.B) {
+func BenchmarkLibraryChapterMetricsCardFieldsLibraryScale(b *testing.B) {
 	b.StopTimer()
 	conn, allKeys := seedLibraryChapterMetricsBenchmark(b, 453, 149)
 	seedLibraryCardFieldRows(b, conn, allKeys)
