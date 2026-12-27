@@ -5105,3 +5105,10 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - A consulta agora só aceita legacy_source_id NULL quando target.source_id corresponde à variante solicitada. O fallback sem SourceID continua disponível para a variante preferida, enquanto variantes diferentes caem em titles.ForSource/create, que reutiliza a mesma obra e cria um registro MediaSource separado, mantendo inventários de capítulos independentes.
 - O teste TestGetMediaSourceByExtensionIDDoesNotBorrowAnotherVariant cobre agora tanto GetMediaSourceByExtensionID quanto GetMediaSourceByExtensionIdentity: a variante preferida pode recuperar a linha antiga; a não preferida não pode; depois de vinculada explicitamente, a linha passa a ser retornada para o SourceID correto.
 - Commit Tsunagu: 2c7cd133a9b3a070be709a39260ff612d1d2cbdb. A CI do HEAD final e a validação do pacote devem passar antes de empacotar.
+
+
+### Teste atualizado para isolamento de variantes (27/12/2026)
+
+- A primeira CI da correção estrita falhou porque TestForSourceBindsLegacyRowToSelectedLanguageAndRefreshesActiveDetails esperava que a linha legada inglesa fosse reescrita como PT-BR. Esse comportamento antigo é justamente a mistura que estamos eliminando.
+- O teste foi reescrito para exigir a semântica correta: a mesma obra/library media permanece; a linha legada continua ligada à variante preferida/English; uma variante PT-BR ganha sua própria linha MediaSource com SourceID 22002 e listing português; a quantidade de fontes passa a duas; e metadados do título ativo não são sobrescritos por uma fonte secundária.
+- Commit Tsunagu: 0994ae7d594d5e43d6d395bba31fbf5b75bfef71. A CI de backend e sandbox do HEAD mais recente precisa passar antes do Setup.
