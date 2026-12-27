@@ -31,8 +31,9 @@ type Engine struct {
 	// wall overrides the time local changes are stamped with; tests use it to stage concurrent edits.
 	wall     func() int64
 	resolve  resolveState
-	resolver Resolver
-	notify   notifier
+	resolver     Resolver
+	libraryAdded func(int64)
+	notify       notifier
 	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
 	newOps bool
 	// remoteChanged tells the runner applied ops may have left titles to fetch.
@@ -79,6 +80,52 @@ func (n *notifier) broadcast() {
 
 // SetResolver lets the runner fetch library titles this instance doesn't have yet.
 func (e *Engine) SetResolver(r Resolver) { e.resolver = r }
+
+// SetLibraryAddedHook queues a title after remote sync has committed it into the Library.
+// The hook is installed once during server startup, before the sync runner starts.
+func (e *Engine) SetLibraryAddedHook(hook func(int64)) { e.libraryAdded = hook }
+
+func (e *Engine) notifyLibraryAdded(ids []int64) {
+	if e.libraryAdded == nil {
+		return
+	}
+	for _, id := range ids {
+		e.libraryAdded(id)
+	}
+}
+
+// libraryAddedMediaIDs resolves changed library keys after projection and returns
+// only titles that are now present in the Library on this device.
+func libraryAddedMediaIDs(ctx context.Context, q querier, targets []target) ([]int64, error) {
+	seen := make(map[int64]struct{})
+	ids := make([]int64, 0, len(targets))
+	for _, t := range targets {
+		if t.kind != KindLibrary {
+			continue
+		}
+		in, err := present(ctx, q, KindLibrary, t.key, t.field)
+		if err != nil {
+			return nil, err
+		}
+		if !in {
+			continue
+		}
+		id, ok, err := resolveMedia(ctx, q, t.field)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, nil
+}
 
 // SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
 func (e *Engine) SetSyncPort(port int) {
@@ -616,7 +663,31 @@ func (e *Engine) emit(ctx context.Context, tx *sql.Tx, op Op, wall int64) error 
 
 // Apply merges ops from another instance and writes the results into the library.
 func (e *Engine) Apply(ctx context.Context, ops []Op) error {
-	return e.write(ctx, "apply", func(tx *sql.Tx) error { return e.apply(ctx, tx, ops) })
+	var libraryIDs []int64
+	err := e.write(ctx, "apply", func(tx *sql.Tx) error {
+		if err := e.apply(ctx, tx, ops); err != nil {
+			return err
+		}
+		if e.libraryAdded == nil {
+			return nil
+		}
+		targets := make([]target, 0, len(ops))
+		for _, op := range ops {
+			if op.Kind == KindLibrary {
+				targets = append(targets, target{kind: op.Kind, key: op.Key, field: op.Field})
+			}
+		}
+		var queueErr error
+		libraryIDs, queueErr = libraryAddedMediaIDs(ctx, tx, targets)
+		if queueErr != nil {
+			log.Printf("moku-sync: collect remote library cover warmup IDs: %v", queueErr)
+		}
+		return nil
+	})
+	if err == nil {
+		e.notifyLibraryAdded(libraryIDs)
+	}
+	return err
 }
 
 func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
@@ -897,7 +968,8 @@ func opsSince(ctx context.Context, q querier, vv VersionVector, limit int) ([]Op
 }
 
 func (e *Engine) ProjectAll(ctx context.Context) error {
-	return e.write(ctx, "project_all", func(tx *sql.Tx) error {
+	var libraryIDs []int64
+	err := e.write(ctx, "project_all", func(tx *sql.Tx) error {
 		if _, err := e.capture(ctx, tx); err != nil {
 			return err
 		}
@@ -927,9 +999,20 @@ func (e *Engine) ProjectAll(ctx context.Context) error {
 				return err
 			}
 		}
+		if e.libraryAdded != nil {
+			var queueErr error
+			libraryIDs, queueErr = libraryAddedMediaIDs(ctx, tx, targets)
+			if queueErr != nil {
+				log.Printf("moku-sync: collect projected library cover warmup IDs: %v", queueErr)
+			}
+		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM sync_dirty WHERE id > ?`, baseline)
 		return err
 	})
+	if err == nil {
+		e.notifyLibraryAdded(libraryIDs)
+	}
+	return err
 }
 
 func splitKey(key string, parts int) ([]string, bool) {

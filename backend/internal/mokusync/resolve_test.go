@@ -160,3 +160,34 @@ func TestResolverBacksOffAfterAFailure(t *testing.T) {
 		t.Fatalf("failing title fetched %d times, want once until the backoff passes", len(r.calls))
 	}
 }
+
+
+func TestProjectPendingQueuesCoverWhenMissingLibraryTitleArrives(t *testing.T) {
+	source := newNode(t, "source", nil)
+	target := newNode(t, "target", []int{0, 1})
+
+	var queued []int64
+	target.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+
+	source.setInLibrary(4, true)
+	source.capture()
+	source.syncWith(target)
+	if pending, _ := target.e.PendingTitles(target.ctx); pending != 1 {
+		t.Fatalf("pending library titles = %d, want 1 before title arrival", pending)
+	}
+
+	target.addTitle(4)
+	if _, err := target.e.ProjectPending(target.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !target.inLibrary(4) {
+		t.Fatal("pending remote library addition was not projected after title arrival")
+	}
+	var mediaID int64
+	if err := target.db.QueryRowContext(target.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(4)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 1 || queued[0] != mediaID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
+	}
+}

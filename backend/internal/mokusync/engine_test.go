@@ -479,3 +479,27 @@ func TestCompactDeletesRemovalTombstonesInBoundedBatches(t *testing.T) {
 		}
 	}
 }
+
+
+func TestRemoteLibraryAddQueuesCoverWarmupAfterApply(t *testing.T) {
+	source := newNode(t, "source", nil)
+	target := newNode(t, "target", nil)
+
+	var queued []int64
+	target.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+
+	source.setInLibrary(2, true)
+	source.capture()
+	source.syncWith(target)
+
+	if !target.inLibrary(2) {
+		t.Fatal("remote library addition was not projected on target")
+	}
+	var mediaID int64
+	if err := target.db.QueryRowContext(target.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 1 || queued[0] != mediaID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
+	}
+}

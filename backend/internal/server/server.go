@@ -483,6 +483,7 @@ func Start(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening moku-sync: %w", err)
 	}
+	syncEngine.SetLibraryAddedHook(coverWarmup.Queue)
 	extensionChangeNotifierMu.Lock()
 	extensionChangeNotifier = syncEngine.ExtensionsChanged
 	notifyPendingExtensionChange := extensionChangePending

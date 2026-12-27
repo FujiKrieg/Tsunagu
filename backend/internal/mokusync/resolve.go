@@ -38,6 +38,7 @@ func (e *Engine) ProjectPending(ctx context.Context) (int, error) {
 		return 0, nil
 	}
 	applied := 0
+	var libraryIDs []int64
 	err := e.write(ctx, "project_pending", func(tx *sql.Tx) error {
 		if _, err := e.capture(ctx, tx); err != nil {
 			return err
@@ -55,6 +56,13 @@ func (e *Engine) ProjectPending(ctx context.Context) (int, error) {
 				return err
 			}
 		}
+		if e.libraryAdded != nil {
+			var queueErr error
+			libraryIDs, queueErr = libraryAddedMediaIDs(ctx, tx, targets)
+			if queueErr != nil {
+				log.Printf("moku-sync: collect pending library cover warmup IDs: %v", queueErr)
+			}
+		}
 		var left int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM sync_pending`).Scan(&left); err != nil {
 			return err
@@ -67,6 +75,7 @@ func (e *Engine) ProjectPending(ctx context.Context) (int, error) {
 		e.resolve.mu.Lock()
 		e.resolve.rows = rows
 		e.resolve.mu.Unlock()
+		e.notifyLibraryAdded(libraryIDs)
 	}
 	return applied, err
 }
