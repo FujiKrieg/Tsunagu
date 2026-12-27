@@ -5000,3 +5000,34 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - PR run `52060517056`: sandbox/Gradle e `build / vet / test` do backend concluíram com sucesso; o benchmark foi corretamente ignorado por ser exclusivo do evento push; `cross-compile` ainda estava em execução.
 - Os runs completos ainda não tinham conclusão final. O log consolidado do job não estava disponível enquanto a compilação cruzada permanecia ativa; por isso, nenhum número do benchmark foi registrado ou interpretado ainda.
 - O benchmark é diagnóstico, não uma alteração de comportamento de produção. Não atribuir a latência da Biblioteca a um loader até ler os tempos medidos e correlacioná-los com Backend Log da mesma sessão Moku Test.
+
+
+## Biblioteca — resultados de benchmark e ampliação da auditoria — 27/12/2026
+
+### Benchmark de capítulos já concluído
+
+- Tsunagu commit `8e314196321375d17b0cbb3511b61146f9de7e48`: CI push `52060512656` e PR `52060517056` concluíram com sucesso, incluindo `build / vet / test`, benchmark, sandbox/Gradle e compilação cruzada.
+- Fixture do benchmark: 453 títulos × 149 capítulos = 67.497 linhas de capítulo, SQLite em arquivo temporário, cache de processo aquecido, uma fonte ativa por título. O runner era Linux/amd64 (Intel Xeon 6975P); não reproduz Windows, HDD externo, pool concorrente real ou o banco do usuário.
+- Médias das três execuções: `ChapterMetricsByMedia` = 130,16 ms para 188 chaves e 318,06 ms para 453; `LatestChapterByMedia` = 0,677 ms para 188 e 1,589 ms para 453. Isso demonstra que o loader de métricas é o maior dos dois nesse fixture, mas não explica por si só os 37–44 s vistos em `library.load.primary`.
+- No benchmark de `QueryLibraryPage` separado, uma página de 48 linhas custou aproximadamente 0,305 ms na primeira página e 0,456 ms na página profunda, num fixture de 5.000 mídias. Não confundir esse resultado com a consulta GraphQL completa nem com o banco real.
+
+### Escopo confirmado no cliente
+
+- `src/lib/server-adapters/tsunagu/library.ts` pede até 500 mídias por página. A biblioteca importada tem 453 obras; a chamada primária retorna todas as 453 numa única página, e a pasta de 188 itens é filtrada posteriormente no cliente. Portanto, 188 é o cenário A/B do scroll; 453 é a escala mais relevante para o carregamento GraphQL inicial.
+- Para cada item, a seleção inclui os contadores de capítulos, `latestChapter`, `metadata { coverUrl }`, `trackLinks` e `folders { id }`. Contadores compartilham `ChapterMetricsByMedia`; último capítulo, metadados, trackers e pastas usam loaders separados. Os demais escalares vêm da linha de mídia hidratada.
+- O tempo real de 37–44 s segue sem causa isolada. Sem Backend Log sincronizado, não atribuir o tempo a um campo específico; os tempos anteriores de outra captura não são evidência para a captura mais recente.
+
+### Benchmark adicional em validação
+
+- Tsunagu commit `ac1a76bcfe35d06ae386cbf6c133ff459cb23224` adicionou uma fixture não vazia para os loaders de pastas, trackers e metadados, com execução individual e paralela junto de ChapterMetrics e LatestChapter.
+- Commit `637ec0a0b5fa3072ddcf71bff8a1fdb3ae6e570e` alinhou o nome do benchmark ao filtro `-bench` do workflow; sem essa renomeação, ele seria compilado mas não executado.
+- Commit `fdc2abe9849548a6ab4ad74a7f5c562f3d1ff1c8` acrescentou ao benchmark de `QueryLibrary` uma página de 453 resultados. Esse cenário usa um fixture com 5.000 mídias e mede 453 resultados da primeira página; não representa uma biblioteca total de 453.
+- O benchmark paralelo mede os cinco loaders: métricas de capítulos, capítulo mais recente, pastas, links de tracker e metadados. As linhas de tracker/metadados/pastas são sintéticas e sua distribuição não pretende representar a biblioteca pessoal do usuário.
+- Na última verificação, os runs do SHA atual `fdc2abe9849548a6ab4ad74a7f5c562f3d1ff1c8` — push `52061866635` e PR `52061871900` — tinham sandbox/Gradle concluído com sucesso, enquanto `build / vet / test` do backend ainda estava em execução. Os runs anteriores do SHA `637ec0a` também estavam em andamento; não declarar aprovação final nem divulgar tempos dos novos cenários até o encerramento e leitura dos logs.
+- Nenhuma consulta, migration, schema ou comportamento de produção foi alterado por esses commits; são apenas testes/benchmarks. Não gerar Setup por causa desse diagnóstico.
+
+### Próximos passos
+
+1. Ler os tempos dos loaders adicionais, execução paralela e página de 453 assim que a CI atual encerrar.
+2. Correlacionar esses resultados com uma nova captura Moku Test: Performance JSON e Backend Log (`Copy performance diagnostics` + `Copy all`) exportados na mesma janela.
+3. Investigar a operação real por `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf`, `library_sql_perf` e waits do pool antes de modificar consultas ou índices.
