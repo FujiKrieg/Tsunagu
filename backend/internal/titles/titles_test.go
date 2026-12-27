@@ -2,6 +2,7 @@ package titles_test
 
 import (
 	"context"
+	"fmt"
 	"database/sql"
 	"errors"
 	"path/filepath"
