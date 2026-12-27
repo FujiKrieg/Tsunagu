@@ -1254,6 +1254,9 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
+	if err := r.queueAllLibraryCovers(ictx); err != nil {
+		log.Printf("cover warmup after Mihon backup import: %v", err)
+	}
 	return &model.BackupImportResult{
 		MangaImported:      int32(res.MangaImported),
 		MangaSkipped:       int32(res.MangaSkipped),
@@ -1508,6 +1511,8 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 	if _, err := r.Tk.Bind(ctx, key, row.ID, rid); err != nil {
 		return nil, err
 	}
+	// Updating an existing tracker stub can promote it into the Library.
+	r.queueLibraryCover(row)
 	return toMedia(row, r.MediaDir), nil
 }
 
