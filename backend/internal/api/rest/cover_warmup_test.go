@@ -180,3 +180,73 @@ func TestCoverWarmupStartsConfiguredWorkersConcurrently(t *testing.T) {
 	}
 	// Cleanup releases both handlers and joins the workers.
 }
+
+
+type recordingCoverQueue struct {
+	ids []int64
+}
+
+func (q *recordingCoverQueue) Queue(id int64) {
+	q.ids = append(q.ids, id)
+}
+
+func TestBackupImportQueuesSavedCoverCandidates(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (
+			media_id INTEGER NOT NULL,
+			cover_url TEXT
+		);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg');
+		INSERT INTO media (id, added_at)
+			VALUES (2, CURRENT_TIMESTAMP);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (3, NULL, 'https://covers.invalid/not-saved.jpg');
+		INSERT INTO media (id, added_at)
+			VALUES (4, CURRENT_TIMESTAMP);
+		INSERT INTO metadata_links (media_id, cover_url)
+			VALUES (4, 'https://metadata.invalid/four.jpg');
+		INSERT INTO media (id, added_at)
+			VALUES (5, CURRENT_TIMESTAMP);
+		INSERT INTO media_sources (media_id, kind, priority, cover_url)
+			VALUES (5, 'extension', 0, 'https://source.invalid/five.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	queue := &recordingCoverQueue{}
+	handler := &BackupImportHandler{DB: db, CoverWarmer: queue}
+	if err := handler.queueSavedLibraryCovers(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{1, 4, 5}
+	if len(queue.ids) != len(want) {
+		t.Fatalf("queued cover IDs = %v, want %v", queue.ids, want)
+	}
+	for i, id := range want {
+		if queue.ids[i] != id {
+			t.Fatalf("queued cover IDs = %v, want %v", queue.ids, want)
+		}
+	}
+}
