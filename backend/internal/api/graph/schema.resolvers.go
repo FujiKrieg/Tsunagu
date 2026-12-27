@@ -1999,6 +1999,8 @@ func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionI
 		if rows, err = r.Q.ListChaptersBySource(ctx, src.ID); err != nil {
 			return nil, err
 		}
+		log.Printf("chapter_source_route extension_id=%d source_id=%d lang=%q media_source_row=%d media_id=%d chapters=%d",
+			ext.ID, ext.SourceID, ext.Lang, src.ID, src.MediaID, len(rows))
 	} else {
 		rows, err = r.Q.ListChaptersByMedia(ctx, mid)
 	}
@@ -2028,6 +2030,10 @@ func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, ex
 	m, err := r.Sy.ResolveMediaForExtension(ctx, c, ext, ext.SourceID, externalID, doSync)
 	if err != nil {
 		return nil, fmt.Errorf("resolve media %s/%s: %w", ext.PackageName, externalID, err)
+	}
+	if ext.SourceID > 0 {
+		log.Printf("resolve_media_variant extension_id=%d source_id=%d lang=%q media_id=%d sync_chapters=%t",
+			ext.ID, ext.SourceID, ext.Lang, m.ID, doSync)
 	}
 	return toMedia(m, r.MediaDir), nil
 }

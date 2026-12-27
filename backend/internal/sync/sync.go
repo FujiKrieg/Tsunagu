@@ -1090,6 +1090,16 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 	if preferredIndex < 0 {
 		return ext
 	}
+	preferredSourceID := loaded[preferredIndex].GetSourceId()
+	var mappings []string
+	for _, source := range loaded {
+		if source == nil || source.GetSourceId() == 0 {
+			continue
+		}
+		mappings = append(mappings, fmt.Sprintf("%d:%q", source.GetSourceId(), strings.TrimSpace(source.GetLang())))
+	}
+	log.Printf("extension_source_variants extension_id=%d package=%q preferred_source_id=%d mappings=[%s]",
+		ext.ID, ext.PackageName, preferredSourceID, strings.Join(mappings, ","))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		log.Printf("sync: begin source-variant transaction for %s failed: %v", ext.PackageName, err)
