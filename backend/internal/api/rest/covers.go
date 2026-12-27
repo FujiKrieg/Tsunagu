@@ -370,12 +370,43 @@ type RemoteCoverProxyHandler struct {
 
 	pruneMu   sync.Mutex
 	lastPrune time.Time
+
+	failureMu sync.Mutex
+	failures  map[string]time.Time // hashed URL keys; avoids repeated upstream timeouts
 }
 
 const (
 	remoteImageFresh  = 7 * 24 * time.Hour
 	remoteImageMaxAge = 30 * 24 * time.Hour
+	remoteImageRetryAfter = 10 * time.Minute
 )
+
+func (h *RemoteCoverProxyHandler) recentlyFailed(key string, now time.Time) bool {
+	h.failureMu.Lock()
+	defer h.failureMu.Unlock()
+	at, ok := h.failures[key]
+	return ok && now.Sub(at) < remoteImageRetryAfter
+}
+
+func (h *RemoteCoverProxyHandler) markFailed(key string, now time.Time) {
+	h.failureMu.Lock()
+	defer h.failureMu.Unlock()
+	if h.failures == nil {
+		h.failures = make(map[string]time.Time)
+	}
+	for failedKey, at := range h.failures {
+		if now.Sub(at) >= remoteImageRetryAfter {
+			delete(h.failures, failedKey)
+		}
+	}
+	h.failures[key] = now
+}
+
+func (h *RemoteCoverProxyHandler) clearFailed(key string) {
+	h.failureMu.Lock()
+	delete(h.failures, key)
+	h.failureMu.Unlock()
+}
 
 // maybePrune cleans the cache in the background at most once an hour.
 func (h *RemoteCoverProxyHandler) maybePrune() {
@@ -423,15 +454,29 @@ func (h *RemoteCoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 	h.maybePrune()
 	localPath, fresh := image.Cached(h.CoverCacheDir, destName, remoteImageFresh)
 	if !fresh {
-		var err error
-		localPath, err = image.DownloadToFileWith(publicImageClient, upstreamURL, h.CoverCacheDir, destName)
-		if err != nil {
-			// A stale copy beats nothing when the source is down.
+		if h.recentlyFailed(destName, time.Now()) {
+			// Don't repeat a known upstream timeout for every grid repaint.
+			// A stale image is still preferable to an empty cover.
 			if stale, ok := image.Cached(h.CoverCacheDir, destName, remoteImageMaxAge); ok {
 				localPath = stale
 			} else {
-				http.Error(w, "fetching cover failed", http.StatusBadGateway)
+				http.Error(w, "fetching cover failed recently; retry later", http.StatusBadGateway)
 				return
+			}
+		} else {
+			var fetchErr error
+			localPath, fetchErr = image.DownloadToFileWith(publicImageClient, upstreamURL, h.CoverCacheDir, destName)
+			if fetchErr != nil {
+				h.markFailed(destName, time.Now())
+				// A stale copy beats nothing when the source is down.
+				if stale, ok := image.Cached(h.CoverCacheDir, destName, remoteImageMaxAge); ok {
+					localPath = stale
+				} else {
+					http.Error(w, "fetching cover failed", http.StatusBadGateway)
+					return
+				}
+			} else {
+				h.clearFailed(destName)
 			}
 		}
 	}

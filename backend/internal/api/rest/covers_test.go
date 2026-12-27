@@ -24,6 +24,36 @@ func captureCoverCandidateLog(t *testing.T) *bytes.Buffer {
 	return &output
 }
 
+func TestRemoteCoverFailureCacheSuppressesRepeatedFetchWindow(t *testing.T) {
+	h := &RemoteCoverProxyHandler{}
+	now := time.Now()
+	h.markFailed("hashed-url", now)
+	if !h.recentlyFailed("hashed-url", now.Add(remoteImageRetryAfter-time.Second)) {
+		t.Fatal("failed URL was not suppressed inside retry window")
+	}
+	if h.recentlyFailed("hashed-url", now.Add(remoteImageRetryAfter+time.Second)) {
+		t.Fatal("failed URL remained suppressed after retry window")
+	}
+}
+
+func TestRemoteCoverFailureCachePrunesExpiredEntriesAndClearsSuccess(t *testing.T) {
+	h := &RemoteCoverProxyHandler{}
+	now := time.Now()
+	h.markFailed("expired", now.Add(-remoteImageRetryAfter-time.Second))
+	h.markFailed("active", now)
+	if !h.recentlyFailed("active", now) {
+		t.Fatal("active failure was not found")
+	}
+	h.markFailed("next", now.Add(time.Second))
+	if _, ok := h.failures["expired"]; ok {
+		t.Fatal("expired failure was not pruned")
+	}
+	h.clearFailed("active")
+	if h.recentlyFailed("active", now.Add(time.Second)) {
+		t.Fatal("successful URL remained in failure cache")
+	}
+}
+
 func TestLogCoverCandidatePerfIdentifiesSourceWithoutLeakingURL(t *testing.T) {
 	output := captureCoverCandidateLog(t)
 	candidate := coverCandidate{
