@@ -1542,3 +1542,14 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - O backfill automático de metadata agora só é iniciado depois que CoverWarmup foi criado, injetado em metadata.Manager e iniciado. Isso fecha a janela em que o enriquecimento podia alterar uma capa antes de o callback de pré-carga estar conectado.
 - Commit Tsunagu: "42e460841e19f2b7c7e31cd5fc247615e7f4791e". CI push "52082689948" está em execução e CI PR "52082695913" está na fila; aguardar sucesso no SHA exato antes de gerar Setup.
 - As validações de Moku Desktop e Windows Rust no commit documental anterior "bc6646b27eac316e472ab6efb863a96c73127480" passaram (runs "52082502470" e "52082502670"). O Setup ainda precisa ser refeito depois do CI Tsunagu final, porque a tentativa anterior fixou um Tsunagu SHA que tinha um teste de variante falhando.
+
+
+### Cobertura de capas mantidas exclusivamente no registro da fonte (27/12/2026)
+
+- A auditoria final encontrou obras importadas cuja única URL de capa está em media_sources.cover_url da fonte de extensão ativa (priority 0), sem media.cover_path nem metadata. Esse caso agora é coberto.
+- O CoverProxyHandler passa a usar a URL da fonte ativa como candidato adicional entre media.cover_path e metadata, sempre sujeita à mesma validação de URL pública e ao fetch/cache em disco. O snapshot de origem também compara a URL ativa no momento de persistir cover_local_path, rejeitando bytes antigos se a fonte ativa mudar durante o download.
+- A varredura do startup inclui obras salvas que tenham somente media_sources.cover_url na fonte ativa. Testes adicionados para: escolher somente a fonte ativa (não uma fonte secundária ou local), rejeitar persistência após alteração da URL da fonte ativa e incluir obra somente-com-source-cover na pré-carga.
+- Commit Tsunagu: c4f25e9e62d440911cba46ef0ee9195eefd18946. CI push 52083112348 e PR 52083116085 ainda em execução no momento desta anotação.
+- Moku Home segue restaurada no commit de código 5e617a87eade6fd537c24a1ea21dbad67b77d7bf; CI Desktop/Rust do último HEAD documental passou nos runs 52082743225 e 52082743162.
+- Não gerar Setup até a CI do Tsunagu para o SHA mais recente concluir com sucesso; depois disso, o Setup deve resolver o branch atual e pinar os dois SHAs exatos.
+
