@@ -171,44 +171,64 @@ func (h *BackupImportHandler) queueSavedLibraryCovers(ctx context.Context) error
 	if h.CoverWarmer == nil || h.DB == nil {
 		return nil
 	}
-	rows, err := h.DB.QueryContext(ctx, `
-		SELECT m.id
-		FROM media m
-		WHERE m.added_at IS NOT NULL
-		  AND (
-		    COALESCE(m.cover_local_path, '') != ''
-		    OR COALESCE(m.cover_override, '') != ''
-		    OR COALESCE(m.cover_path, '') != ''
-		    OR EXISTS (
-		      SELECT 1 FROM media_sources ms
-		      WHERE ms.media_id = m.id
-		        AND ms.kind = 'extension'
-		        AND ms.priority = 0
-		        AND COALESCE(ms.cover_url, '') != ''
-		    )
-		    OR EXISTS (
-		      SELECT 1 FROM metadata_links ml
-		      WHERE ml.media_id = m.id
-		        AND COALESCE(ml.cover_url, '') != ''
-		    )
-		  )
-		ORDER BY m.id
-	`)
-	if err != nil {
-		return fmt.Errorf("list saved media for cover warmup: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return fmt.Errorf("read saved media ID for cover warmup: %w", err)
+	var lastID int64
+	for {
+		rows, err := h.DB.QueryContext(ctx, `
+			SELECT m.id
+			FROM media m
+			WHERE m.id > ?
+			  AND m.added_at IS NOT NULL
+			  AND (
+			    COALESCE(m.cover_local_path, '') != ''
+			    OR COALESCE(m.cover_override, '') != ''
+			    OR COALESCE(m.cover_path, '') != ''
+			    OR EXISTS (
+			      SELECT 1 FROM media_sources ms
+			      WHERE ms.media_id = m.id
+			        AND ms.kind = 'extension'
+			        AND ms.priority = 0
+			        AND COALESCE(ms.cover_url, '') != ''
+			    )
+			    OR EXISTS (
+			      SELECT 1 FROM metadata_links ml
+			      WHERE ml.media_id = m.id
+			        AND COALESCE(ml.cover_url, '') != ''
+			    )
+			  )
+			ORDER BY m.id
+			LIMIT ?
+		`, lastID, coverWarmupBatch)
+		if err != nil {
+			return fmt.Errorf("list saved media for cover warmup: %w", err)
 		}
-		h.CoverWarmer.Queue(id)
+		ids := make([]int64, 0, coverWarmupBatch)
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return fmt.Errorf("read saved media ID for cover warmup: %w", err)
+			}
+			ids = append(ids, id)
+		}
+		rowsErr := rows.Err()
+		closeErr := rows.Close()
+		if rowsErr != nil {
+			return fmt.Errorf("scan saved media for cover warmup: %w", rowsErr)
+		}
+		if closeErr != nil {
+			return fmt.Errorf("close saved media cover warmup scan: %w", closeErr)
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		for _, id := range ids {
+			h.CoverWarmer.Queue(id)
+			lastID = id
+		}
+		if len(ids) < coverWarmupBatch {
+			return nil
+		}
 	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("scan saved media for cover warmup: %w", err)
-	}
-	return nil
 }
 
 // DatabaseRestoreHandler stages a database snapshot to replace this one on next start.
