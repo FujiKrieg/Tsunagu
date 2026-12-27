@@ -313,7 +313,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if ext, extErr := h.Q.GetExtension(ctx, entry.ExtensionID.Int64); extErr == nil {
 			for _, candidate := range sandboxCandidates {
 				started := time.Now()
-				p, sbErr := h.fetchViaSandbox(ctx, ext.PackageName, candidate.url, destName)
+				p, sbErr := h.fetchViaSandbox(ctx, strconv.FormatInt(ext.ID, 10), candidate.url, destName)
 				logCoverCandidatePerf(entryID, candidate, time.Since(started), sbErr)
 				if sbErr == nil {
 					localPath = p
@@ -375,12 +375,14 @@ func freshCachedCover(dir, name string) string {
 	return ""
 }
 
-func (h *CoverProxyHandler) fetchViaSandbox(ctx context.Context, packageName, url, destName string) (string, error) {
+func (h *CoverProxyHandler) fetchViaSandbox(ctx context.Context, runtimeExtensionID, url, destName string) (string, error) {
 	client, err := h.Sc.Ensure(ctx)
 	if err != nil {
 		return "", err
 	}
-	img, err := client.GetImageBytes(ctx, packageName, url)
+	// Resolve through the exact installed extension row. Package names alone
+	// can be ambiguous when two repositories provide the same package.
+	img, err := client.GetImageBytes(ctx, runtimeExtensionID, url)
 	if err != nil {
 		return "", err
 	}
