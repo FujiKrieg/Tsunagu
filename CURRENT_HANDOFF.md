@@ -1,6 +1,6 @@
 # Moku + Tsunagu — estado atual e próxima etapa
 
-**Atualizado:** 26/12/2026  
+**Atualizado:** 27/12/2026  
 **Finalidade:** este é o resumo de retomada rápida para uma nova conversa. Leia este arquivo antes dos READMEs e do `PROJECT_CONTEXT.md`. O histórico técnico detalhado continua no `PROJECT_CONTEXT.md`, nos arquivos de arquivo histórico e no plano de feedback do Moku.
 
 ## Em uma frase
@@ -1632,3 +1632,25 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - Prior Moku Test Installer `52092416512` failed on Tsunagu SHA `1a69268` before the current source-aware changes; do not use it. The Moku Desktop run `52092416609` and Windows Rust run `52092416610` passed on `76cfee8`.
 - After the exact CI passes, the next Setup must resolve the latest `work/windows-desktop` Tsunagu branch and wait for CI on that exact SHA, then verify Windows backend, sandbox JAR/runtime, Tauri build, Setup contents, manifest and SHA-256 before exposing the artifact.
 - `PROJECT_CONTEXT.md` and `CURRENT_HANDOFF.md` must remain byte-identical across Moku and Tsunagu. Manual acceptance remains isolated to Moku Test: Home/500 with same-session diagnostics; cold-start/scroll cover cache hit plus file presence; source add/activate/reorder/remove, split/merge/migration, both backup imports, tracker promotion, remote sync, manual override/refetch; then Manga Ball PT-BR and X Comic PT-BR actual chapter order and page images. Never modify the user's original Suwayomi data, main branches, or original repositories.
+
+## Retomada — idioma legacy, navegação da Biblioteca e inventário por sourceId (27/12/2026)
+
+### Correções Moku commitadas
+
+- **Idioma legacy:** ficha e prévia preservam o idioma registrado na fonte salva; a preferência global não troca silenciosamente uma obra EN/ALL por PT-BR quando a linha antiga não tem SourceID. O idioma da rota é fallback apenas quando o idioma salvo é desconhecido. Commits funcionais Moku `ff2bee7c29e62fef4df981340b70b77e4437ac22` e `951891b96e40dc53cdf4006c5b49099b508c15bf`.
+- **Retorno à Biblioteca da extensão:** o destino antes existia apenas no estado local `libraryTarget`, perdido quando a tela era desmontada para abrir uma obra. A tela agora persiste a seleção em `/extensions?library=<id>` e reconstrói a biblioteca ao voltar. Biblioteca local, fontes removidas e retorno de migração continuam cobertos. Commits Moku `599eca5f650f705481279014c8bbd90fdd1bc330` e `66450905014f22affb3ee90140ae6e8ec67051c4`.
+- **Identidade dos capítulos:** Tsunagu já expunha `Chapter.sourceId` no schema estendido `backend/internal/api/graph/sources.graphqls` e o resolver já mapeava `chapters.source_id`. O cliente Moku não solicitava o campo. Agora as consultas `chapters` e `syncChapters` o pedem; o adaptador memoriza a capacidade por servidor e recua para a consulta antiga quando um servidor remoto antigo rejeita o campo. A identidade foi propagada ao modelo de capítulo.
+- **ALL e lacunas:** a análise de lacunas e os marcadores do leitor são calculados por identidade da linha `MediaSource`, sem combinar sequências EN/PT-BR/ALL. A interface apresenta cada sequência separadamente no modo ALL. Em Tsunagu antigo sem `sourceId`, o agrupamento recua para idioma. Commit funcional final Moku `7432abc579bc79b87d08a7501d98db364af5ffff`.
+
+### Validação automatizada exata
+
+- Moku Desktop Validation `52167475669` — **success**: diagnósticos Svelte/TypeScript, verificação de traduções, testes unitários e build de produção.
+- Windows Rust Validation `52167475661` — **success**: testes da biblioteca Tauri no runner Windows.
+- A correção de navegação também passou em Desktop/Rust nos runs `52163888034` e `52163888094`. A correção de idioma legacy passou nos runs `52163031936` e `52163031890`.
+- Tsunagu não recebeu alteração funcional neste bloco: a exposição de `Chapter.sourceId` já existia na branch `work/windows-desktop`. Referência de código consultada: `fcd790ccd01a4b3ffdaee44aa688ba0678fba90b`; CI `52098799796` — **success**.
+
+### Limites e próximo teste
+
+- Nenhum Setup novo foi gerado neste bloco. O Moku Test instalado anteriormente não contém os commits `7432abc`, `6645090` ou `951891b`.
+- Falta validar em runtime no perfil Moku Test isolado: regressão EN/PT-BR/ALL, contagens e marcadores por fonte, retorno à biblioteca da extensão e conteúdo real das páginas de Manga Ball PT-BR e X Comic PT-BR. O idioma exibido no cabeçalho não prova que capítulos e imagens vieram da fonte correta.
+- Home HTTP 500, tipografia, latência primária da Biblioteca e aceite visual do scroll/leitor continuam gates independentes. Estas alterações não os declaram corrigidos. Preservar instalação normal e dados originais do Suwayomi; não alterar `main`, upstreams ou a PR draft do Tsunagu.
