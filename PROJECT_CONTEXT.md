@@ -4881,3 +4881,20 @@ Esta atualização registra o bloco de correções feito após a segunda auditor
 6. Continuar o A/B de overscan/capas e investigar 502 por host, sem prefetch ilimitado.
 
 As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem continuar byte a byte idênticas.
+
+
+## Continuação de execução — mitigação de falhas repetidas de capas remotas (27/12/2026)
+
+### Tsunagu
+
+- Commit funcional `ecf77d9268cfbe95ca9a489f442a2b5dda6a7d56` em `work/windows-desktop`: o endpoint de imagem remota (`/proxy/img/` e alias remoto de cover) agora aplica backoff negativo em memória por URL já validada e identificada por SHA-256. Após falha de upstream, evita repetir o timeout por 10 minutos; se houver cópia stale no cache local (até 30 dias), serve a cópia; após a janela, permite nova tentativa. Uma resposta bem-sucedida limpa a falha registrada.
+- O cache negativo não persiste URL completa, não grava conteúdo no banco e não altera arquivos de biblioteca. A janela é local ao processo; reiniciar Tsunagu limpa o backoff. O endpoint de capa de biblioteca já tinha backoff próprio de 10 minutos; esta alteração cobre o proxy remoto genérico, que antes repetia a requisição quando não havia cópia fresca.
+- Testes adicionados para janela de retry, expiração/limpeza de entradas e remoção após sucesso.
+- CI para este commit iniciou nos runs [52054248611](https://github.com/mYagoSec/Tsunagu/actions/runs/52054248611) e [52054245135](https://github.com/mYagoSec/Tsunagu/actions/runs/52054245135); estavam em fila na hora desta documentação. Não declarar aprovado até conclusão dos jobs.
+
+### Estado geral e próximo passo
+
+- Continuar priorizando causas mensuráveis e mudanças pequenas. Não mexer no overscan/virtualização da Biblioteca sem A/B reproduzível.
+- Próxima investigação de desempenho: separar a medição de `LatestChapterByMediaIDs` da consulta de métricas; medir contagens/cardinalidades e plano no perfil de teste, sem pedir ou copiar o banco real do usuário.
+- Capas ainda precisam de validação com os mesmos hosts que falharam, inclusive verificar stale cache e retry depois de 10 minutos. O backoff reduz tempestade de requests, mas não torna o upstream disponível nem acelera o primeiro timeout.
+- Moku e Tsunagu devem continuar com estas duas cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` byte a byte idênticas.
