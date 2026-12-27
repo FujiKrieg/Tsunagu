@@ -129,5 +129,8 @@ func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, f
 	if err != nil {
 		return nil, err
 	}
+	// MergeTitles inherits library state from either title; warm the surviving
+	// title's cover when that merge leaves it in the Library.
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
