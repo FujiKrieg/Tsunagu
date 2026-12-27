@@ -519,6 +519,10 @@ func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
 
 	var queued []int64
 	n.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+	order, err := json.Marshal([]string{mediaKey(2)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	op := Op{
 		Origin: "remote-device",
 		Seq:    1,
@@ -527,7 +531,7 @@ func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
 		Key:    mediaKey(2),
 		Field:  "order",
 		Type:   OpSet,
-		Value:  json.RawMessage(`["example.source\\u001f/title/2"]`),
+		Value:  order,
 	}
 	if err := n.e.Apply(n.ctx, []Op{op}); err != nil {
 		t.Fatal(err)
