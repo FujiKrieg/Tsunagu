@@ -114,3 +114,25 @@ func (r *Resolver) queueLibraryCover(media sqlcgen.Medium) {
 		r.CoverWarmer.Queue(media.ID)
 	}
 }
+
+func (r *Resolver) queueAllLibraryCovers(ctx context.Context) error {
+	if r.CoverWarmer == nil || r.DB == nil {
+		return nil
+	}
+	rows, err := r.DB.QueryContext(ctx, `SELECT id FROM media WHERE added_at IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("list saved media for cover warmup: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("read saved media ID for cover warmup: %w", err)
+		}
+		r.CoverWarmer.Queue(id)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("scan saved media for cover warmup: %w", err)
+	}
+	return nil
+}
