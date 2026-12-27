@@ -1452,7 +1452,7 @@ O bloco ativo é estabilizar Home, carregamento da Biblioteca, tela/catálogo de
 - Moku `95d75096a479f1bc0998541c3a62c690ffeffe50`: Desktop Validation `52065849410` success; Windows Rust Validation `52065849381` success.
 - Moku `a3f770ef51819025bd5cf5c448c489a72d216667`: Desktop Validation `52066144831` success (Svelte/TypeScript, tradução, testes unitários e build de produção); Windows Rust Validation `52066144827` success (testes Rust no runner Windows).
 - A execução intermediária de `a797f722d77ba7996f12fe418917ac12677cbb83` foi cancelada pela execução posterior no mesmo branch; não é considerada evidência de CI. O SHA final `a3f770e` cobre cumulativamente essa mudança e a correção de tratamento de erro.
-- Tsunagu permaneceu sem alteração de código neste bloco. HEAD do branch: `e73a9c36b1949b0e122e5436d0ed0ecc8580d407`; CI PR `52064311960` success. O último HEAD de código de produção permanece `bbfde2459e18cbd076ddffd0c46e295e85fa58cf`, também coberto por CI `52062981564` success.
+- Tsunagu permaneceu sem alteração de código de produção neste bloco. SHA de código de referência: `bbfde2459e18cbd076ddffd0c46e295e85fa58cf`, coberto por CI PR `52062981564` success. Os commits seguintes sincronizam somente a documentação compartilhada e o filtro de CI; o Windows Test Installer valida o HEAD exato do branch antes de empacotar.
 
 ### Limites que continuam abertos
 

@@ -10,6 +10,8 @@ on:
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/ci.yml'
+      - 'PROJECT_CONTEXT.md'
+      - 'CURRENT_HANDOFF.md'
   pull_request:
     paths:
       - 'backend/**'
@@ -18,6 +20,8 @@ on:
       - 'flake.nix'
       - 'flake.lock'
       - '.github/workflows/ci.yml'
+      - 'PROJECT_CONTEXT.md'
+      - 'CURRENT_HANDOFF.md'
   workflow_dispatch:
 
 jobs:
