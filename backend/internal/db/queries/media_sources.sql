@@ -74,7 +74,11 @@ JOIN repositories target_repo ON target_repo.id = target.repository_id
 WHERE s.kind = 'extension'
   AND s.package_name = target.package_name
   AND s.external_id = ?
-  AND (? = 0 OR s.legacy_source_id = ? OR s.legacy_source_id IS NULL)
+  AND (
+      ? = 0
+      OR s.legacy_source_id = ?
+      OR (s.legacy_source_id IS NULL AND target.source_id = ?)
+  )
   AND (s.extension_id IS NULL OR s.extension_id = target.id)
   AND (
       (s.repository_key IS NOT NULL AND s.repository_key = target_repo.repository_key)

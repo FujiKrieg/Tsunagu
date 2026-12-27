@@ -265,6 +265,19 @@ func TestGetMediaSourceByExtensionIDDoesNotBorrowAnotherVariant(t *testing.T) {
 	if !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("non-preferred variant borrowed source 200: row=%+v err=%v", otherVariant, err)
 	}
+	// The identity-based recovery path must obey the exact same language rule.
+	legacyPreferred, err := q.GetMediaSourceByExtensionIdentity(ctx, sqlcgen.GetMediaSourceByExtensionIdentityParams{
+		ExtensionID: 10, ExternalID: "/same-work", LegacySourceID: 101,
+	})
+	if err != nil || legacyPreferred.ID != 200 {
+		t.Fatalf("preferred variant identity recovery = %+v, %v; want source 200", legacyPreferred, err)
+	}
+	legacyOther, err := q.GetMediaSourceByExtensionIdentity(ctx, sqlcgen.GetMediaSourceByExtensionIdentityParams{
+		ExtensionID: 10, ExternalID: "/same-work", LegacySourceID: 202,
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("non-preferred variant identity recovery borrowed source 200: row=%+v err=%v", legacyOther, err)
+	}
 
 	if _, err := conn.Exec(`UPDATE media_sources SET legacy_source_id = 202 WHERE id = 200`); err != nil {
 		t.Fatal(err)
