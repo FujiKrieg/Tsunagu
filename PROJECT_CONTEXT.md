@@ -5090,3 +5090,10 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Nenhum Setup novo foi gerado nesta retomada; o instalador anterior não contém estas alterações e não deve ser usado para validar esta rodada.
 - Após CI, gerar o Setup com os SHAs exatos e testar no Moku Test isolado: (1) abrir a Home e confirmar se o 500 desapareceu; (2) rolar a Biblioteca e verificar se as capas já vêm do disco depois da pré-carga; (3) adicionar uma obra e trocar sua capa, confirmando atualização local; (4) abrir Manga Ball PT-BR e X Comic PT-BR e verificar idioma real de título do capítulo e páginas, não apenas labels e cabeçalho.
 - Continuam adiados: separação dos repositórios de extensões, Prepare Chapter, tradução integrada e upscaling. Não tocar nos dados originais do Suwayomi.
+
+
+### Ajuste final da integração da pré-carga (27/12/2026)
+
+- Revisão de integração encontrou que o serviço de pré-carga já era iniciado e o campo CoverWarmer já existia no resolver, mas faltava injetar a instância no graph.Resolver criado por server.go. Sem essa ligação, a varredura das capas existentes ocorria, porém os eventos GraphQL de novas obras/alterações não chegavam à fila.
+- Corrigido em Tsunagu: server.go agora passa CoverWarmer: coverWarmup no construtor de graph.Resolver. Commit 70d8c4decdc5c48489837c1750e59d0f1dc3e043. A CI desse HEAD é obrigatória antes de gerar o Setup.
+- PROJECT_CONTEXT.md e CURRENT_HANDOFF.md seguem idênticos em Moku/Tsunagu; manter essa igualdade ao incluir novas atualizações.
