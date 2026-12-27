@@ -415,9 +415,6 @@ func Start(opts Options) (*Server, error) {
 
 	streamResolver := streamresolve.New(supervised)
 
-	if cfg.MetadataBackfill {
-		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
-	}
 	s.goBG(func() { pruneBrowsedDaily(life, syncer) })
 	s.goBG(func() {
 		t := time.NewTicker(time.Minute)
@@ -451,6 +448,9 @@ func Start(opts Options) (*Server, error) {
 	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 2)
 	metadataMgr.SetCoverWarmer(coverWarmup)
 	coverWarmup.Start(life)
+	if cfg.MetadataBackfill {
+		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
+	}
 	mux.Handle("/proxy/cover/", coverHandler)
 	remoteImg := &rest.RemoteCoverProxyHandler{CoverCacheDir: filepath.Join(absMediaDir, "covers", "remote")}
 	mux.Handle("/proxy/cover/remote/", remoteImg)
