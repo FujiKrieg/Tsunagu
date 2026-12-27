@@ -459,7 +459,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/internal/flaresolverr/", fsMgr.SolveHandler("/internal/flaresolverr"))
 	mux.Handle("/api/backups/import-file", &rest.BackupImportHandler{
 		Q: q, DB: conn, Cfg: store, CoverCacheDir: filepath.Join(absMediaDir, "covers"),
-		ExtensionsDir: cfg.SandboxExtDir, Sy: syncer, Sc: supervised,
+		ExtensionsDir: cfg.SandboxExtDir, Sy: syncer, Sc: supervised, CoverWarmer: coverWarmup,
 	})
 	mux.Handle("/api/backups/export-file", &rest.BackupExportHandler{
 		Q: q, DB: conn, Cfg: store, ExtensionsDir: cfg.SandboxExtDir, JarCacheDir: cfg.JarCacheDir,
