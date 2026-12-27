@@ -170,3 +170,65 @@ func TestQueueAllLibraryCoversOnlySavedMediaWithCoverCandidates(t *testing.T) {
 		t.Fatalf("queued cover IDs = %v, want only saved title 1 with a cover candidate", queue.ids)
 	}
 }
+
+
+// Merging a saved title into an unsaved destination transfers its library date
+// to the destination; the surviving title must then enter cover warmup.
+func TestMergeMediaQueuesCoverWhenSavedTitleIsMerged(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	ctx := context.Background()
+	for _, statement := range []string{
+		`INSERT INTO repositories (id, index_url) VALUES (1, 'https://example.com/index.json')`,
+		`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+			VALUES (1, 1, 'src.a', 'A', '1', 'manga', 'en', 'a.apk', 1),
+			       (2, 1, 'src.b', 'B', '1', 'manga', 'en', 'b.apk', 1)`,
+		`INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title)
+			VALUES (1, 1, 'A', '/a', 'manga', 'Destination'),
+			       (2, 2, 'B', '/b', 'manga', 'Saved source')`,
+		`INSERT INTO media_sources
+			(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, priority)
+			VALUES (1, 1, 'extension', 1, 'A', 'src.a', '/a', 'Destination', 0),
+			       (2, 2, 'extension', 2, 'B', 'src.b', '/b', 'Saved source', 0)`,
+		`UPDATE media SET added_at = CURRENT_TIMESTAMP WHERE id = 2`,
+	} {
+		if _, err := conn.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	q := sqlcgen.New(conn)
+	queue := &splitCoverQueueRecorder{}
+	syncer := syncpkg.New(conn, q, t.TempDir(), t.TempDir())
+	mutation := &mutationResolver{&Resolver{
+		Sy:          syncer,
+		Q:           q,
+		CoverWarmer: queue,
+	}}
+
+	result, err := mutation.MergeMedia(ctx, "1", "2", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetID, err := parseID(result.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, err := q.GetMedia(ctx, targetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if targetID != 1 || !merged.AddedAt.Valid {
+		t.Fatalf("merged target id=%d added_at=%v, want target 1 saved in Library", targetID, merged.AddedAt.Valid)
+	}
+	if len(queue.ids) != 1 || queue.ids[0] != targetID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queue.ids, targetID)
+	}
+	if _, err := q.GetMedia(ctx, 2); err == nil {
+		t.Fatal("merged source title still exists")
+	}
+}
