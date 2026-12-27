@@ -556,9 +556,10 @@ func Start(opts Options) (*Server, error) {
 	// and all attempts before exposing the HTTP listener. Permanent upstream
 	// failures are counted and logged; they do not block startup indefinitely.
 	warmupStarted := time.Now()
-	// Tauri's Windows launcher has a 120-second READY_TIMEOUT_SECS. Keep
-	// this wait below that outer limit so the listener can start and answer /healthz.
-	warmupCtx, cancelWarmup := context.WithTimeout(life, 90*time.Second)
+	// Wait long enough to prewarm the whole imported library in the common case.
+// The Windows launcher has a 240-second readiness cap, leaving 60 seconds for
+// listener startup, the health check and process hand-off.
+	warmupCtx, cancelWarmup := context.WithTimeout(life, 180*time.Second)
 	warmupErr := coverWarmup.WaitInitial(warmupCtx)
 	cancelWarmup()
 	queued, warmed, failed, pending := coverWarmup.Stats()
