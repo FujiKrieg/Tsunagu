@@ -141,3 +141,32 @@ func TestSplitMediaSourceQueuesCoverOnlyForSavedSplitTitle(t *testing.T) {
 		})
 	}
 }
+
+
+func TestQueueAllLibraryCoversOnlySavedMediaWithCoverCandidates(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	ctx := context.Background()
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media (id, extension_name, external_id, content_type, title, added_at, cover_path)
+		VALUES
+			(1, 'Tracker', 'saved-with-cover', 'manga', 'Saved with cover', CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg'),
+			(2, 'Tracker', 'saved-without-cover', 'manga', 'Saved without cover', CURRENT_TIMESTAMP, NULL),
+			(3, 'Tracker', 'not-saved-with-cover', 'manga', 'Not saved with cover', NULL, 'https://covers.invalid/three.jpg')
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	queue := &splitCoverQueueRecorder{}
+	r := &Resolver{DB: conn, CoverWarmer: queue}
+	if err := r.queueAllLibraryCovers(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(queue.ids) != 1 || queue.ids[0] != 1 {
+		t.Fatalf("queued cover IDs = %v, want only saved title 1 with a cover candidate", queue.ids)
+	}
+}
