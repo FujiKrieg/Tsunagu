@@ -21,6 +21,11 @@ type coverWarmTarget interface {
 // CoverWarmup keeps only media IDs in its queue. Workers are deliberately few:
 // cover downloads should happen while the server starts, without competing
 // heavily with SQLite, the reader, or normal browsing.
+type coverWarmState struct {
+	running bool
+	dirty   bool
+}
+
 type CoverWarmup struct {
 	db      *sql.DB
 	target  coverWarmTarget
@@ -28,7 +33,7 @@ type CoverWarmup struct {
 
 	mu      sync.Mutex
 	queue   []int64
-	pending map[int64]struct{}
+	pending map[int64]coverWarmState
 	wake    chan struct{}
 	start   sync.Once
 }
@@ -42,7 +47,7 @@ func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmu
 	}
 	return &CoverWarmup{
 		db: db, target: target, workers: workers,
-		pending: make(map[int64]struct{}), wake: make(chan struct{}, 1),
+		pending: make(map[int64]coverWarmState), wake: make(chan struct{}, 1),
 	}
 }
 
@@ -70,11 +75,18 @@ func (w *CoverWarmup) Queue(mediaID int64) {
 		return
 	}
 	w.mu.Lock()
-	if _, exists := w.pending[mediaID]; exists {
+	if state, exists := w.pending[mediaID]; exists {
+		// If a cover changes during a fetch, make one fresh pass after the
+		// in-flight request completes. A queued-but-not-started ID already
+		// observes the newest database value and needs no duplicate entry.
+		if state.running {
+			state.dirty = true
+			w.pending[mediaID] = state
+		}
 		w.mu.Unlock()
 		return
 	}
-	w.pending[mediaID] = struct{}{}
+	w.pending[mediaID] = coverWarmState{}
 	w.queue = append(w.queue, mediaID)
 	w.mu.Unlock()
 	select {
@@ -90,6 +102,9 @@ func (w *CoverWarmup) next(ctx context.Context) (int64, bool) {
 			id := w.queue[0]
 			w.queue[0] = 0
 			w.queue = w.queue[1:]
+			state := w.pending[id]
+			state.running = true
+			w.pending[id] = state
 			w.mu.Unlock()
 			return id, true
 		}
@@ -118,6 +133,19 @@ func (w *CoverWarmup) run(ctx context.Context) {
 			log.Printf("cover_warmup media_id=%d status=saved", mediaID)
 		}
 		w.mu.Lock()
+		state := w.pending[mediaID]
+		if state.dirty {
+			state.running = false
+			state.dirty = false
+			w.pending[mediaID] = state
+			w.queue = append(w.queue, mediaID)
+			w.mu.Unlock()
+			select {
+			case w.wake <- struct{}{}:
+			default:
+			}
+			continue
+		}
 		delete(w.pending, mediaID)
 		w.mu.Unlock()
 	}

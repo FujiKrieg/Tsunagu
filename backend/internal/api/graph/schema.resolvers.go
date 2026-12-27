@@ -460,7 +460,13 @@ func (r *mutationResolver) AddMediaToFolder(ctx context.Context, mediaID string,
 			return false, err
 		}
 	}
-	return true, r.Sy.AddMediaToFolder(ctx, c, mid, fid)
+	if err := r.Sy.AddMediaToFolder(ctx, c, mid, fid); err != nil {
+		return false, err
+	}
+	if saved, loadErr := r.Q.GetMedia(ctx, mid); loadErr == nil {
+		r.queueLibraryCover(saved)
+	}
+	return true, nil
 }
 
 func (r *mutationResolver) RemoveMediaFromFolder(ctx context.Context, mediaID string, folderID string) (bool, error) {
