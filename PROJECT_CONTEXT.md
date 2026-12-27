@@ -4838,3 +4838,46 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 - Setup gerado e validado estruturalmente; ainda não equivale a validação funcional de instalação/execução no PC do usuário.
 - Próximo passo é o usuário testar o Setup Moku Test com perfil de dados isolado. Manter a instalação/perfil normal e os dados originais do Suwayomi intocados. Usar exclusivamente `MOKU_TEST_TSUNAGU_DATA_DIR` quando for necessário apontar explicitamente um perfil Tsunagu de teste; não usar `TSUNAGU_DATA_DIR` para isso.
 - Pendências manuais anteriores permanecem pendentes até serem efetivamente verificadas: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
+
+
+## Consolidação após Auditoria 2 — 26/12/2026
+
+Esta atualização registra o bloco de correções feito após a segunda auditoria independente. Os SHAs abaixo são commits na branch `work/windows-desktop`; nenhum trabalho foi feito em `main`, upstreams ou dados originais do Suwayomi.
+
+### Tsunagu — correções implementadas
+
+- `38ea4f7da274200f159386c434fb10d3552179d2`: fallback entre fontes limitado a variantes com idioma conhecido e correspondente; idioma canônico normalizado; variantes `all`, `unknown`, `und` ou ausentes não autorizam fallback automático; resposta sem URLs agora retorna `ErrNoPages`; fallback lembrado é revalidado antes de leitura ou download; gravação de cookies migrou de `File.renameTo` para arquivo temporário único e `Files.move` com substituição atômica quando suportada e fallback seguro.
+- `8b4e66f2d7e4ae64503a8697285f3bcbb4b89dce`, `152a6d2157bf11c6b08abefed5e483fa2df75e36` e `2b4b9d7563c775e483c9c88c91bf577458aee15f`: ajustes dos fixtures de idioma, bloqueio fail-closed de variantes indisponíveis e correção de import nos testes.
+- `e7468e28f541d9d3aaf7c4ec4c0bf036d2fed25b`: migration aditiva 0045 recria o índice `idx_chapters_media_source_number` com `(media_id, source_id, number, bookmarked)`; teste verifica ordem e colunas do índice. O schema anterior é atualizado por migration transacional, sem alterar o banco manualmente.
+
+**CI Tsunagu:** push run [52046518830](https://github.com/mYagoSec/Tsunagu/actions/runs/52046518830) e PR validation run [52046523044](https://github.com/mYagoSec/Tsunagu/actions/runs/52046523044) concluíram com sucesso nos jobs backend (build, vet, testes e cross-compile) e sandbox (Gradle tests).
+
+### Moku — correções implementadas
+
+- `3c3709c42733df2051dbdfd8c122385ea72beb7c`: Popular Now publica resultados progressivamente por fonte, preservando ordem configurada, deduplicação, snapshot final, cards em cache de fontes ainda pendentes e seleção atual do destaque. Resposta vazia substitui os cards antigos daquela fonte; se todas falharem, o snapshot anterior é mantido.
+- `17532352cdfd1c20ac77ded19dbe593907f35a97`: erros SvelteKit, `window.error` e `unhandledrejection` são encaminhados ao log de diagnóstico existente via Tauri. Mensagens são limitadas; URLs, tokens e nomes de perfil Windows são redigidos. O handler não altera o layout da Home nem esconde a exceção original.
+- `407b8d5f025ec55a8b2cbade04d2aef85d31c62b` e `ab784dc47a4af0b0dd7897ccbac2af82d51d9a09`: restauração de scroll aguarda o conteúdo atingir a posição salva, observa mudanças de tamanho/itens, cancela quando o usuário interage e usa fallback limitado por tempo. Aplicada aos containers de resultados Keyword, Popular e Source, incluindo sidebar/filtros; o scroll da Biblioteca permaneceu intocado. Diagnóstico não registra IDs dinâmicos de rota nos handlers globais.
+- `3c27d80a9d4173c3e362ff555f44399b390902b7`: leitor mantém Width, Height e Screen; Original passa a limitar largura e altura sem ampliar páginas pequenas; novo modo Fill Window pode ampliar/reduzir mantendo proporção e sem corte. Long Strip continua com rolagem vertical natural.
+
+**CI Moku:** frontend check/tests/static build run [52047444266](https://github.com/mYagoSec/Moku/actions/runs/52047444266) e Windows Tauri library tests [52047444299](https://github.com/mYagoSec/Moku/actions/runs/52047444299) concluíram com sucesso.
+
+### Limitações e próximas validações
+
+- A causa original da Home 500 ainda não foi identificada. A instrumentação agora registra stack/mensagem sanitizados no painel de diagnóstico; é necessário reproduzir no próximo Setup Moku Test para obter a exceção real.
+- Páginas já baixadas antes da correção não possuem proveniência confiável da fonte/variante. Permanecem intactas e continuam podendo ser servidas localmente. Não apagar nem substituir automaticamente; investigar um fluxo explícito e seguro de rebaixar/identificar conteúdo legado.
+- A migration 0045 é sustentada por benchmark e redução de páginas lidas em banco sintético; ganho no perfil real do usuário ainda precisa de medição fria e quente após o Setup atualizado. A latência observada em `LatestChapterByMediaIDs` também precisa de medição específica; a migration 0043 já possui índice de ordenação por fonte.
+- A substituição de cookies tem teste de gravação repetida no sandbox CI, mas ainda requer validação prática no Windows que apresenta o erro original.
+- A restauração cobre atualmente as telas/containers indicados acima, não deve ser declarada universal para todas as rotas. A Biblioteca segue excluída.
+- Capa lenta/502, stutter da grade da Biblioteca, startup e medição real de disco continuam pendentes. Não reduzir overscan nem alterar a concorrência sem teste A/B.
+- Os três comportamentos do leitor passaram por typecheck, unit tests e build; alinhamento visual em Windows 125%, double-page, imagens altas/largas e redimensionamento ainda depende de teste manual.
+
+### Próximo ciclo
+
+1. Gerar e validar Setup Moku Test isolado somente depois dos gates CI verdes; não substituir a instalação normal.
+2. Reproduzir Home 500 e inspecionar a linha `WEBVIEW_ERROR` no Copy all.
+3. Testar XComic PT-BR e Manga Ball PT-BR do capítulo à última página; verificar fonte/idioma efetivos e conteúdo local legado.
+4. Medir Biblioteca a frio e a quente com o índice 0045; decompor métricas e LatestChapter; comparar CPU, RAM, disco e latência.
+5. Validar cookies no Windows, retorno de scroll e os três modos do leitor em escala 125%.
+6. Continuar o A/B de overscan/capas e investigar 502 por host, sem prefetch ilimitado.
+
+As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem continuar byte a byte idênticas.
