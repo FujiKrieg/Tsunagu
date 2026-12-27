@@ -113,11 +113,58 @@ LEFT JOIN download_metrics dm ON dm.media_id = tm.id;
 SELECT * FROM chapters WHERE source_id = ? AND external_id = ?;
 
 -- name: ListChapterAlternates :many
--- The same numbered chapter on the title's other sources, best first, for when its own source fails.
+-- Only compare source variants with a known, matching language. "all" and unknown
+-- cannot authorize a cross-source fallback because they do not identify a language.
+WITH source_languages AS (
+    SELECT
+        s.id,
+        COALESCE(
+            NULLIF(lower(replace(trim(v.lang), '_', '-')), ''),
+            NULLIF(lower(replace(trim(e.lang), '_', '-')), '')
+        ) AS lang
+    FROM media_sources s
+    LEFT JOIN extensions e
+        ON e.id = s.extension_id
+       AND e.package_name = s.package_name
+       AND EXISTS (
+           SELECT 1
+           FROM repositories r
+           WHERE r.id = e.repository_id
+             AND (
+                 s.repository_key IS NULL
+                 OR s.repository_key = r.repository_key
+                 OR (r.index_url = 'local:sideload' AND e.apk_url != '')
+             )
+       )
+    LEFT JOIN extension_source_variants v
+        ON v.package_name = s.package_name
+       AND v.source_id = s.legacy_source_id
+       AND (
+           (
+               s.repository_key IS NOT NULL
+               AND v.repository_key = s.repository_key
+               AND (v.extension_id IS NULL OR v.extension_id = s.extension_id)
+           )
+           OR (
+               s.repository_key IS NULL
+               AND v.extension_id = s.extension_id
+           )
+       )
+    WHERE s.kind = 'extension'
+)
 SELECT o.* FROM chapters c
+JOIN media_sources own_source ON own_source.id = c.source_id AND own_source.kind = 'extension'
+JOIN source_languages own_language ON own_language.id = own_source.id
 JOIN chapters o ON o.media_id = c.media_id AND o.number = c.number AND o.source_id != c.source_id
 JOIN media_sources s ON s.id = o.source_id
-WHERE c.id = ? AND c.number > 0 AND s.kind = 'extension' AND s.extension_id IS NOT NULL
+JOIN source_languages alternate_language ON alternate_language.id = s.id
+WHERE c.id = ?
+  AND c.number > 0
+  AND s.kind = 'extension'
+  AND s.extension_id IS NOT NULL
+  AND own_language.lang IS NOT NULL
+  AND own_language.lang NOT IN ('all', 'unknown', 'und')
+  AND alternate_language.lang = own_language.lang
 ORDER BY EXISTS (SELECT 1 FROM downloads d WHERE d.chapter_id = o.id AND d.status = 'done') DESC,
     s.priority, s.id, o.source_order;
 

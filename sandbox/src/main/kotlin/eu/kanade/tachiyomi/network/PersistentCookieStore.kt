@@ -12,6 +12,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okio.withLock
 import java.io.File
 import java.net.CookieStore
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.HttpCookie
 import java.net.URI
 import java.util.concurrent.locks.ReentrantLock
@@ -133,10 +136,30 @@ class PersistentCookieStore(private val file: File? = null) : CookieStore {
     private fun persistLocked() {
         val target = file ?: return
         runCatching {
-            target.parentFile?.mkdirs()
-            val temp = File(target.path + ".tmp")
-            temp.writeText(json.encodeToString(Saved(cookies.filter { it.persistent }.map(BrowserCookie::from), agents.toMap())))
-            if (!temp.renameTo(target)) error("could not replace ${target.path}")
+            val targetPath = target.toPath().toAbsolutePath()
+            val parent = targetPath.parent
+            Files.createDirectories(parent)
+            // Keep the temporary file beside the target so the final move stays
+            // on the same volume. A unique name also avoids collisions between
+            // independent store instances writing the same cookie file.
+            val temp = Files.createTempFile(parent, "${target.name}.", ".tmp")
+            try {
+                temp.toFile().writeText(
+                    json.encodeToString(Saved(cookies.filter { it.persistent }.map(BrowserCookie::from), agents.toMap())),
+                )
+                try {
+                    Files.move(
+                        temp,
+                        targetPath,
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(temp, targetPath, StandardCopyOption.REPLACE_EXISTING)
+                }
+            } finally {
+                Files.deleteIfExists(temp)
+            }
         }.onFailure { logger.warn(it) { "could not save cookies" } }
     }
 

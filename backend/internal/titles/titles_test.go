@@ -59,6 +59,16 @@ func (f *fixture) int(q string, args ...any) int64 {
 	return v
 }
 
+
+func (f *fixture) setExtensionLanguage(pkg string, sourceID int64, lang string) {
+	f.t.Helper()
+	ext := f.exts[pkg]
+	f.exec(`UPDATE extensions SET source_id = ?, lang = ? WHERE id = ?`, sourceID, lang, ext.ID)
+	ext.SourceID = sourceID
+	ext.Lang = lang
+	f.exts[pkg] = ext
+}
+
 func (f *fixture) listing(pkg, id, title string) titles.Listing {
 	return titles.Listing{Extension: f.exts[pkg], ExternalID: id, Title: title, Description: title + " description", WithDetails: true}
 }
@@ -893,4 +903,100 @@ func TestForSourceBindsLegacyRowToSelectedLanguageAndRefreshesActiveDetails(t *t
 	if updated.Title != "Título em português" || !updated.Description.Valid || updated.Description.String != "Descrição em português" {
 		t.Fatalf("active title details were not refreshed from PT-BR: title=%q description=%+v", updated.Title, updated.Description)
 	}
+}
+
+
+func TestReadingDoesNotFallbackAcrossLanguages(t *testing.T) {
+	f := newFixture(t)
+	f.setExtensionLanguage("src.a", 11001, "pt-BR")
+	f.setExtensionLanguage("src.b", 22002, "en")
+
+	m, _ := f.title("src.a", "/same-work", "Same Work", 1)
+	alternate, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/same-work", "Same Work"), false)
+	if err != nil { t.Fatal(err) }
+	f.chapters(alternate, 1)
+
+	ownID := f.chapterID("src.a", "/same-work", 1)
+	sv := titles.NewServing(f.q)
+	var tried []string
+	_, _, err = titles.Try(f.ctx, sv, ownID, func(fetch titles.Fetch) (int, error) {
+		tried = append(tried, fetch.ExtensionPackageName)
+		return 0, errors.New("source unavailable")
+	})
+	if err == nil { t.Fatal("chapter unexpectedly succeeded using a different-language source") }
+	want := fmt.Sprintf("ext-%d@11001", f.exts["src.a"].ID)
+	if len(tried) != 1 || tried[0] != want {
+		t.Fatalf("tried routes %v, want only original PT-BR route %q", tried, want)
+	}
+	if rows, err := f.q.ListChapterAlternates(f.ctx, ownID); err != nil || len(rows) != 0 {
+		t.Fatalf("cross-language alternatives = %d, err=%v; want none", len(rows), err)
+	}
+}
+
+func TestReadingDoesNotFallbackWhenSourceLanguageIsUnknownOrAll(t *testing.T) {
+	for _, language := range []string{"all", "unknown", "und", ""} {
+		t.Run(language, func(t *testing.T) {
+			f := newFixture(t)
+			f.setExtensionLanguage("src.a", 31001, language)
+			f.setExtensionLanguage("src.b", 32002, "en")
+			m, _ := f.title("src.a", "/same-work", "Same Work", 1)
+			alternate, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/same-work", "Same Work"), false)
+			if err != nil { t.Fatal(err) }
+			f.chapters(alternate, 1)
+			ownID := f.chapterID("src.a", "/same-work", 1)
+			rows, err := f.q.ListChapterAlternates(f.ctx, ownID)
+			if err != nil { t.Fatal(err) }
+			if len(rows) != 0 { t.Fatalf("language %q produced %d automatic alternates; want none", language, len(rows)) }
+		})
+	}
+}
+
+func TestRememberedFallbackIsRevalidatedWhenLanguageChanges(t *testing.T) {
+	f := newFixture(t)
+	f.setExtensionLanguage("src.a", 41001, "en")
+	f.setExtensionLanguage("src.b", 42002, "en")
+	m, _ := f.title("src.a", "/same-work", "Same Work", 1)
+	alternate, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/same-work", "Same Work"), false)
+	if err != nil { t.Fatal(err) }
+	f.chapters(alternate, 1)
+	ownID := f.chapterID("src.a", "/same-work", 1)
+	sv := titles.NewServing(f.q)
+
+	_, used, err := titles.Try(f.ctx, sv, ownID, func(fetch titles.Fetch) (int, error) {
+		if fetch.ExtensionPackageName == fmt.Sprintf("ext-%d@42002", f.exts["src.b"].ID) { return 8, nil }
+		return 0, errors.New("original source unavailable")
+	})
+	if err != nil || used.ExtensionPackageName != fmt.Sprintf("ext-%d@42002", f.exts["src.b"].ID) {
+		t.Fatalf("initial same-language fallback = %+v, err=%v", used, err)
+	}
+
+	f.exec(`UPDATE extension_source_variants SET lang = 'pt-br' WHERE package_name = ? AND source_id = ?`,
+		f.exts["src.b"].PackageName, int64(42002))
+	var tried []string
+	_, _, err = titles.Try(f.ctx, sv, ownID, func(fetch titles.Fetch) (int, error) {
+		tried = append(tried, fetch.ExtensionPackageName)
+		return 0, errors.New("source unavailable")
+	})
+	if err == nil { t.Fatal("fallback cache served a source after its language changed") }
+	want := fmt.Sprintf("ext-%d@41001", f.exts["src.a"].ID)
+	if len(tried) != 1 || tried[0] != want { t.Fatalf("routes after language change = %v, want only %q", tried, want) }
+	candidates, err := sv.Candidates(f.ctx, ownID)
+	if err != nil { t.Fatal(err) }
+	if len(candidates) != 1 || candidates[0].ExtensionPackageName != want {
+		t.Fatalf("download candidates retained stale fallback: %+v", candidates)
+	}
+}
+
+func TestReadingFallbackCanonicalizesLocaleSeparatorsAndCase(t *testing.T) {
+	f := newFixture(t)
+	f.setExtensionLanguage("src.a", 51001, "PT_BR")
+	f.setExtensionLanguage("src.b", 52002, "pt-br")
+	m, _ := f.title("src.a", "/same-work", "Same Work", 1)
+	alternate, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/same-work", "Same Work"), false)
+	if err != nil { t.Fatal(err) }
+	f.chapters(alternate, 1)
+	ownID := f.chapterID("src.a", "/same-work", 1)
+	rows, err := f.q.ListChapterAlternates(f.ctx, ownID)
+	if err != nil { t.Fatal(err) }
+	if len(rows) != 1 { t.Fatalf("equivalent locale produced %d alternatives, want 1", len(rows)) }
 }
