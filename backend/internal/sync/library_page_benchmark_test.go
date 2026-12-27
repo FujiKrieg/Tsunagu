@@ -71,9 +71,11 @@ func BenchmarkQueryLibraryPage(b *testing.B) {
 	for _, tc := range []struct {
 		name   string
 		offset int
+		limit  int
 	}{
-		{name: "first_page_48", offset: 0},
-		{name: "deep_page_48", offset: 4952},
+		{name: "first_page_48", offset: 0, limit: 48},
+		{name: "deep_page_48", offset: 4952, limit: 48},
+		{name: "full_library_453", offset: 0, limit: 453},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
@@ -82,14 +84,14 @@ func BenchmarkQueryLibraryPage(b *testing.B) {
 				rows, total, err := syncer.QueryLibrary(ctx, LibraryQuery{
 					InLibrary: &inLibrary,
 					SortBy:    "added_at",
-					Limit:     48,
+					Limit:     tc.limit,
 					Offset:    tc.offset,
 				})
 				if err != nil {
 					b.Fatal(err)
 				}
-				if total != 5000 || len(rows) != 48 {
-					b.Fatalf("QueryLibrary returned %d of %d titles, want 48 of 5000", len(rows), total)
+				if total != 5000 || len(rows) != tc.limit {
+					b.Fatalf("QueryLibrary returned %d of %d titles, want %d of 5000", len(rows), total, tc.limit)
 				}
 			}
 		})
