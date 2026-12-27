@@ -1,0 +1,96 @@
+package rest
+
+import (
+	"context"
+	"database/sql"
+	"sync"
+	"testing"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+type recordingCoverWarmer struct {
+	mu    sync.Mutex
+	calls map[int64]int
+	seen  chan int64
+}
+
+func (w *recordingCoverWarmer) Warm(_ context.Context, id int64) error {
+	w.mu.Lock()
+	if w.calls == nil {
+		w.calls = make(map[int64]int)
+	}
+	w.calls[id]++
+	w.mu.Unlock()
+	w.seen <- id
+	return nil
+}
+
+func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (
+			media_id INTEGER NOT NULL,
+			cover_url TEXT
+		);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg');
+		INSERT INTO media (id, added_at, cover_local_path)
+			VALUES (2, CURRENT_TIMESTAMP, '/saved/covers/two.jpg');
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (3, NULL, 'https://covers.invalid/not-in-library.jpg');
+		INSERT INTO media (id, added_at)
+			VALUES (4, CURRENT_TIMESTAMP);
+		INSERT INTO media (id, added_at)
+			VALUES (5, CURRENT_TIMESTAMP);
+		INSERT INTO metadata_links (media_id, cover_url)
+			VALUES (5, 'https://metadata.invalid/five.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &recordingCoverWarmer{seen: make(chan int64, 8)}
+	warmup := NewCoverWarmup(db, fake, 2)
+	warmup.Queue(99)
+	warmup.Queue(99)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	warmup.Start(ctx)
+
+	got := make(map[int64]int)
+	deadline := time.After(3 * time.Second)
+	for len(got) < 4 {
+		select {
+		case id := <-fake.seen:
+			got[id]++
+		case <-deadline:
+			t.Fatalf("cover warmup timed out, received=%v", got)
+		}
+	}
+
+	want := map[int64]int{1: 1, 2: 1, 5: 1, 99: 1}
+	for id, count := range want {
+		if got[id] != count {
+			t.Errorf("warm calls for %d = %d, want %d (all=%v)", id, got[id], count, got)
+		}
+	}
+	for id := range got {
+		if _, ok := want[id]; !ok {
+			t.Errorf("unexpected cover warm for %d (all=%v)", id, got)
+		}
+	}
+}

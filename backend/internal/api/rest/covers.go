@@ -541,3 +541,55 @@ func isSVGImage(data []byte) bool {
 
 // publicImageClient fetches /proxy/img targets, which any caller can name.
 var publicImageClient = &http.Client{Timeout: 15 * time.Second, Transport: netguard.Transport(nil)}
+
+
+// discardCoverResponseWriter lets startup warming reuse the exact cover proxy
+// path (validation, disk cache, extension fallback and persistence) without
+// retaining image bytes in memory.
+type discardCoverResponseWriter struct {
+	header http.Header
+	status int
+}
+
+func (w *discardCoverResponseWriter) Header() http.Header {
+	if w.header == nil {
+		w.header = make(http.Header)
+	}
+	return w.header
+}
+
+func (w *discardCoverResponseWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+}
+
+func (w *discardCoverResponseWriter) Write(data []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return len(data), nil
+}
+
+// Warm resolves and saves a title cover through the same code path as a reader
+// request. The body is discarded; the durable file and cover_local_path remain.
+func (h *CoverProxyHandler) Warm(ctx context.Context, mediaID int64) error {
+	if mediaID <= 0 {
+		return fmt.Errorf("invalid media ID %d", mediaID)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		fmt.Sprintf("http://127.0.0.1/proxy/cover/%d", mediaID), nil)
+	if err != nil {
+		return fmt.Errorf("create cover warm request: %w", err)
+	}
+	writer := &discardCoverResponseWriter{header: make(http.Header)}
+	h.ServeHTTP(writer, req)
+	status := writer.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return fmt.Errorf("cover proxy returned HTTP %d", status)
+	}
+	return nil
+}

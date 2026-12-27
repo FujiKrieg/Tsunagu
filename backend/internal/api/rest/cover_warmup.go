@@ -1,0 +1,184 @@
+package rest
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"sync"
+	"time"
+)
+
+const (
+	coverWarmupWorkers = 2
+	coverWarmupBatch   = 128
+	coverWarmupTimeout = 45 * time.Second
+)
+
+type coverWarmTarget interface {
+	Warm(context.Context, int64) error
+}
+
+// CoverWarmup keeps only media IDs in its queue. Workers are deliberately few:
+// cover downloads should happen while the server starts, without competing
+// heavily with SQLite, the reader, or normal browsing.
+type CoverWarmup struct {
+	db      *sql.DB
+	target  coverWarmTarget
+	workers int
+
+	mu      sync.Mutex
+	queue   []int64
+	pending map[int64]struct{}
+	wake    chan struct{}
+	start   sync.Once
+}
+
+func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmup {
+	if workers < 1 {
+		workers = coverWarmupWorkers
+	}
+	if workers > 4 {
+		workers = 4
+	}
+	return &CoverWarmup{
+		db: db, target: target, workers: workers,
+		pending: make(map[int64]struct{}), wake: make(chan struct{}, 1),
+	}
+}
+
+// Start launches bounded workers and scans every saved title with a known cover
+// candidate. It never blocks server startup on remote image hosts.
+func (w *CoverWarmup) Start(ctx context.Context) {
+	if w == nil || w.db == nil || w.target == nil {
+		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	w.start.Do(func() {
+		for i := 0; i < w.workers; i++ {
+			go w.run(ctx)
+		}
+		go w.preload(ctx)
+	})
+}
+
+// Queue schedules a newly saved title or a title whose cover was changed.
+// Duplicate pending/in-flight IDs are collapsed.
+func (w *CoverWarmup) Queue(mediaID int64) {
+	if w == nil || mediaID <= 0 {
+		return
+	}
+	w.mu.Lock()
+	if _, exists := w.pending[mediaID]; exists {
+		w.mu.Unlock()
+		return
+	}
+	w.pending[mediaID] = struct{}{}
+	w.queue = append(w.queue, mediaID)
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (w *CoverWarmup) next(ctx context.Context) (int64, bool) {
+	for {
+		w.mu.Lock()
+		if len(w.queue) > 0 {
+			id := w.queue[0]
+			w.queue[0] = 0
+			w.queue = w.queue[1:]
+			w.mu.Unlock()
+			return id, true
+		}
+		w.mu.Unlock()
+
+		select {
+		case <-ctx.Done():
+			return 0, false
+		case <-w.wake:
+		}
+	}
+}
+
+func (w *CoverWarmup) run(ctx context.Context) {
+	for {
+		mediaID, ok := w.next(ctx)
+		if !ok {
+			return
+		}
+		requestCtx, cancel := context.WithTimeout(ctx, coverWarmupTimeout)
+		err := w.target.Warm(requestCtx, mediaID)
+		cancel()
+		if err != nil {
+			log.Printf("cover_warmup media_id=%d status=error error=%v", mediaID, err)
+		} else {
+			log.Printf("cover_warmup media_id=%d status=saved", mediaID)
+		}
+		w.mu.Lock()
+		delete(w.pending, mediaID)
+		w.mu.Unlock()
+	}
+}
+
+func (w *CoverWarmup) preload(ctx context.Context) {
+	lastID := int64(0)
+	for {
+		rows, err := w.db.QueryContext(ctx, `
+			SELECT m.id
+			FROM media m
+			WHERE m.id > ?
+			  AND m.added_at IS NOT NULL
+			  AND (
+			    COALESCE(m.cover_local_path, '') != ''
+			    OR COALESCE(m.cover_override, '') != ''
+			    OR COALESCE(m.cover_path, '') != ''
+			    OR EXISTS (
+			      SELECT 1 FROM metadata_links ml
+			      WHERE ml.media_id = m.id
+			        AND COALESCE(ml.cover_url, '') != ''
+			    )
+			  )
+			ORDER BY m.id
+			LIMIT ?
+		`, lastID, coverWarmupBatch)
+		if err != nil {
+			if ctx.Err() == nil {
+				log.Printf("cover_warmup startup scan failed: %v", err)
+			}
+			return
+		}
+
+		ids := make([]int64, 0, coverWarmupBatch)
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				log.Printf("cover_warmup startup scan failed: %v", err)
+				return
+			}
+			ids = append(ids, id)
+		}
+		rowsErr := rows.Err()
+		_ = rows.Close()
+		if rowsErr != nil {
+			log.Printf("cover_warmup startup scan failed: %v", rowsErr)
+			return
+		}
+		if len(ids) == 0 {
+			return
+		}
+		for _, id := range ids {
+			if ctx.Err() != nil {
+				return
+			}
+			w.Queue(id)
+			lastID = id
+		}
+		if len(ids) < coverWarmupBatch {
+			return
+		}
+	}
+}
