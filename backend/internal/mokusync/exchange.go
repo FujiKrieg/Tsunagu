@@ -79,6 +79,7 @@ func (e *Engine) Serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 
 func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeResponse, error) {
 	resp := ExchangeResponse{Node: e.node, Name: e.Name()}
+	var libraryIDs []int64
 	err := e.write(ctx, "serve_exchange", func(tx *sql.Tx) error {
 		// Reject an incompatible incoming delta before it can change local CRDT state.
 		if err := requireSyncCapabilities(req.Capabilities, req.Ops); err != nil {
@@ -93,8 +94,10 @@ func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 		}
 		// The caller's ops are a complete delta only if nothing it assumed we had has gone missing.
 		complete := req.Complete && !mine.Lacks(req.Base)
-		if err := e.apply(ctx, tx, req.Ops); err != nil {
-			return err
+		var applyErr error
+		libraryIDs, applyErr = e.applyAndCollectLibraryChanges(ctx, tx, req.Ops)
+		if applyErr != nil {
+			return applyErr
 		}
 		if err := e.mergeSeen(ctx, tx, req.Node, req.VV, req.Seen); err != nil {
 			return err
@@ -129,6 +132,9 @@ func (e *Engine) serve(ctx context.Context, req ExchangeRequest) (ExchangeRespon
 		}
 		return savePeer(ctx, tx, req.Node, req.Name, known)
 	})
+	if err == nil {
+		e.notifyLibraryAdded(libraryIDs)
+	}
 	return resp, err
 }
 
@@ -190,9 +196,12 @@ func (e *Engine) syncWith(ctx context.Context, peer Peer, peerNode string, wait 
 		if err := requireLocalSyncCapabilities(resp.Ops); err != nil {
 			return err
 		}
+		var libraryIDs []int64
 		err = e.write(ctx, "apply_peer_exchange", func(tx *sql.Tx) error {
-			if err := e.apply(ctx, tx, resp.Ops); err != nil {
-				return err
+			var applyErr error
+			libraryIDs, applyErr = e.applyAndCollectLibraryChanges(ctx, tx, resp.Ops)
+			if applyErr != nil {
+				return applyErr
 			}
 			if err := e.mergeSeen(ctx, tx, resp.Node, resp.VV, resp.Seen); err != nil {
 				return err
@@ -208,6 +217,7 @@ func (e *Engine) syncWith(ctx context.Context, peer Peer, peerNode string, wait 
 		if err != nil {
 			return err
 		}
+		e.notifyLibraryAdded(libraryIDs)
 		if !more && !resp.More && !resp.VV.Lacks(mine) {
 			return nil
 		}

@@ -704,28 +704,32 @@ func (e *Engine) emit(ctx context.Context, tx *sql.Tx, op Op, wall int64) error 
 }
 
 // Apply merges ops from another instance and writes the results into the library.
+// applyAndCollectLibraryChanges applies an incoming delta and identifies saved
+// titles whose covers must be warmed. Call notifyLibraryAdded only after the
+// surrounding database transaction commits.
+func (e *Engine) applyAndCollectLibraryChanges(ctx context.Context, tx *sql.Tx, ops []Op) ([]int64, error) {
+	if err := e.apply(ctx, tx, ops); err != nil {
+		return nil, err
+	}
+	if e.libraryAdded == nil {
+		return nil, nil
+	}
+	targets := make([]target, 0, len(ops))
+	for _, op := range ops {
+		switch op.Kind {
+		case KindLibrary, KindTitleSource, KindTitleOrder:
+			targets = append(targets, target{kind: op.Kind, key: op.Key, field: op.Field})
+		}
+	}
+	return libraryAddedMediaIDs(ctx, tx, targets)
+}
+
 func (e *Engine) Apply(ctx context.Context, ops []Op) error {
 	var libraryIDs []int64
 	err := e.write(ctx, "apply", func(tx *sql.Tx) error {
-		if err := e.apply(ctx, tx, ops); err != nil {
-			return err
-		}
-		if e.libraryAdded == nil {
-			return nil
-		}
-		targets := make([]target, 0, len(ops))
-		for _, op := range ops {
-			switch op.Kind {
-			case KindLibrary, KindTitleSource, KindTitleOrder:
-				targets = append(targets, target{kind: op.Kind, key: op.Key, field: op.Field})
-			}
-		}
-		var queueErr error
-		libraryIDs, queueErr = libraryAddedMediaIDs(ctx, tx, targets)
-		if queueErr != nil {
-			log.Printf("moku-sync: collect remote library cover warmup IDs: %v", queueErr)
-		}
-		return nil
+		var err error
+		libraryIDs, err = e.applyAndCollectLibraryChanges(ctx, tx, ops)
+		return err
 	})
 	if err == nil {
 		e.notifyLibraryAdded(libraryIDs)

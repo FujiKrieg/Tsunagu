@@ -522,6 +522,12 @@ func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
 		(media_id, kind, extension_id, extension_name, package_name, external_id, title, priority)
 		VALUES (?, 'extension', 1, 'Example', 'example.alt', '/title/2-alt', 'Alternate', 1)`, mediaID)
 	n.exec(`UPDATE media SET cover_local_path = '/old/cover.jpg' WHERE id = ?`, mediaID)
+	// Persist the two-source order locally first; the simulated remote op must
+	// have a strictly newer HLC so it wins the register deterministically.
+	if _, err := n.e.Capture(n.ctx); err != nil {
+		t.Fatal(err)
+	}
+	n.wall += 10_000
 
 	var queued []int64
 	n.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
