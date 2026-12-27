@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -276,6 +277,220 @@ func BenchmarkLibraryChapterMetricsLibraryScale(b *testing.B) {
 					b.Fatalf("latest chapter loader returned %d rows, want %d", len(rows), keyCount)
 				}
 				for _, err := range errs {
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
+
+
+// seedLibraryCardFieldRows gives the Library card-field loaders a non-empty
+// synthetic workload. Each title receives two folder memberships and one
+// AniList metadata link; a subset receives MAL/AniList tracker links. The
+// distribution is intentionally fixed for repeatability, not an assertion
+// about a user's personal library.
+func seedLibraryCardFieldRows(b *testing.B, conn *sql.DB, mediaIDs []int64) {
+	b.Helper()
+	ctx := context.Background()
+
+	trackerIDs := make([]int64, 0, 2)
+	for _, trackerType := range []string{"anilist", "mal"} {
+		result, err := conn.ExecContext(ctx,
+			"INSERT INTO tracker_accounts (tracker_type, access_token) VALUES (?, ?)",
+			trackerType, "benchmark-token")
+		if err != nil {
+			b.Fatal(err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			b.Fatal(err)
+		}
+		trackerIDs = append(trackerIDs, id)
+	}
+
+	folderIDs := make([]int64, 8)
+	for i := range folderIDs {
+		result, err := conn.ExecContext(ctx,
+			"INSERT INTO folders (name, kind, sort_order) VALUES (?, 'custom', ?)",
+			fmt.Sprintf("Benchmark folder %02d", i), i)
+		if err != nil {
+			b.Fatal(err)
+		}
+		folderIDs[i], err = result.LastInsertId()
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+
+	folderStmt, err := conn.PrepareContext(ctx,
+		"INSERT INTO media_folders (media_id, folder_id) VALUES (?, ?)")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer folderStmt.Close()
+
+	metadataStmt, err := conn.PrepareContext(ctx, `
+		INSERT INTO metadata_links
+			(media_id, provider, provider_id, provider_url, cover_url, confidence, locked)
+		VALUES (?, 'anilist', ?, '', ?, 0.9, 0)
+	`)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer metadataStmt.Close()
+
+	trackerStmt, err := conn.PrepareContext(ctx,
+		"INSERT INTO tracker_links (media_id, tracker_account_id, external_tracker_id) VALUES (?, ?, ?)")
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer trackerStmt.Close()
+
+	for i, mediaID := range mediaIDs {
+		firstFolder := folderIDs[i%len(folderIDs)]
+		secondFolder := folderIDs[(i+3)%len(folderIDs)]
+		if _, err := folderStmt.ExecContext(ctx, mediaID, firstFolder); err != nil {
+			b.Fatal(err)
+		}
+		if _, err := folderStmt.ExecContext(ctx, mediaID, secondFolder); err != nil {
+			b.Fatal(err)
+		}
+
+		if _, err := metadataStmt.ExecContext(ctx, mediaID,
+			fmt.Sprintf("benchmark-metadata-%d", i),
+			fmt.Sprintf("https://example.invalid/cover/%d.jpg", i)); err != nil {
+			b.Fatal(err)
+		}
+
+		if i%3 == 0 {
+			if _, err := trackerStmt.ExecContext(ctx, mediaID, trackerIDs[0],
+				fmt.Sprintf("anilist-%d", i)); err != nil {
+				b.Fatal(err)
+			}
+		}
+		if i%5 == 0 {
+			if _, err := trackerStmt.ExecContext(ctx, mediaID, trackerIDs[1],
+				fmt.Sprintf("mal-%d", i)); err != nil {
+				b.Fatal(err)
+			}
+		}
+	}
+}
+
+func validateLibraryLoaderBatch[T any](name string, rows []T, errs []error, want int) error {
+	if len(rows) != want {
+		return fmt.Errorf("%s loader returned %d rows, want %d", name, len(rows), want)
+	}
+	for _, err := range errs {
+		if err != nil {
+			return fmt.Errorf("%s loader: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// BenchmarkLibraryCardFieldsLibraryScale fills out the other fields requested
+// by Moku's Library cards. It measures folder memberships, tracker links and
+// AniList metadata, then runs those together with chapter metrics/latest
+// chapter in parallel to expose SQLite pool contention between GraphQL fields.
+//
+// Fixture: 453 titles / 67,497 chapters, eight folders, two memberships per
+// title, one metadata link per title, and sparse tracker links. It uses a local
+// temporary SQLite file with a warmed process cache and does not model the
+// user's external HDD, exact tracker coverage, Windows, or background load.
+func BenchmarkLibraryCardFieldsLibraryScale(b *testing.B) {
+	b.StopTimer()
+	conn, allKeys := seedLibraryChapterMetricsBenchmark(b, 453, 149)
+	seedLibraryCardFieldRows(b, conn, allKeys)
+	defer conn.Close()
+
+	q := sqlcgen.New(conn)
+	ctx := graphql.WithOperationContext(context.Background(), &graphql.OperationContext{OperationName: "Library"})
+	metricsLoader := libraryChapterMetricsByMediaFn(q)
+	latestLoader := latestChapterByMediaFn(q)
+	foldersLoader := foldersByMediaFn(q)
+	trackLinksLoader := trackLinksByMediaFn(q)
+	metadataLoader := metadataLinkByMediaFn(q)
+
+	for _, keyCount := range []int{188, 453} {
+		keys := allKeys[:keyCount]
+
+		b.Run(fmt.Sprintf("folders/keys_%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rows, errs := foldersLoader(ctx, keys)
+				if err := validateLibraryLoaderBatch("folders", rows, errs, keyCount); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("track_links/keys_%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rows, errs := trackLinksLoader(ctx, keys)
+				if err := validateLibraryLoaderBatch("track links", rows, errs, keyCount); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("metadata/keys_%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rows, errs := metadataLoader(ctx, keys)
+				if err := validateLibraryLoaderBatch("metadata", rows, errs, keyCount); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+
+		b.Run(fmt.Sprintf("parallel_card_fields/keys_%d", keyCount), func(b *testing.B) {
+			loaders := []struct {
+				name string
+				run  func() error
+			}{
+				{name: "chapter metrics", run: func() error {
+					rows, errs := metricsLoader(ctx, keys)
+					return validateLibraryLoaderBatch("chapter metrics", rows, errs, keyCount)
+				}},
+				{name: "latest chapter", run: func() error {
+					rows, errs := latestLoader(ctx, keys)
+					return validateLibraryLoaderBatch("latest chapter", rows, errs, keyCount)
+				}},
+				{name: "folders", run: func() error {
+					rows, errs := foldersLoader(ctx, keys)
+					return validateLibraryLoaderBatch("folders", rows, errs, keyCount)
+				}},
+				{name: "track links", run: func() error {
+					rows, errs := trackLinksLoader(ctx, keys)
+					return validateLibraryLoaderBatch("track links", rows, errs, keyCount)
+				}},
+				{name: "metadata", run: func() error {
+					rows, errs := metadataLoader(ctx, keys)
+					return validateLibraryLoaderBatch("metadata", rows, errs, keyCount)
+				}},
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				errors := make(chan error, len(loaders))
+				var wg sync.WaitGroup
+				for _, loader := range loaders {
+					loader := loader
+					wg.Add(1)
+					go func() {
+						defer wg.Done()
+						errors <- loader.run()
+					}()
+				}
+				wg.Wait()
+				close(errors)
+				for err := range errors {
 					if err != nil {
 						b.Fatal(err)
 					}
