@@ -5055,3 +5055,38 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - A causa do erro 500 da Home ainda depende de stack trace/diagnóstico do cliente e Backend Log correlacionados. Os benchmarks de Tsunagu em SQLite sintético não explicam os 37–44 s medidos para a primeira consulta no PC; não inferir um resolver/índice sem a captura sincronizada.
 - No leitor, manter os caminhos existentes `fitWithinWindow` e `normalizePageSize`; não reescrever sem regressão reproduzível. O aceite visual QHD/125% segue pendente.
 - Moku code SHA validado nesta rodada: `a3f770ef51819025bd5cf5c448c489a72d216667` (Desktop Validation `52066144831`, Windows Rust Validation `52066144827`, ambos success). Tsunagu não teve alteração de código nesta rodada: o SHA de código de referência é `bbfde2459e18cbd076ddffd0c46e295e85fa58cf`, coberto pela CI PR `52062981564` success. A preparação do Setup deve validar o HEAD documental exato do branch antes de empacotar.
+
+
+## Retomada — Home, identidade de fontes e capas persistentes (27/12/2026)
+
+### Home: recuperação direcionada
+
+- O Moku recebeu um rollback seletivo de `Home.svelte`, `homeHighlights.ts` e `homeHighlights.test.ts` para o estado imediatamente anterior ao commit que introduziu a publicação progressiva do Popular e a reindexação do destaque ativo.
+- A recuperação preserva as funcionalidades aprovadas antes dessa regressão: ambiência da Home, até dez destaques, descrições/sinopses e configuração dos destaques. Não houve rollback dos demais recursos do projeto.
+- Commit Moku: `5e617a87eade6fd537c24a1ea21dbad67b77d7bf`. Desktop Validation `52077541404` e Windows Rust Validation `52077541359` concluíram com sucesso.
+- **Limite:** o rollback isola a última alteração suspeita, mas não prova sozinho que o HTTP 500 da Home foi eliminado. A causa de qualquer 500 que persista precisa ser associada à requisição/operation e ao Backend Log da mesma execução; não atribuir causa sem essa evidência.
+
+### Identidade de variante no leitor
+
+- O Suwayomi mantém cada `Source` como unidade própria, identificada pelo seu próprio ID; capítulos e páginas são obtidos através dessa identidade, não apenas pelo pacote da extensão ou pelo rótulo do idioma.
+- O Tsunagu já carregava e resolvia fontes por `extensionId@sourceId`, mas a consulta `GetMediaSourceByExtensionID` permitia que uma solicitação de variante não preferida herdasse uma linha antiga com `legacy_source_id IS NULL`. Na etapa posterior, o contexto de download podia então cair no `source_id` preferido da extensão — por exemplo, English — mesmo quando a interface mostrava PT-BR.
+- A consulta agora só aceita a linha legada sem SourceID para a variante preferida declarada na extensão. Uma variante diferente precisa de um vínculo explícito com seu próprio SourceID. O caminho de recuperação por identidade do pacote/repositório permanece disponível e grava esse vínculo durante a associação da obra, preservando dados importados antigos sem permitir que sejam reutilizados como a variante errada.
+- A verificação de fonte ativa também usa a prioridade persistida da fonte (`priority == 0`) em vez de comparar somente extensão e ID externo, que podem ser iguais entre variantes de idiomas diferentes.
+- Teste de regressão adicionado: obra legada sem SourceID é válida para a variante preferida, não é retornada para outra variante, e passa a ser retornada para a variante correta depois de vinculada.
+- Commits Tsunagu dessa correção e suporte: `ca6613a2a4a80a631b6824a9e282cbbf15ce6398`, `6526a2ddc0cc1d59788ea07583936fad5e092762`, `1b365ff7edec31a2cb8922bdfea00ec120f877e3` e `09e65bf17566b4f649ebaf2e3913ec2da72ed4b3`. A CI da revisão final precisa ser verificada antes de gerar Setup.
+
+### Capas persistentes da Biblioteca
+
+- O Tsunagu já tinha cache durável em disco no caminho `<media dir>/covers`, com `cover_local_path` persistido em SQLite, mas a gravação só acontecia no primeiro GET de uma miniatura. Isso deixava a primeira descida pela Biblioteca dependente dos servidores remotos.
+- Foi adicionada uma pré-carga assíncrona no início do servidor. Ela varre as obras com `added_at` definido em lotes de 128 IDs e considera capa já local, override manual, `media.cover_path` e capa de metadata. Dois workers simultâneos (limite configurável até quatro) chamam o mesmo `CoverProxyHandler` usado pela UI, reaproveitando validação de URL, fallback pela sandbox de extensão, gravação em disco e persistência do caminho. O início do servidor não espera a rede concluir a pré-carga.
+- A fila também é acionada quando uma obra entra na Biblioteca, é adicionada a uma pasta, tem a capa alterada ou recarregada, recebe metadata atualizada ou muda a fonte ativa. Alterações de capa ocorridas durante um fetch deixam uma nova passagem pendente, evitando perder a atualização. Os caminhos SQL existentes já limpam `cover_local_path` quando a URL da capa muda; o setter de override também limpa o caminho e remove o arquivo anterior.
+- Foi adicionado teste de fila que verifica inclusão de obras salvas com capa principal, caminho local ou metadata, exclusão de obra fora da Biblioteca e deduplicação de IDs pendentes.
+- O objetivo é que o primeiro acesso durante a rolagem leia o arquivo local já preparado, em vez de baixar a capa remota naquele momento. A confirmação de tempo/fluidez ainda depende de medir no Windows com a Biblioteca real; capas sem candidato público válido ou cujo host falhe continuarão sinalizadas nos logs e não podem ser declaradas pré-carregadas.
+
+### Validação e próximo teste
+
+- Moku rollback: CI Desktop e Rust passaram no commit `5e617a87eade6fd537c24a1ea21dbad67b77d7bf`.
+- Tsunagu: verificar CI de Go/backend e sandbox no HEAD final do branch antes de empacotar.
+- Nenhum Setup novo foi gerado nesta retomada; o instalador anterior não contém estas alterações e não deve ser usado para validar esta rodada.
+- Após CI, gerar o Setup com os SHAs exatos e testar no Moku Test isolado: (1) abrir a Home e confirmar se o 500 desapareceu; (2) rolar a Biblioteca e verificar se as capas já vêm do disco depois da pré-carga; (3) adicionar uma obra e trocar sua capa, confirmando atualização local; (4) abrir Manga Ball PT-BR e X Comic PT-BR e verificar idioma real de título do capítulo e páginas, não apenas labels e cabeçalho.
+- Continuam adiados: separação dos repositórios de extensões, Prepare Chapter, tradução integrada e upscaling. Não tocar nos dados originais do Suwayomi.
