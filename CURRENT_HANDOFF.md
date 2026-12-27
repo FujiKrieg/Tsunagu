@@ -1319,3 +1319,37 @@ Esta seção recupera o escopo funcional amplo do ciclo de correções. O diagn�
 4. Idiomas: validar XComic/Manga Ball PT-BR/EN/ALL e novel sourceId 0 em runtime; preservar a identidade exata, não usar fallback ambíguo.
 5. Leitor e Home: concluir a bateria visual QHD/125% das funções existentes e registrar aceite do usuário separadamente de CI.
 6. Só preparar novo Setup Moku Test quando houver um conjunto funcional relevante, CI exata verde e manifesto/SHAs/checksum verificáveis. Não substituir Moku normal nem tocar nos dados do Suwayomi.
+
+
+## Execução técnica integrada — 27/12/2026
+
+### CI e commits validados
+
+- Moku `work/windows-desktop` em `df946b34422549de06daa5083f13a3d6bfbea740`: Moku Desktop Validation run `52058703376` e Windows Rust Validation run `52058703297` concluídos com sucesso. O commit anterior de performance da grade, `0c9d6ae09eb14d133944addbac1bc2008a867ef7`, também passou as duas validações (`52058487141` e `52058487152`). Tsunagu no HEAD `37f4f787bf37cbd7d5ca4b7cead85c7f810008cf` mantém a CI PR `52056788579` concluída com sucesso.
+
+### Biblioteca — experimento A/B de overscan implementado
+
+- `src/lib/components/library/LibraryGrid.svelte` usa quatro linhas de overscan no grid de capas e mantém seis no modo lista. A dimensão efetiva também é registrada em `library-scroll-diagnostics`; a função de virtualização e o conteúdo/ordenação da biblioteca não foram alterados.
+- Novo teste em `libraryVirtualWindow.test.ts` compara um cenário equivalente ao JSON enviado (188 obras, oito colunas, viewport de 727 px, pitch aproximado de 372,2 px): seis linhas extras resultam em 112 itens montados; quatro resultam em 80, redução de 32 itens (28,6%). O número é uma previsão/teste de janela DOM para esse cenário, não prova de redução igual em RAM, decodificação ou rede.
+- Estado: código e teste implementados; CI verde; **A/B em runtime pendente**. Repetir a mesma pasta e condições no Moku Test, confirmar `overscanRows=4` e comparar `renderedItemCount`, frame gaps e Long Tasks. Não declarar o stutter resolvido antes dessa captura.
+- O carregamento primário GraphQL `Library` de 37–44 s (e operação agregada de 52–86 s) continua sendo um gargalo independente no JSON anterior. Overscan não reduz essa consulta. Recolher Performance JSON e Backend Log sincronizados e decompor SQL count/page/hydrate, GraphQL fields/loaders e pool waits; não criar índices especulativos.
+
+### Home — classificação de telemetria corrigida
+
+- `window.error` e `unhandledrejection` deixaram de anexar artificialmente `status=500`. O status real fornecido por SvelteKit continua preservado em `handleError`. Exceções genéricas do WebView passam a `status=-`.
+- Foram adicionados testes para exceção JavaScript sem status HTTP, preservação de HTTP 500 real e redação de URL/token.
+- Isso corrige a classificação dos diagnósticos, **não identifica nem corrige a causa do Home 500**. A causa só pode ser determinada após reprodução no Moku Test com a nova telemetria e inspeção da linha `WEBVIEW_ERROR` no Backend Log/Copy all.
+
+### Demais frentes mantidas abertas
+
+- Capas: negative cache/backoff de 10 min reduz repetição, mas não corrige o primeiro timeout do host. Validar cache frio/quente, stale, fallback sandbox e hosts que falham.
+- Idiomas: runtime ainda precisa conferir XComic PT-BR e Manga Ball PT-BR (não MangaBowl), comparando EN/ALL e conteúdo real; NOVEL `sourceId=0` permanece restrito a novels.
+- Reader/Home visual: aceitar após inspeção no perfil isolado Moku Test em QHD/Windows 125%, sem confundir escala do Windows com `uiZoom` do app. Seek bar e Cover Picker continuam encerrados; contagem de páginas/imagens por capítulo segue descartada.
+- Não gerar Setup nesta etapa: o A/B ainda precisa de evidência runtime e há outras frentes funcionais pendentes. Nenhum PR foi integrado e nenhum dado original do Suwayomi foi tocado.
+
+### Próxima sequência
+
+1. Executar A/B da Biblioteca no Moku Test: pasta com ~188 itens, mesmo viewport e condições; exportar JSON e Backend Log no mesmo intervalo.
+2. Reproduzir o Home 500 nesse build e identificar a exceção efetiva em `WEBVIEW_ERROR` antes de alterar a Home.
+3. Validar capas em cold fetch/cache local/stale/fallback/retry; registrar host/status sem URLs privadas.
+4. Completar regressões de XComic/Manga Ball PT-BR/EN/ALL e Reader visual no perfil de teste.
