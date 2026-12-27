@@ -110,6 +110,9 @@ func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string
 	if err != nil {
 		return nil, err
 	}
+	// SplitSource inherits the original title's library state. Warm the new
+	// title's cover immediately when the source was split from a saved title.
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
