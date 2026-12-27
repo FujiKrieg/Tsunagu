@@ -445,7 +445,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle("/content/", &rest.ContentHandler{Q: q, Sc: supervised, Sr: streamResolver, Serving: serving})
 	mux.Handle(rest.DownloadFolderPathPathPrefix, &rest.DownloadFolderPathHandler{Q: q})
 	coverHandler := &rest.CoverProxyHandler{Q: q, DB: conn, CoverCacheDir: filepath.Join(absMediaDir, "covers"), Sc: supervised}
-	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 2)
+	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 4)
 	metadataMgr.SetCoverWarmer(coverWarmup)
 	coverWarmup.Start(life)
 	if cfg.MetadataBackfill {
@@ -550,6 +550,23 @@ func Start(opts Options) (*Server, error) {
 		readyHost = "127.0.0.1"
 	}
 	s.URL = "http://" + net.JoinHostPort(readyHost, readyPort)
+
+	// Moku's desktop shell should not show a cold library and progressively
+	// populate it while the user scrolls. Wait for the initial saved-cover scan
+	// and all attempts before exposing the HTTP listener. Permanent upstream
+	// failures are counted and logged; they do not block startup indefinitely.
+	warmupStarted := time.Now()
+	warmupCtx, cancelWarmup := context.WithTimeout(life, 120*time.Second)
+	warmupErr := coverWarmup.WaitInitial(warmupCtx)
+	cancelWarmup()
+	queued, warmed, failed, pending := coverWarmup.Stats()
+	if warmupErr != nil {
+		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d error=%v",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, warmupErr)
+	} else {
+		log.Printf("cover_warmup_startup status=complete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
+	}
 
 	go func() {
 		log.Printf("tsunagu %s listening on %s", opts.Version, boundAddr)

@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	coverWarmupWorkers = 2
+	coverWarmupWorkers = 4
 	coverWarmupBatch   = 128
 	coverWarmupTimeout = 45 * time.Second
 )
@@ -31,12 +31,19 @@ type CoverWarmup struct {
 	target  coverWarmTarget
 	workers int
 
-	mu      sync.Mutex
-	queue   []int64
-	pending map[int64]coverWarmState
-	wake    chan struct{}
-	start   sync.Once
-	wg      sync.WaitGroup
+	mu               sync.Mutex
+	queue            []int64
+	pending          map[int64]coverWarmState
+	wake             chan struct{}
+	stateChanged     chan struct{}
+	start            sync.Once
+	initialScanOnce  sync.Once
+	initialScanDone  chan struct{}
+	initialScanErr   error
+	queued           int
+	warmed           int
+	failed           int
+	wg               sync.WaitGroup
 }
 
 func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmup {
@@ -48,12 +55,16 @@ func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmu
 	}
 	return &CoverWarmup{
 		db: db, target: target, workers: workers,
-		pending: make(map[int64]coverWarmState), wake: make(chan struct{}, workers),
+		pending: make(map[int64]coverWarmState),
+		wake: make(chan struct{}, workers),
+		stateChanged: make(chan struct{}, 1),
+		initialScanDone: make(chan struct{}),
 	}
 }
 
 // Start launches bounded workers and scans every saved title with a known cover
-// candidate. It never blocks server startup on remote image hosts.
+// candidate. Use WaitInitial to keep the UI closed until the startup scan and
+// every initial attempt have completed (or the caller's startup deadline expires).
 func (w *CoverWarmup) Start(ctx context.Context) {
 	if w == nil || w.db == nil || w.target == nil {
 		return
@@ -85,6 +96,71 @@ func (w *CoverWarmup) Wait() {
 	}
 }
 
+// WaitInitial returns only after the startup scan has finished and every
+// title discovered by that scan has completed one warm attempt. Permanent
+// upstream failures count as completed attempts; they remain visible in logs
+// and can still be fetched lazily when the title is opened.
+func (w *CoverWarmup) WaitInitial(ctx context.Context) error {
+	if w == nil {
+		return nil
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	select {
+	case <-w.initialScanDone:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+
+	for {
+		w.mu.Lock()
+		pending := len(w.pending)
+		scanErr := w.initialScanErr
+		w.mu.Unlock()
+
+		if scanErr != nil {
+			return scanErr
+		}
+		if pending == 0 {
+			return nil
+		}
+		select {
+		case <-w.stateChanged:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// Stats returns aggregate counts for the startup log without exposing URLs or
+// media titles.
+func (w *CoverWarmup) Stats() (queued, warmed, failed, pending int) {
+	if w == nil {
+		return 0, 0, 0, 0
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.queued, w.warmed, w.failed, len(w.pending)
+}
+
+func (w *CoverWarmup) signalStateChanged() {
+	select {
+	case w.stateChanged <- struct{}{}:
+	default:
+	}
+}
+
+func (w *CoverWarmup) finishInitialScan(err error) {
+	w.initialScanOnce.Do(func() {
+		w.mu.Lock()
+		w.initialScanErr = err
+		w.mu.Unlock()
+		close(w.initialScanDone)
+		w.signalStateChanged()
+	})
+}
+
 // Queue schedules a newly saved title or a title whose cover was changed.
 // Duplicate pending/in-flight IDs are collapsed.
 func (w *CoverWarmup) Queue(mediaID int64) {
@@ -105,6 +181,7 @@ func (w *CoverWarmup) Queue(mediaID int64) {
 	}
 	w.pending[mediaID] = coverWarmState{}
 	w.queue = append(w.queue, mediaID)
+	w.queued++
 	w.mu.Unlock()
 	select {
 	case w.wake <- struct{}{}:
@@ -166,12 +243,20 @@ func (w *CoverWarmup) run(ctx context.Context) {
 			}
 			continue
 		}
+		if err != nil {
+			w.failed++
+		} else {
+			w.warmed++
+		}
 		delete(w.pending, mediaID)
 		w.mu.Unlock()
+		w.signalStateChanged()
 	}
 }
 
 func (w *CoverWarmup) preload(ctx context.Context) {
+	var scanErr error
+	defer func() { w.finishInitialScan(scanErr) }()
 	lastID := int64(0)
 	for {
 		rows, err := w.db.QueryContext(ctx, `
@@ -202,6 +287,7 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 		if err != nil {
 			if ctx.Err() == nil {
 				log.Printf("cover_warmup startup scan failed: %v", err)
+				scanErr = err
 			}
 			return
 		}
@@ -212,6 +298,7 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 			if err := rows.Scan(&id); err != nil {
 				_ = rows.Close()
 				log.Printf("cover_warmup startup scan failed: %v", err)
+				scanErr = err
 				return
 			}
 			ids = append(ids, id)
@@ -220,6 +307,7 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 		_ = rows.Close()
 		if rowsErr != nil {
 			log.Printf("cover_warmup startup scan failed: %v", rowsErr)
+			scanErr = rowsErr
 			return
 		}
 		if len(ids) == 0 {

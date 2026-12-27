@@ -250,3 +250,58 @@ func TestBackupImportQueuesSavedCoverCandidates(t *testing.T) {
 		}
 	}
 }
+
+
+func TestCoverWarmupWaitInitialWaitsForScanAndEveryAttempt(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (media_id INTEGER NOT NULL, cover_url TEXT);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg'),
+			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/two.jpg'),
+			       (3, CURRENT_TIMESTAMP, 'https://covers.invalid/three.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &recordingCoverWarmer{seen: make(chan int64, 8)}
+	warmup := NewCoverWarmup(db, fake, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		warmup.Wait()
+	})
+	warmup.Start(ctx)
+
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer waitCancel()
+	if err := warmup.WaitInitial(waitCtx); err != nil {
+		t.Fatalf("WaitInitial returned before startup warmup drained: %v", err)
+	}
+
+	queued, warmed, failed, pending := warmup.Stats()
+	if queued != 3 || warmed != 3 || failed != 0 || pending != 0 {
+		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d; want 3/3/0/0",
+			queued, warmed, failed, pending)
+	}
+}
