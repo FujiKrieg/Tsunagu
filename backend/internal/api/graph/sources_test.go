@@ -7,6 +7,7 @@ import (
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
+	syncpkg "tsunagu/backend/internal/sync"
 )
 
 // A client that reads a title through one of its sources (Moku on Android reads through extensions on
@@ -57,5 +58,89 @@ func TestChaptersAndProgressOfOneSource(t *testing.T) {
 	other := "/not-this-title"
 	if got, err := r.Chapters(ctx, "1", &b, &other); err != nil || len(got) != 0 {
 		t.Fatalf("an entry that isn't a source of the title: %+v %v", got, err)
+	}
+}
+
+
+type splitCoverQueueRecorder struct {
+	ids []int64
+}
+
+func (r *splitCoverQueueRecorder) Queue(id int64) {
+	r.ids = append(r.ids, id)
+}
+
+// Splitting a source inherits the source title's library state. When that
+// source is saved, the new title must enter the durable cover warmup queue.
+func TestSplitMediaSourceQueuesCoverOnlyForSavedSplitTitle(t *testing.T) {
+	for _, saved := range []bool{true, false} {
+		name := "not-in-library"
+		if saved {
+			name = "in-library"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+
+			ctx := context.Background()
+			for _, statement := range []string{
+				`INSERT INTO repositories (id, index_url) VALUES (1, 'https://example.com/index.json')`,
+				`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+					VALUES (1, 1, 'src.a', 'A', '1', 'manga', 'en', 'a.apk', 1),
+					       (2, 1, 'src.b', 'B', '1', 'manga', 'en', 'b.apk', 1)`,
+				`INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, added_at)
+					VALUES (1, 1, 'A', '/a', 'manga', 'A and B', CASE WHEN ? THEN CURRENT_TIMESTAMP END)`,
+				`INSERT INTO media_sources
+					(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, priority)
+					VALUES (1, 1, 'extension', 1, 'A', 'src.a', '/a', 'Source A', 'https://covers.invalid/a.jpg', 0),
+					       (2, 1, 'extension', 2, 'B', 'src.b', '/b', 'Source B', 'https://covers.invalid/b.jpg', 1)`,
+			} {
+				var execErr error
+				if statement == `INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, added_at)
+					VALUES (1, 1, 'A', '/a', 'manga', 'A and B', CASE WHEN ? THEN CURRENT_TIMESTAMP END)` {
+					_, execErr = conn.ExecContext(ctx, statement, saved)
+				} else {
+					_, execErr = conn.ExecContext(ctx, statement)
+				}
+				if execErr != nil {
+					t.Fatal(execErr)
+				}
+			}
+
+			q := sqlcgen.New(conn)
+			queue := &splitCoverQueueRecorder{}
+			syncer := syncpkg.New(conn, q, t.TempDir(), t.TempDir())
+			mutation := &mutationResolver{&Resolver{
+				Sy:          syncer,
+				Q:           q,
+				CoverWarmer: queue,
+			}}
+
+			result, err := mutation.SplitMediaSource(ctx, "2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			splitID, err := parseID(result.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			split, err := q.GetMedia(ctx, splitID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if split.AddedAt.Valid != saved {
+				t.Fatalf("split title saved state = %v, want %v", split.AddedAt.Valid, saved)
+			}
+			if saved {
+				if len(queue.ids) != 1 || queue.ids[0] != splitID {
+					t.Fatalf("queued cover IDs = %v, want [%d]", queue.ids, splitID)
+				}
+			} else if len(queue.ids) != 0 {
+				t.Fatalf("unsaved split title unexpectedly queued cover IDs %v", queue.ids)
+			}
+		})
 	}
 }
