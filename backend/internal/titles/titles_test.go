@@ -1084,3 +1084,60 @@ func TestUnavailableSourceVariantCannotAuthorizeFallback(t *testing.T) {
 		t.Fatalf("unavailable source variant produced %d fallback candidates, want none", len(rows))
 	}
 }
+
+// Language variants share one media row, but their source-owned presentation
+// metadata must remain attached to their own MediaSource record.
+func TestLanguageVariantsKeepIndependentPresentationMetadata(t *testing.T) {
+	f := newFixture(t)
+	english := f.exts["src.a"]
+	english.SourceID = 11001
+	portuguese := english
+	portuguese.SourceID = 22002
+
+	mediaEN, sourceEN, err := f.store.ForSource(f.ctx, titles.Listing{
+		Extension: english, ExternalID: "/same-title", Title: "English title",
+		Description: "English synopsis", Status: "ONGOING",
+		Author: "English author", Artist: "English artist", WithDetails: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaPT, sourcePT, err := f.store.ForSource(f.ctx, titles.Listing{
+		Extension: portuguese, ExternalID: "/same-title", Title: "Título em português",
+		Description: "Sinopse em português", Status: "COMPLETED",
+		Author: "Autor brasileiro", Artist: "Artista brasileiro", WithDetails: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mediaEN.ID != mediaPT.ID || sourceEN.ID == sourcePT.ID {
+		t.Fatalf("variants must share one media row but keep separate source rows: EN media/source=%d/%d PT-BR=%d/%d",
+			mediaEN.ID, sourceEN.ID, mediaPT.ID, sourcePT.ID)
+	}
+
+	shared, err := f.q.GetMedia(f.ctx, mediaEN.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shared.Title != "English title" || !shared.Description.Valid || shared.Description.String != "English synopsis" ||
+		!shared.Status.Valid || shared.Status.String != "ONGOING" ||
+		!shared.Author.Valid || shared.Author.String != "English author" ||
+		!shared.Artist.Valid || shared.Artist.String != "English artist" {
+		t.Fatalf("secondary PT-BR details overwrote the active English title metadata: %+v", shared)
+	}
+
+	selected, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: portuguese.ID, ExternalID: "/same-title", LegacySourceID: portuguese.SourceID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected.ID != sourcePT.ID || selected.MediaID != shared.ID ||
+		selected.Title != "Título em português" ||
+		!selected.Description.Valid || selected.Description.String != "Sinopse em português" ||
+		!selected.Status.Valid || selected.Status.String != "COMPLETED" ||
+		!selected.Author.Valid || selected.Author.String != "Autor brasileiro" ||
+		!selected.Artist.Valid || selected.Artist.String != "Artista brasileiro" {
+		t.Fatalf("selected PT-BR source returned the wrong presentation metadata: %+v", selected)
+	}
+}
