@@ -1553,3 +1553,13 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - Moku Home segue restaurada no commit de código 5e617a87eade6fd537c24a1ea21dbad67b77d7bf; CI Desktop/Rust do último HEAD documental passou nos runs 52082743225 e 52082743162.
 - Não gerar Setup até a CI do Tsunagu para o SHA mais recente concluir com sucesso; depois disso, o Setup deve resolver o branch atual e pinar os dois SHAs exatos.
 
+
+
+### Correções após CI do backend (27/12/2026)
+
+- A CI de Tsunagu no SHA "55d39c50be4ad585db1f1ccbaf16bf2ac9a81f24" encontrou dois problemas de teste, não um problema de produção:
+  - O segundo fixture sintético de CoverWarmup não criava a tabela media_sources, embora a consulta de startup agora examine também source covers. O fixture foi atualizado.
+  - O teste do título esperava que uma linha importada sem SourceID fosse automaticamente reescrita com o SourceID preferido ao resolver PT-BR. Isso contradizia a regra correta de isolamento: uma linha legada sem SourceID pode ser usada apenas como fallback da variante preferida, mas a consulta PT-BR não deve reescrevê-la nem reutilizá-la. O teste agora exige que a linha legada permaneça inalterada e que PT-BR retorne sql.ErrNoRows até sua própria linha variante ser criada.
+- Commit Tsunagu que corrige os testes: "e3d8706e0184bfcfdaa6abf6aeeb4fb5dbdfe2c5". A CI do SHA ainda precisa concluir; o CI anterior "52083225574" falhou por essas duas expectativas/fixtures e o sandbox associado passou.
+- Não houve rollback de produção por causa dessas falhas; os dois casos são correções de fixtures/expectativas de testes.
+
