@@ -1612,7 +1612,7 @@ func (s *Syncer) upsertEntryFromDetails(ctx context.Context, c *sandbox.Client, 
 		return sqlcgen.Medium{}, fmt.Errorf("upsert media details: %w", err)
 	}
 	// A fallback source's details describe it, not the title.
-	if !isActiveSource(entry, src) {
+	if !isActiveSource(src) {
 		return entry, nil
 	}
 

@@ -167,7 +167,11 @@ FROM media_sources s
 JOIN extensions e ON e.id = ? AND e.package_name = s.package_name
 JOIN repositories r ON r.id = e.repository_id
 WHERE s.kind = 'extension' AND s.extension_id = e.id AND s.external_id = ?
-  AND (? = 0 OR s.legacy_source_id = ? OR s.legacy_source_id IS NULL)
+  AND (
+      ? = 0
+      OR s.legacy_source_id = ?
+      OR (s.legacy_source_id IS NULL AND e.source_id = ?)
+  )
   AND (
       s.repository_key IS NULL
       OR s.repository_key = r.repository_key
@@ -186,7 +190,7 @@ type GetMediaSourceByExtensionIDParams struct {
 
 func (q *Queries) GetMediaSourceByExtensionID(ctx context.Context, arg GetMediaSourceByExtensionIDParams) (MediaSource, error) {
 	row := q.db.QueryRowContext(ctx, getMediaSourceByExtensionID,
-		arg.ExtensionID, arg.ExternalID, arg.LegacySourceID, arg.LegacySourceID, arg.LegacySourceID,
+		arg.ExtensionID, arg.ExternalID, arg.LegacySourceID, arg.LegacySourceID, arg.LegacySourceID, arg.LegacySourceID,
 	)
 	var i MediaSource
 	err := row.Scan(

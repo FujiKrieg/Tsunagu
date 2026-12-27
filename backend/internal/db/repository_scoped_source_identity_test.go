@@ -231,3 +231,48 @@ func TestGetMediaByExtensionIDRejectsForeignRepositorySource(t *testing.T) {
 		t.Fatalf("resolved media ID = %d, want 2 (the row owned by repository A)", media.ID)
 	}
 }
+
+
+// A row imported before source variants were persisted may have no SourceID.
+// It can represent the extension's preferred source, but must not be returned
+// for a different language variant; otherwise the reader silently fetches the
+// preferred (often English) chapters/pages under a PT-BR label.
+func TestGetMediaSourceByExtensionIDDoesNotBorrowAnotherVariant(t *testing.T) {
+	ctx := context.Background()
+	conn, q, keyA, _ := openRepositoryScopedSourceIdentityDB(t)
+	if _, err := conn.Exec(`ALTER TABLE extensions ADD COLUMN source_id INTEGER NOT NULL DEFAULT 101`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`
+		INSERT INTO media_sources
+			(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, priority, legacy_source_id, repository_key)
+		VALUES
+			(200, 1, 'extension', 10, 'Shared Reader', 'org.example.shared', '/same-work', 'Legacy listing', 0, NULL, ?)
+	`, keyA); err != nil {
+		t.Fatal(err)
+	}
+
+	preferred, err := q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: 10, ExternalID: "/same-work", LegacySourceID: 101,
+	})
+	if err != nil || preferred.ID != 200 {
+		t.Fatalf("preferred legacy source = %+v, %v; want source 200", preferred, err)
+	}
+
+	otherVariant, err := q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: 10, ExternalID: "/same-work", LegacySourceID: 202,
+	})
+	if !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("non-preferred variant borrowed source 200: row=%+v err=%v", otherVariant, err)
+	}
+
+	if _, err := conn.Exec(`UPDATE media_sources SET legacy_source_id = 202 WHERE id = 200`); err != nil {
+		t.Fatal(err)
+	}
+	selected, err := q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+		ExtensionID: 10, ExternalID: "/same-work", LegacySourceID: 202,
+	})
+	if err != nil || selected.ID != 200 || !selected.LegacySourceID.Valid || selected.LegacySourceID.Int64 != 202 {
+		t.Fatalf("explicitly bound PT-BR source = %+v, %v; want source 200 bound to 202", selected, err)
+	}
+}

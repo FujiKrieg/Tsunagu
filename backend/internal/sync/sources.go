@@ -26,8 +26,10 @@ func listingFromDetails(ext sqlcgen.Extension, d *sandboxv1.EntryDetails) titles
 	}
 }
 
-func isActiveSource(m sqlcgen.Medium, src sqlcgen.MediaSource) bool {
-	return m.ExtensionID == src.ExtensionID && m.ExternalID == src.ExternalID
+func isActiveSource(src sqlcgen.MediaSource) bool {
+	// Priority is the persisted active-source ordering. Package and entry IDs
+	// can be identical across language variants, so they are not enough.
+	return src.Priority == 0
 }
 
 // AttachSource keeps the package-name API for older callers.
