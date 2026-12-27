@@ -1571,3 +1571,32 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - A asserção de variante foi ajustada para o cenário correto: o registro inglês legado sem SourceID continua sem ser reescrito durante o lookup PT-BR; o lookup para SourceID 22002 deve devolver a linha PT-BR recém-criada, e nunca a linha inglesa antiga. A expectativa anterior de ErrNoRows estava errada porque a linha própria PT-BR já deveria existir após ForSource.
 - Commit Tsunagu: "ac5a3a8a8c9eb31390e2fc48caeaf50d73152298". CI precisa passar no SHA exato após este commit; ainda não existe novo Setup contendo essa revisão.
 - As duas validações do Moku passaram no SHA de código "15b5745f0fd80ab6ab1f9a6ec1d00400b9ec3058": Desktop run "52083899588" success e Windows Rust run "52083899670" success.
+
+
+## Handoff atualizado — Home, capas persistentes e variantes PT-BR (27/12/2026)
+
+### SHAs e CI confirmados
+
+- Moku código/testes: `bc65edc84dd08e4b42d3ba145361f196e9b30419`. Desktop Validation `52087310001` success; Windows Rust Validation `52087309996` success.
+- Tsunagu código funcional mais recente neste ciclo: `ac5a3a8a8c9eb31390e2fc48caeaf50d73152298`; HEAD documental da branch: `8ce16a4910572af44b7587af9954ca32327d03c6`. CI de PR `52084796981` success com backend build/vet/test, sandbox/Gradle e cross-compile. Push `52084793308` continuava in_progress na instalação do ambiente Nix; nessa execução o backend ainda não chegou a build/vet/test. A aprovação da PR é para o SHA exato e foi aceita pelo gate do instalador.
+- O antigo Windows Test Installer `52085559265` foi iniciado com Moku SHA `9d011d0822ea6dc3923aa1b64746648e80c9f698`, antes da correção `packageName`. Não usar esse artefato/build para validar a nova correção. A nova compilação deve fixar Moku e Tsunagu nos SHAs atuais, aguardar os gates exatos e verificar Setup, sidecar SHA-256, manifesto e conteúdo isolado do artefato.
+
+### Último problema corrigido
+
+- `src/lib/core/chapterSourceSelection.ts` comparava `variant.pkgName` com `MediaSource.packageName`, mas o catálogo de extensões fornece `Extension.packageName`. A inferência de idioma para uma linha de biblioteca antiga sem SourceID falhava por não achar a mesma extensão/pacote. O helper agora deriva seu tipo de `Pick<Extension, "id" | "lang" | "packageName">`; os testes usam `packageName`. Commits `a2c83bbfa619f5ed0cc5b37a59543ea33453c2f6` e `bc65edc84dd08e4b42d3ba145361f196e9b30419`. CI Desktop e Rust do SHA final passou.
+- Ainda é necessária a validação manual depois do novo Setup: abrir Manga Ball PT-BR e X Comic PT-BR e confirmar título/numeração de capítulo e a imagem da página real, não só cabeçalho/labels. Em caso de divergência, coletar o ID de variante usado, fonte/idioma da linha `MediaSource`, capítulo e `source_id` e log do backend na mesma execução.
+
+### Estado das frentes solicitadas
+
+- Home: rollback seletivo no commit `5e617a87eade6fd537c24a1ea21dbad67b77d7bf`; ambiência, dez destaques e descrições preservados. Sem aceite manual do Home 500; causa raiz ainda precisa do erro/Backend Log sincronizado.
+- Capas da Biblioteca: pré-carga assíncrona durável e limitada no Tsunagu, com fila, dois workers e lotes de 128; eventos de nova inclusão, capa override/refetch, metadata e mudanças de fonte ligados à fila para obras salvas. Runtime Windows ainda não validado. O objetivo é cache de capas de obras; não confundir isso com download antecipado de todas as páginas dos capítulos.
+- Variantes: caminho de SourceID auditado de `SeriesDetail.svelte` a `query.Chapters`, registro de capítulo, `titles.Try` e sandbox; a inferência legada foi corrigida e a CI passou, mas falta teste manual das duas fontes portuguesas.
+- Biblioteca/scroll e leitor: manter os gates já documentados. Não reabrir recursos aprovados/descartados sem regressão reproduzível.
+
+### Próxima atividade operacional
+
+1. Iniciar nova execução Windows Test Installer na branch depois das validações acima; confirmar que ela usa Moku SHA que contém a correção `packageName` e Tsunagu SHA `8ce16a4910572af44b7587af9954ca32327d03c6` (ou um SHA posterior com CI exata aprovada).
+2. Após artefato final e manifesto/checksum aprovados, testar no perfil Moku Test isolado: Home/HTTP 500; capas de cold start e scroll, adicionar obra, trocar/refazer capa; Manga Ball PT-BR e X Comic PT-BR até a imagem da página.
+3. Na mesma janela da reprodução, guardar Performance JSON e Backend Log (`Copy performance diagnostics` e `Copy all`) para correlar falhas de capa, SourceID, capítulos e páginas.
+4. Não tocar nos dados originais do Suwayomi, perfil normal, nem fazer merge de PR/branch.
+
