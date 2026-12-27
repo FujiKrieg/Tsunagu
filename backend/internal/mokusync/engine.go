@@ -100,7 +100,7 @@ func libraryAddedMediaIDs(ctx context.Context, q querier, targets []target) ([]i
 	seen := make(map[int64]struct{})
 	ids := make([]int64, 0, len(targets))
 	for _, t := range targets {
-		var key string
+		var candidates []int64
 		switch t.kind {
 		case KindLibrary:
 			in, err := present(ctx, q, KindLibrary, t.key, t.field)
@@ -110,32 +110,60 @@ func libraryAddedMediaIDs(ctx context.Context, q querier, targets []target) ([]i
 			if !in {
 				continue
 			}
-			key = t.field
-		case KindTitleSource, KindTitleOrder:
-			// Remote source membership/order can change the active cover for a saved title.
-			key = t.key
+			id, ok, err := resolveMedia(ctx, q, t.field)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				candidates = append(candidates, id)
+			}
+		case KindTitleOrder:
+			// Reordering sources can change the active cover even though the
+			// title's library membership did not change.
+			id, ok, err := resolveMedia(ctx, q, t.key)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				candidates = append(candidates, id)
+			}
+		case KindTitleSource:
+			// A source can move between titles (including a split). Refresh both
+			// the title whose membership changed and the title now owning the source.
+			if id, ok, err := resolveMedia(ctx, q, t.key); err != nil {
+				return nil, err
+			} else if ok {
+				candidates = append(candidates, id)
+			}
+			if id, ok, err := mediaBySource(ctx, q, t.field); err != nil {
+				return nil, err
+			} else if ok {
+				candidates = append(candidates, id)
+			}
 		default:
 			continue
 		}
-		id, ok, err := resolveMedia(ctx, q, key)
-		if err != nil {
-			return nil, err
+		for _, id := range candidates {
+			var saved bool
+			if err := q.QueryRowContext(ctx, `SELECT added_at IS NOT NULL FROM media WHERE id = ?`, id).Scan(&saved); err != nil {
+				return nil, err
+			}
+			if !saved {
+				continue
+			}
+			if t.kind == KindTitleSource || t.kind == KindTitleOrder {
+				// The active source/ordering may have changed. Never let the
+				// warmer satisfy this request from a stale cover_local_path.
+				if _, err := q.ExecContext(ctx, `UPDATE media SET cover_local_path = NULL WHERE id = ?`, id); err != nil {
+					return nil, fmt.Errorf("invalidate synced cover for media %d: %w", id, err)
+				}
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
 		}
-		if !ok {
-			continue
-		}
-		var saved bool
-		if err := q.QueryRowContext(ctx, `SELECT added_at IS NOT NULL FROM media WHERE id = ?`, id).Scan(&saved); err != nil {
-			return nil, err
-		}
-		if !saved {
-			continue
-		}
-		if _, exists := seen[id]; exists {
-			continue
-		}
-		seen[id] = struct{}{}
-		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return ids, nil
@@ -687,7 +715,8 @@ func (e *Engine) Apply(ctx context.Context, ops []Op) error {
 		}
 		targets := make([]target, 0, len(ops))
 		for _, op := range ops {
-			if op.Kind == KindLibrary {
+			switch op.Kind {
+			case KindLibrary, KindTitleSource, KindTitleOrder:
 				targets = append(targets, target{kind: op.Kind, key: op.Key, field: op.Field})
 			}
 		}

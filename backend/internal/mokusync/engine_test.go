@@ -516,10 +516,18 @@ func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
 	if err := n.db.QueryRowContext(n.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
 		t.Fatal(err)
 	}
+	// The title has two sources and a persisted cover from the old active source.
+	n.exec(`INSERT INTO media_sources
+		(media_id, kind, extension_id, extension_name, package_name, external_id, title, priority)
+		VALUES (?, 'extension', 1, 'Example', 'example.alt', '/title/2-alt', 'Alternate', 1)`, mediaID)
+	n.exec(`UPDATE media SET cover_local_path = '/old/cover.jpg' WHERE id = ?`, mediaID)
 
 	var queued []int64
 	n.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
-	order, err := json.Marshal([]string{mediaKey(2)})
+	order, err := json.Marshal([]string{
+		"example.alt" + KeySep + "/title/2-alt",
+		"example.source" + KeySep + "/title/2",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,6 +543,20 @@ func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
 	}
 	if err := n.e.Apply(n.ctx, []Op{op}); err != nil {
 		t.Fatal(err)
+	}
+	var firstPackage string
+	if err := n.db.QueryRowContext(n.ctx, `SELECT package_name FROM media_sources WHERE media_id = ? ORDER BY priority LIMIT 1`, mediaID).Scan(&firstPackage); err != nil {
+		t.Fatal(err)
+	}
+	if firstPackage != "example.alt" {
+		t.Fatalf("active source package = %q, want example.alt", firstPackage)
+	}
+	var localPath sql.NullString
+	if err := n.db.QueryRowContext(n.ctx, `SELECT cover_local_path FROM media WHERE id = ?`, mediaID).Scan(&localPath); err != nil {
+		t.Fatal(err)
+	}
+	if localPath.Valid && localPath.String != "" {
+		t.Fatalf("stale cover cache path was not invalidated: %q", localPath.String)
 	}
 	if len(queued) != 1 || queued[0] != mediaID {
 		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
