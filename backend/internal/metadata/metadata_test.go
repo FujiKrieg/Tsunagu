@@ -171,3 +171,84 @@ func nullableTestValue(value string) any {
 	}
 	return value
 }
+
+
+// A cover discovered by the automatic metadata backfill must enter the durable
+// cache queue even when no GraphQL mutation initiated the metadata update.
+func TestApplyCandidateQueuesOnlySavedTitleCovers(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		name := "not in library"
+		if saved {
+			name = "saved in library"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "metadata-warmup.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+
+			q := sqlcgen.New(conn)
+			ctx := context.Background()
+			var addedAt any
+			if saved {
+				addedAt = "2026-12-27 00:00:00"
+			}
+			const mediaID = int64(901)
+			_, err = conn.ExecContext(ctx, `
+				INSERT INTO media (
+					id, extension_name, external_id, content_type, title,
+					cover_path, added_at
+				) VALUES (?, 'Test', '/work', 'manga', 'Saved title',
+					'https://metadata.example/old.jpg', ?)
+			`, mediaID, addedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(ctx, `
+				INSERT INTO metadata_links (
+					media_id, provider, provider_id, provider_url, cover_url, confidence
+				) VALUES (?, 'anilist', 'old-id', 'https://metadata.example/work',
+					'https://metadata.example/old.jpg', 1)
+			`, mediaID); err != nil {
+				t.Fatal(err)
+			}
+
+			warmed := make(chan int64, 1)
+			manager := NewManager(conn, q)
+			manager.SetCoverWarmer(coverWarmupRecorder{ids: warmed})
+			if _, err := manager.applyCandidate(ctx, mediaID, "anilist", Candidate{
+				ProviderID: "new-id",
+				URL:        "https://metadata.example/work",
+				CoverURL:   "https://metadata.example/new.jpg",
+			}, 0.99, false); err != nil {
+				t.Fatal(err)
+			}
+
+			if saved {
+				select {
+				case got := <-warmed:
+					if got != mediaID {
+						t.Fatalf("queued media ID = %d, want %d", got, mediaID)
+					}
+				default:
+					t.Fatal("updated saved cover was not queued for warmup")
+				}
+			} else {
+				select {
+				case got := <-warmed:
+					t.Fatalf("non-library title %d was queued for cover warmup", got)
+				default:
+				}
+			}
+		})
+	}
+}
+
+type coverWarmupRecorder struct {
+	ids chan<- int64
+}
+
+func (r coverWarmupRecorder) Queue(mediaID int64) {
+	r.ids <- mediaID
+}
