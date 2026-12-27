@@ -64,6 +64,10 @@ func (f *fixture) setExtensionLanguage(pkg string, sourceID int64, lang string) 
 	f.t.Helper()
 	ext := f.exts[pkg]
 	f.exec(`UPDATE extensions SET source_id = ?, lang = ? WHERE id = ?`, sourceID, lang, ext.ID)
+	// The source-variant catalog is authoritative when it contains a record.
+	// Keep it aligned with the test fixture's selected language too.
+	f.exec(`UPDATE extension_source_variants SET lang = ? WHERE package_name = ? AND source_id = ?`,
+		lang, ext.PackageName, sourceID)
 	ext.SourceID = sourceID
 	ext.Lang = lang
 	f.exts[pkg] = ext
