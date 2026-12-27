@@ -40,7 +40,7 @@ jobs:
         run: |
           nix develop -c bash -c '
             cd backend
-            go test -run "^$" -bench "BenchmarkLibraryChapterMetrics|BenchmarkQueryLibraryPage" -benchmem -count=3 -benchtime=300ms ./internal/api/graph ./internal/sync
+            go test -run "^$" -bench "BenchmarkLibraryChapterMetrics|BenchmarkLatestChapterByMediaIDs|BenchmarkQueryLibraryPage" -benchmem -count=3 -benchtime=300ms ./internal/api/graph ./internal/sync
           '
       - name: cross-compile
         run: |
