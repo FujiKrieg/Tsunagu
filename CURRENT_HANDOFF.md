@@ -1105,3 +1105,47 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 ### Limites preservados
 - Nenhum acesso, reset, import/export ou alteração no perfil principal ou nos dados originais do Suwayomi.
 - Sem alteração em `main`/upstreams, sem merge do PR #1, sem tags/releases, sem migration real, Sync V2 ou repository isolation.
+
+
+## Marco de isolamento Windows e gate integral do Setup (26/12/2026)
+
+### Isolamento Moku Test — implementação e validação
+- O guard de dados e binário do backend foi implementado em Moku `src-tauri/src/backend.rs` e chegou à revisão final no commit `14bdb6f969e08bac71e99ed6b592d60fb014e6c5`.
+- Em builds de teste (`MOKU_TEST_BUILD=1`), o backend ignora `TSUNAGU_BIN` global e usa o sidecar `tsunagu.exe` incluído no bundle Moku Test.
+- Moku Test não interpreta `TSUNAGU_DATA_DIR` como o próprio perfil. Essa variável permanece pertencendo à instalação normal e seu caminho é tratado como protegido contra reutilização pelo teste.
+- Para apontar um perfil Moku Test preexistente, usar exclusivamente `MOKU_TEST_TSUNAGU_DATA_DIR`. Sem essa variável, o backend utiliza `app_config_dir()/Tsunagu`, derivado do identificador próprio do bundle de teste.
+- O caminho de teste deve ser absoluto, não pode conter traversal `..`, e precisa ser diferente e não sobreposto ao diretório normal padrão nem ao override da instalação normal. A comparação normaliza caminhos, resolve o ancestral existente por `canonicalize` para detectar symlinks/junctions e usa comparação case-insensitive no Windows. Erros de resolução/verificação/criação falham fechados e emitem o evento de backend `Failed`.
+- A instalação normal mantém o comportamento anterior de `TSUNAGU_BIN` e `TSUNAGU_DATA_DIR`.
+- Os identificadores Tauri são distintos: normal `io.github.MokuProject.Moku`; teste `io.github.MokuProject.Moku.Test`. As pastas Tauri específicas usadas para settings/store, backup e downloads padrão seguem o bundle identifier.
+- O Tsunagu Go executado pelo Moku recebe o caminho seguro via argumento CLI `--data-dir`; o entrypoint `backend/cmd/server/main.go` não lê `TSUNAGU_DATA_DIR` do ambiente para substituir esse argumento.
+
+### Testes reais no runner Windows
+- Moku Windows Rust Validation run `52028358083` no SHA `d1080a142e3c935255575fca3b276fd77114cc61`: `completed/success`.
+- O log registra **11 testes aprovados, zero falhas**. O caso de alias não é skip: cria uma junction real usando `cmd /C mklink /J` e comprova que o caminho apontando para a pasta normal é rejeitado.
+- Moku Desktop Validation run `52028358098` no mesmo SHA `d1080a142e3c935255575fca3b276fd77114cc61`: `completed/success`.
+- Após ajuste do polling autenticado do workflow, os dois gates foram repetidos no HEAD atual `400a1e882ed118ef6c612122b4a23cbd000c2494`: Desktop Validation run `52028893641` — `completed/success`; Windows Rust Validation run `52028893631` — `completed/success`.
+- O polling da CI Moku no instalador agora usa `GITHUB_TOKEN` com permissão `actions: read`, evitando consumir o limite anônimo da API nos retries de até 45 minutos. O polling do Tsunagu continua lendo o repositório público e tem o seu próprio limite de espera.
+
+### CI Tsunagu e estado dos forks
+- Tsunagu branch `work/windows-desktop`, HEAD `738931cc906dedc581df3e9d12524bc288197265`: CI run `52027283432` — `completed/success`. Sandbox Gradle, backend Go build/vet/test e cross-compile para Windows, macOS e Linux (x64/ARM64) passaram.
+- As alterações funcionais de Tsunagu neste checkpoint continuam sendo as do commit `d6f15be958f73fc29513044b97dd9f42dd318ebc` (cache e MIME SVG/recuperação de cache legado). Os commits seguintes nessa linha são documentação.
+- Tsunagu PR #1 permanece aberta e em draft, base `main`, head `work/windows-desktop`. Não mesclar.
+
+### Gate do Windows Test Installer
+- `.github/workflows/windows-test-build.yml` permanece deliberadamente manual (`workflow_dispatch`); não alterar para disparar por push.
+- Antes de compilar, agora exige sucesso no SHA exato do Moku para três componentes: Moku Desktop Validation, Windows Rust Validation e CI do Tsunagu. Os SHAs e IDs desses runs são gravados em `BUILD-MANIFEST.txt`.
+- O Windows Rust Validation executa em todos os pushes da branch Moku `work/windows-desktop`, com cache Cargo para reduzir a validação repetida.
+- Depois que o workflow manual for disparado, conferir build/NSIS, SHA-256, manifesto e layout do artefato. Esperado: exatamente um Setup x64, seu checksum e `BUILD-MANIFEST.txt` na raiz do ZIP de artifact, sem ZIP aninhado.
+- Na última consulta de 26/12/2026, não havia execução `workflow_dispatch` nova nem artefato produzido com os SHAs atuais.
+- O artifact mais recente ainda era ID `17925327179`, run `51980748268`, Moku SHA `4bdcb0630bb96a427686d235f08c8a5eeeffe758`; não usar esse Setup antigo para validar a linha atual.
+
+### Próxima sequência
+1. Confirmar as CIs dos novos commits documentais sincronizados nos dois forks.
+2. Disparar manualmente o [Windows Test Installer](https://github.com/mYagoSec/Moku/actions/workflows/windows-test-build.yml), selecionando `work/windows-desktop`.
+3. Inspecionar o Setup, manifesto, SHAs, IDs dos três gates e checksum antes de instalar.
+4. Só então validar no Moku Test, definindo `MOKU_TEST_TSUNAGU_DATA_DIR` para o perfil isolado desejado. Não usar `TSUNAGU_DATA_DIR` para o perfil de teste.
+
+### Limites preservados
+- Nenhum acesso, reset, import/export ou alteração no perfil principal ou nos dados originais do Suwayomi.
+- Sem alteração em `main`/upstreams, sem merge do PR #1, sem tags/releases, sem migration real, Sync V2 ou repository isolation.
+- Testes manuais ainda pendentes: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
