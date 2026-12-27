@@ -133,8 +133,8 @@ func TestSplitMediaSourceQueuesCoverOnlyForSavedSplitTitle(t *testing.T) {
 				t.Fatalf("split title saved state = %v, want %v", split.AddedAt.Valid, saved)
 			}
 			if saved {
-				if len(queue.ids) != 1 || queue.ids[0] != splitID {
-					t.Fatalf("queued cover IDs = %v, want [%d]", queue.ids, splitID)
+				if len(queue.ids) != 2 || queue.ids[0] != 1 || queue.ids[1] != splitID {
+					t.Fatalf("queued cover IDs = %v, want original title 1 and split title %d", queue.ids, splitID)
 				}
 			} else if len(queue.ids) != 0 {
 				t.Fatalf("unsaved split title unexpectedly queued cover IDs %v", queue.ids)
