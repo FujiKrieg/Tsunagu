@@ -1586,6 +1586,7 @@ func (r *mutationResolver) ApplyMetadataMatch(ctx context.Context, mediaID strin
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(updated)
 	return toMedia(updated, r.MediaDir), nil
 }
 
@@ -1614,6 +1615,7 @@ func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID str
 	if m, mErr := r.Q.GetMedia(ctx, id); mErr == nil {
 		updated = m
 	}
+	r.queueLibraryCover(updated)
 	return toMedia(updated, r.MediaDir), nil
 }
 

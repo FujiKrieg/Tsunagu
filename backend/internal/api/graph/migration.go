@@ -22,6 +22,7 @@ func (r *Resolver) migrateOne(ctx context.Context, fromID int64, toExtensionID, 
 	// Preserve both the resolved local row and the selected source variant; package names can be shared by repositories.
 	m, err := r.Sy.AttachSourceByVariantID(ctx, c, fromID, ext.ID, ext.SourceID, toExternalID, true, false)
 	if err != nil { return sqlcgen.Medium{}, err }
+	r.queueLibraryCover(m)
 	if r.Md != nil { go r.Md.AutoEnrich(context.Background(), m.ID) }
 	go r.Tk.SyncMediaProgress(context.Background(), m.ID)
 	return m, nil

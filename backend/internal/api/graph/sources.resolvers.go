@@ -84,6 +84,7 @@ func (r *mutationResolver) ReorderMediaSources(ctx context.Context, mediaID stri
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -96,6 +97,7 @@ func (r *mutationResolver) RemoveMediaSource(ctx context.Context, sourceID strin
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
