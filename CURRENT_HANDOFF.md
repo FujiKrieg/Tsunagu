@@ -1507,3 +1507,11 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 - Revisão de integração encontrou que o serviço de pré-carga já era iniciado e o campo CoverWarmer já existia no resolver, mas faltava injetar a instância no graph.Resolver criado por server.go. Sem essa ligação, a varredura das capas existentes ocorria, porém os eventos GraphQL de novas obras/alterações não chegavam à fila.
 - Corrigido em Tsunagu: server.go agora passa CoverWarmer: coverWarmup no construtor de graph.Resolver. Commit 70d8c4decdc5c48489837c1750e59d0f1dc3e043. A CI desse HEAD é obrigatória antes de gerar o Setup.
 - PROJECT_CONTEXT.md e CURRENT_HANDOFF.md seguem idênticos em Moku/Tsunagu; manter essa igualdade ao incluir novas atualizações.
+
+
+### Proteção do fallback de identidade de fonte legada (27/12/2026)
+
+- A revisão do primeiro ajuste encontrou uma segunda consulta de recuperação, GetMediaSourceByExtensionIdentity, que ainda aceitava qualquer linha com legacy_source_id NULL. Isso permitiria que uma variante não preferida reutilizasse a linha da fonte padrão durante a resolução de obras importadas, em vez de criar sua própria linha por variante.
+- A consulta agora só aceita legacy_source_id NULL quando target.source_id corresponde à variante solicitada. O fallback sem SourceID continua disponível para a variante preferida, enquanto variantes diferentes caem em titles.ForSource/create, que reutiliza a mesma obra e cria um registro MediaSource separado, mantendo inventários de capítulos independentes.
+- O teste TestGetMediaSourceByExtensionIDDoesNotBorrowAnotherVariant cobre agora tanto GetMediaSourceByExtensionID quanto GetMediaSourceByExtensionIdentity: a variante preferida pode recuperar a linha antiga; a não preferida não pode; depois de vinculada explicitamente, a linha passa a ser retornada para o SourceID correto.
+- Commit Tsunagu: 2c7cd133a9b3a070be709a39260ff612d1d2cbdb. A CI do HEAD final e a validação do pacote devem passar antes de empacotar.
