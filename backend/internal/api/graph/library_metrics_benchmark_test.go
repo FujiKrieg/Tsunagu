@@ -230,3 +230,57 @@ func BenchmarkLatestChapterByMediaIDs(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkLibraryChapterMetricsLibraryScale exercises the two chapter loaders
+// selected by Moku's Library card query at approximately the imported library's
+// size: 453 titles and 149 chapters per title (about 67.5k chapter rows).
+// It measures file-backed SQLite with a warmed per-process cache on the CI
+// runner. The fixture has one active source per title and does not model HDD
+// latency, concurrent background work, Windows, or the user's exact database.
+func BenchmarkLibraryChapterMetricsLibraryScale(b *testing.B) {
+	b.StopTimer()
+	conn, allKeys := seedLibraryChapterMetricsBenchmark(b, 453, 149)
+	defer conn.Close()
+
+	q := sqlcgen.New(conn)
+	metricsLoader := libraryChapterMetricsByMediaFn(q)
+	latestLoader := latestChapterByMediaFn(q)
+	ctx := graphql.WithOperationContext(context.Background(), &graphql.OperationContext{OperationName: "Library"})
+
+	for _, keyCount := range []int{188, 453} {
+		keys := allKeys[:keyCount]
+
+		b.Run(fmt.Sprintf("chapter_metrics/keys_%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rows, errs := metricsLoader(ctx, keys)
+				if len(rows) != keyCount {
+					b.Fatalf("chapter metrics loader returned %d rows, want %d", len(rows), keyCount)
+				}
+				for _, err := range errs {
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+
+		b.Run(fmt.Sprintf("latest_chapter/keys_%d", keyCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				rows, errs := latestLoader(ctx, keys)
+				if len(rows) != keyCount {
+					b.Fatalf("latest chapter loader returned %d rows, want %d", len(rows), keyCount)
+				}
+				for _, err := range errs {
+					if err != nil {
+						b.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+}
