@@ -1353,3 +1353,13 @@ Esta seção recupera o escopo funcional amplo do ciclo de correções. O diagn�
 2. Reproduzir o Home 500 nesse build e identificar a exceção efetiva em `WEBVIEW_ERROR` antes de alterar a Home.
 3. Validar capas em cold fetch/cache local/stale/fallback/retry; registrar host/status sem URLs privadas.
 4. Completar regressões de XComic/Manga Ball PT-BR/EN/ALL e Reader visual no perfil de teste.
+
+
+## Telemetria de imagens da Biblioteca — 27/12/2026
+
+- Commit de código: `98ea6ff661324e6a7dd8e85beabb34de7bc232e3` (`perf(library): capture thumbnail resource timing`). CI Moku Desktop `52059561311` e Windows Rust `52059561162`: ambos concluídos com sucesso.
+- `LibraryGrid.svelte` encaminha eventos de sucesso/erro de `Thumbnail` ao coletor de scroll. `readLibraryScrollImageTiming` consulta `PerformanceResourceTiming` pela URL atual somente em memória; URL, token e IDs não são armazenados ou exportados.
+- O `library-scroll-diagnostics` passou para schemaVersion 2. Cada sessão mantém contagem de imagens carregadas/falhas, eventos sem Resource Timing, erros HTTP com status disponível, bytes transferidos/encoded/decoded, duração máxima e até 120 amostras de duração/TTFB/transfer/status. Eventos de imagem até 5 s após o fim do burst podem completar a sessão correspondente.
+- A captura não chama `img.decode()`, não altera `loading`, prioridade, rede ou cache e não afirma que `transferSize=0` seja prova de cache; pode representar cache ou tamanho não disponibilizado pelo browser. Interpretar `responseStatus` como opcional, pois alguns WebViews não o expõem.
+- Testes cobrem agregação sem dados sensíveis, eventos de imagem atrasados e limite de amostras. CI verde; validação runtime pendente no Moku Test.
+- Na próxima sessão, executar scroll na mesma pasta grande e comparar `overscanRows`, `renderedItemCount`, gaps/Long Tasks e `imageTimingSamples`. Duração alta/TTFB alto aponta para entrega do recurso/servidor; timings curtos com jank persistente apontam mais para renderização/decodificação/layout. Não declarar causa antes da comparação sincronizada com Backend Log (`cover_candidate_perf`, `cover_source_perf`, `graphql_*_perf`, `library_sql_perf`).
