@@ -79,7 +79,10 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 	warmup.Queue(99)
 	warmup.Queue(99)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(func() {
+		cancel()
+		warmup.Wait()
+	})
 	warmup.Start(ctx)
 
 	got := make(map[int64]int)
@@ -155,7 +158,14 @@ func TestCoverWarmupStartsConfiguredWorkersConcurrently(t *testing.T) {
 	}
 	warmup := NewCoverWarmup(db, fake, 2)
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	t.Cleanup(func() {
+		// Unblock both workers even when an assertion fails before receiving
+		// their start notifications, then wait for all goroutines to exit.
+		fake.release <- struct{}{}
+		fake.release <- struct{}{}
+		cancel()
+		warmup.Wait()
+	})
 	warmup.Start(ctx)
 
 	started := make([]int64, 0, 2)
@@ -168,7 +178,5 @@ func TestCoverWarmupStartsConfiguredWorkersConcurrently(t *testing.T) {
 			t.Fatalf("only %d warmup workers started concurrently; IDs=%v", len(started), started)
 		}
 	}
-	// Release both blocked handlers so the workers can exit cleanly.
-	fake.release <- struct{}{}
-	fake.release <- struct{}{}
+	// Cleanup releases both handlers and joins the workers.
 }

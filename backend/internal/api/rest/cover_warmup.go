@@ -36,6 +36,7 @@ type CoverWarmup struct {
 	pending map[int64]coverWarmState
 	wake    chan struct{}
 	start   sync.Once
+	wg      sync.WaitGroup
 }
 
 func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmup {
@@ -62,10 +63,26 @@ func (w *CoverWarmup) Start(ctx context.Context) {
 	}
 	w.start.Do(func() {
 		for i := 0; i < w.workers; i++ {
-			go w.run(ctx)
+			w.wg.Add(1)
+			go func() {
+				defer w.wg.Done()
+				w.run(ctx)
+			}()
 		}
-		go w.preload(ctx)
+		w.wg.Add(1)
+		go func() {
+			defer w.wg.Done()
+			w.preload(ctx)
+		}()
 	})
+}
+
+// Wait joins every worker and the startup scan. It is primarily useful to
+// callers/tests that own the context and must avoid work escaping its lifetime.
+func (w *CoverWarmup) Wait() {
+	if w != nil {
+		w.wg.Wait()
+	}
 }
 
 // Queue schedules a newly saved title or a title whose cover was changed.
@@ -97,6 +114,9 @@ func (w *CoverWarmup) Queue(mediaID int64) {
 
 func (w *CoverWarmup) next(ctx context.Context) (int64, bool) {
 	for {
+		if ctx.Err() != nil {
+			return 0, false
+		}
 		w.mu.Lock()
 		if len(w.queue) > 0 {
 			id := w.queue[0]

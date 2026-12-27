@@ -943,10 +943,12 @@ func TestForSourceKeepsLegacyPreferredRowAndCreatesSelectedLanguageVariant(t *te
 	if preferred.ID != source.ID || preferred.LegacySourceID.Valid {
 		t.Fatalf("preferred English legacy row was rebound while resolving PT-BR: %+v", preferred)
 	}
-	if _, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
+	portugueseRow, err := f.q.GetMediaSourceByExtensionID(f.ctx, sqlcgen.GetMediaSourceByExtensionIDParams{
 		ExtensionID: english.ID, ExternalID: "/same-work", LegacySourceID: 22002,
-	}); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("PT-BR lookup borrowed the unbound English row: %v", err)
+	})
+	if err != nil || portugueseRow.ID != selected.ID || portugueseRow.ID == source.ID ||
+		!portugueseRow.LegacySourceID.Valid || portugueseRow.LegacySourceID.Int64 != 22002 {
+		t.Fatalf("PT-BR lookup did not return its own source row: row=%+v err=%v", portugueseRow, err)
 	}
 	if updated.Title != "English title" || !updated.Description.Valid || updated.Description.String != "English description" {
 		t.Fatalf("non-active PT-BR source overwrote active English title details: title=%q description=%+v", updated.Title, updated.Description)
