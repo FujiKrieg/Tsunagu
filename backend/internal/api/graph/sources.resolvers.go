@@ -52,6 +52,7 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -64,6 +65,7 @@ func (r *mutationResolver) SetActiveMediaSource(ctx context.Context, sourceID st
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 

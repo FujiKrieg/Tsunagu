@@ -46,6 +46,8 @@ type Resolver struct {
 	Wu  *webui.Manager
 	// Sv picks which of a title's sources serves a chapter, falling back when one can't.
 	Sv *titles.Serving
+	// CoverWarmer persists saved-title covers before the user scrolls into them.
+	CoverWarmer interface{ Queue(int64) }
 
 	migrationsOnce      sync.Once
 	migrationsState     *migrations
@@ -94,6 +96,7 @@ func (r *mutationResolver) refreshMediaFull(ctx context.Context, c *sandbox.Clie
 	if m, mErr := r.Q.GetMedia(ctx, id); mErr == nil {
 		entry = m
 	}
+	r.queueLibraryCover(entry)
 	return entry, nil
 }
 
@@ -102,4 +105,12 @@ func (r *Resolver) serving() *titles.Serving {
 		return titles.NewServing(r.Q)
 	}
 	return r.Sv
+}
+
+
+// queueLibraryCover schedules a durable cover fetch only for saved titles.
+func (r *Resolver) queueLibraryCover(media sqlcgen.Medium) {
+	if r.CoverWarmer != nil && media.AddedAt.Valid {
+		r.CoverWarmer.Queue(media.ID)
+	}
 }

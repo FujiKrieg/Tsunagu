@@ -824,6 +824,9 @@ func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inL
 	if err != nil {
 		return nil, err
 	}
+	if inLibrary {
+		r.queueLibraryCover(m)
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -1319,6 +1322,10 @@ func (r *mutationResolver) SetMediaCover(ctx context.Context, mediaID string, ur
 	if err != nil {
 		return nil, err
 	}
+	previous, err := r.Q.GetMedia(ctx, mid)
+	if err != nil {
+		return nil, err
+	}
 	var arg sql.NullString
 	if url != nil && *url != "" {
 		arg = sql.NullString{String: *url, Valid: true}
@@ -1327,6 +1334,12 @@ func (r *mutationResolver) SetMediaCover(ctx context.Context, mediaID string, ur
 	if err != nil {
 		return nil, err
 	}
+	// The mutation clears cover_local_path in SQLite; also remove the obsolete
+	// file so a new cover cannot leave a stale durable copy behind.
+	if previous.CoverLocalPath.Valid && previous.CoverLocalPath.String != "" {
+		_ = os.Remove(previous.CoverLocalPath.String)
+	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -1348,6 +1361,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if entry.ExtensionID.Valid {
 		if c, cerr := r.Sc.Ensure(ctx); cerr == nil {
 			if refreshed, rerr := r.Sy.RefreshMetadata(ctx, c, id, false); rerr == nil {
+				r.queueLibraryCover(refreshed)
 				return toMedia(refreshed, r.MediaDir), nil
 			}
 		}
@@ -1356,6 +1370,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
