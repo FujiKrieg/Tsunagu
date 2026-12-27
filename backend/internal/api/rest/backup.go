@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type BackupImportHandler struct {
 	ExtensionsDir string
 	Sy *syncpkg.Syncer
 	Sc *sandbox.SupervisedClient
+	CoverWarmer interface{ Queue(int64) }
 }
 
 func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -158,8 +160,33 @@ func (h *BackupImportHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	if err := h.queueSavedLibraryCovers(ictx); err != nil {
+		log.Printf("cover warmup after backup import: %v", err)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)
+}
+
+func (h *BackupImportHandler) queueSavedLibraryCovers(ctx context.Context) error {
+	if h.CoverWarmer == nil || h.DB == nil {
+		return nil
+	}
+	rows, err := h.DB.QueryContext(ctx, `SELECT id FROM media WHERE added_at IS NOT NULL ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("list saved media for cover warmup: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return fmt.Errorf("read saved media ID for cover warmup: %w", err)
+		}
+		h.CoverWarmer.Queue(id)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("scan saved media for cover warmup: %w", err)
+	}
+	return nil
 }
 
 // DatabaseRestoreHandler stages a database snapshot to replace this one on next start.
