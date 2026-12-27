@@ -4898,3 +4898,43 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Próxima investigação de desempenho: separar a medição de `LatestChapterByMediaIDs` da consulta de métricas; medir contagens/cardinalidades e plano no perfil de teste, sem pedir ou copiar o banco real do usuário.
 - Capas ainda precisam de validação com os mesmos hosts que falharam, inclusive verificar stale cache e retry depois de 10 minutos. O backoff reduz tempestade de requests, mas não torna o upstream disponível nem acelera o primeiro timeout.
 - Moku e Tsunagu devem continuar com estas duas cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` byte a byte idênticas.
+
+## Evidência integrada do ciclo Moku/Tsunagu — 27/12/2026
+
+### JSON de scroll e performance recebido
+
+- Arquivo: `moku-library-scroll-2026-12-27T01-49-15-046Z.json`; gerado em `2026-12-27T01:49:15.039Z`; wrapper schemaVersion 1, appPerformance schemaVersion 3.
+- 24 sessões, todas em folder/grid; grupos com 95, 167 ou 188 itens; 8 colunas; viewport ~1434×727; uiZoom 1.25; DPR 1; overscan 6.
+- 2.440 frames, 533 amostras; 179 frames >=32 ms, 86 >=50 ms, 49 >=100 ms; maior frame gap 436,6 ms; maior Long Task individual 290 ms. Confirma stutter; não atribui causa a virtualização ou imagens por si só.
+- 456 requests/42 falhas. GraphQL Library: 4 chamadas, avg 52.785,7 ms, max 86.418,5 ms, last 44.171,8 ms, zero falhas. library.load.primary: ~37,2–44,2 s; library.load completo ~37,3–44,2 s. Auxiliary ~64,7–101,8 ms; folders ~11,2–23,1 ms; orphaned downloads ~64,6–101,8 ms. A operação primária é o principal gargalo medido nesta captura.
+- ExtensionLibrary ~48.690 ms e SyncRepositories ~24.203 ms em uma chamada; Search 140/33 falhas, max 20.862 ms; PopularManga 100/9 falhas, max 9.008 ms. Browse source metrics mostram vários Popular em 3–9 s. Não atribuir automaticamente essas operações à query Library.
+- O JSON não contém backend log e não informa o SHA exato do Moku. Foi criado antes dos commits posteriores de Popular, WebView diagnostics, Browse scroll restoration e Fill Window; é baseline pré-correções, não aceite da linha mais recente.
+- Contexto do display: os registros mostram uiZoom=1.25 e DPR=1; não confundir uiZoom com escala Windows 125%. Todas as sessões foram folder/grid; não generalizar para list view ou biblioteca toda sem nova captura.
+
+### Relatório backend anterior — intervalo diferente
+
+- O review de 26/12, já descrito na seção 29, era outro intervalo. Seu backend log registra dois timeouts HTTP de 15 s e HTTP 502 para capas de `static.mfcdn.cc` (media 145/146), falha de source Manga Ball em Berserk (media 13188, package `eu.kanade.tachiyomi.extension.all.mangaball`, source ID `1448906013733277368`, `sql: no rows in result set`) e loaders LibraryChapterMetrics entre ~1,4–2,2 s em lotes de 86–372 mídias. Não correlacionar temporalmente com o JSON de 27/12.
+- Código atual registra `library_sql_perf` em `backend/internal/sync/sync.go`; `graphql_operation_perf` e `graphql_field_perf` em `backend/internal/server/http.go`; `graphql_loader_perf` em `backend/internal/api/graph/loaders.go`. Esses sinais devem ser capturados no mesmo intervalo de um novo Performance JSON.
+
+### Benchmark do backend concluído
+
+- Tsunagu workflow selector corrigido em `cf306fe12bca59e8ffde411bef422b0d5758edba` para executar também `BenchmarkLatestChapterByMediaIDs`.
+- Push run [52055135379](https://github.com/mYagoSec/Tsunagu/actions/runs/52055135379): backend build/vet/test + benchmarks + cross-compile e sandbox/Gradle concluíram success. PR run [52055140207](https://github.com/mYagoSec/Tsunagu/actions/runs/52055140207): backend e sandbox success; benchmark skipped na PR por desenho.
+- Fixture descartável: 100 mídias/30.000 capítulos. LatestChapterByMediaIDs: ~80 µs (12 keys), ~197,5 µs (48), ~361 µs (100). Não justifica índice especulativo.
+- LibraryChapterMetricsByMediaIDs batched: ~13,26 / 50,91 / 104,49 ms para 12/48/100; baseline sintética de quatro queries: ~304 / 1.226 / 2.519 ms. Confirma ganho da agregação na fixture, mas não explica sozinho o GraphQL Library real de 52–86 s.
+
+### Interpretação técnica preservada
+
+- Home: Highlights/ambience, Popular snapshot/progressive publishing, SVG fallback/MIME, modal e Heatmap têm implementações e testes; a exceção Home 500 continua sem root cause. `src/hooks.client.ts` agora encaminha erros SvelteKit/window/unhandled rejection sanitizados ao Backend Log como `WEBVIEW_ERROR`; validar numa reprodução atual antes de alterar UI.
+- Capas: `Thumbnail.svelte` usa lazy/eager, decoding e priority dos primeiros 12 itens; `CoverProxyHandler` em `backend/internal/api/rest/covers.go` possui cache local, serialização por título, fallback de candidatos e negative cache de 10 min. `RemoteCoverProxyHandler` ganhou backoff de 10 min por URL SHA-256 em `ecf77d9268cfbe95ca9a489f442a2b5dda6a7d56`. Isso limita retry storm e pode servir stale; não corrige primeiro timeout/upstream indisponível.
+- Idiomas: attach/merge persistem SourceID selecionado; metadata/inventory resolvem variante exata quando inequívoca; fallback requer language conhecido/igual; NOVEL aceita sourceId=0. XComic PT-BR, Manga Ball PT-BR (não MangaBowl), EN/ALL e novels ainda aguardam teste manual integral.
+- Reader: Fill Window, Original sem upscale automático, Width/Height/Screen, normalização conservadora Long Strip e anchor-preserving reflow estão implementados/testados; falta validação visual QHD/Windows125%.
+- Scroll: coletor confirma jank; causa ainda aberta. Não alterar overscan antes de correlacionar frames/Long Tasks, GraphQL field/loaders, SQL, pool waits e cover fetch/decode.
+
+### Próximos gates
+
+1. Capturar e corrigir a causa real do Home 500 a partir de `WEBVIEW_ERROR`.
+2. Reproduzir Biblioteca numa sessão atual e recolher Performance JSON + Backend Log sincronizados; decompor `library_sql_perf`, `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf`, DB pool wait, frame gaps e Long Tasks.
+3. Validar host de capas frio, cache local, stale, timeout, retry dentro/depois dos 10 min e fallback sandbox; backoff não elimina o primeiro timeout.
+4. Validar variantes XComic/Manga Ball PT-BR/EN/ALL e NOVEL sourceId=0 em runtime.
+5. Validar Reader/Home visualmente no perfil Moku Test isolado. Não declarar aceite até usuário confirmar.
