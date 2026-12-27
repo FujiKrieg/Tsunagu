@@ -1718,3 +1718,12 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 Usar somente o Setup produzido por `52188890773` e somente o perfil Moku Test isolado. Fazer a validação focalizada: Home/HTTP 500 e, se falhar, Performance JSON + Backend Log na mesma sessão; log `cover_warmup_startup` e existência física das capas no cache antes do scroll; comportamento da Biblioteca fria/quente e do scroll; títulos/ordem dos capítulos e imagens reais das páginas de Manga Ball PT-BR e X Comic PT-BR confirmando a rota `extensionId@SourceID`; seek e Chapter Picker no leitor. Falhas de origem 403/DNS/404/timeout devem permanecer identificadas como falhas, não como cache concluído.
 
 Não solicitar bateria ampla enquanto o artefato não estiver pronto. Não modificar perfil normal, dados originais do Suwayomi, upstreams, `main` nem fazer merge/force-push. CI e build não equivalem a aceite do usuário.
+
+
+## Atualização do build integrado — status mais recente (27/12/2026)
+
+- A execução Windows Test Installer `52188890773` continua **in_progress**.
+- Concluídos com sucesso: checkout dos SHAs exatos Moku/Tsunagu; gates Moku Desktop e Windows Rust; CI exata do Tsunagu; instalação de Go, Rust, pnpm, Node.js, dependências frontend, Java 21 e Gradle 9; compilação do backend Tsunagu para Windows.
+- Etapa ativa na última consulta: **Build sandbox JAR from the same Tsunagu revision**. Ainda não iniciou a criação do runtime Java reduzido, validação dos componentes staged, build Tauri, verificação do Setup/manifesto/SHA-256 ou upload.
+- A lista de artefatos ainda está vazia. Não disponibilizar nem testar qualquer Setup até que a execução termine em `success` e as verificações finais estejam completas.
+- A execução já fixou Moku `ea07142fe1fd862590a720653246a7a1ca51a6ff` e Tsunagu `30a32fa45de81493511f796ca5c29ad967436efe`. Os commits documentais posteriores nas branches não mudam esses checkouts.
