@@ -1509,11 +1509,12 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 		}
 	}
 
+	// Updating an existing tracker stub can promote it into the Library.
+	// Queue before binding so a later tracker error cannot strand the saved title.
+	r.queueLibraryCover(row)
 	if _, err := r.Tk.Bind(ctx, key, row.ID, rid); err != nil {
 		return nil, err
 	}
-	// Updating an existing tracker stub can promote it into the Library.
-	r.queueLibraryCover(row)
 	return toMedia(row, r.MediaDir), nil
 }
 
