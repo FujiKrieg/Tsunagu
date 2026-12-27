@@ -1372,3 +1372,12 @@ Esta seção recupera o escopo funcional amplo do ciclo de correções. O diagn�
 - Tsunagu commit `8e314196321375d17b0cbb3511b61146f9de7e48` adiciona somente o benchmark `BenchmarkLibraryChapterMetricsLibraryScale` em `backend/internal/api/graph/library_metrics_benchmark_test.go`. O fixture usa 453 títulos × 149 capítulos (67.497 linhas sintéticas), mede os dois loaders em lotes de 188 e 453 chaves e usa SQLite em arquivo temporário. A fixture tem uma fonte ativa por título e cache de processo aquecido; não representa HDD externo, Windows, concorrência de tarefas, nem o banco real do usuário.
 - O commit não modifica queries de produção, migrations, schema ou dados. CI push `52060512656` e PR `52060517056`: sandbox/Gradle concluído com sucesso; no último registro, `build / vet / test` do backend ainda estava em execução e o passo de benchmark aguardava essa etapa. Não declarar CI completo nem divulgar tempos do benchmark antes do encerramento do run.
 - Não gerar Setup nesta etapa. Próximo gate runtime: no Moku Test, recolher Performance JSON e Backend Log `Copy performance diagnostics` + `Copy all` na mesma janela; comparar `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf`, `library_sql_perf`, waits do pool e telemetria de imagens/frames. A pasta de 188 itens é a referência do scroll; a chamada GraphQL primária continua buscando a biblioteca inteira.
+
+
+## Atualização de CI do benchmark da Biblioteca — 27/12/2026
+
+- Exato commit de código testado: `8e314196321375d17b0cbb3511b61146f9de7e48`.
+- Push run `52060512656`: sandbox/Gradle, `build / vet / test` do backend e `Library path benchmarks` concluíram com sucesso; `cross-compile` ainda estava em execução na última verificação.
+- PR run `52060517056`: sandbox/Gradle e `build / vet / test` do backend concluíram com sucesso; o benchmark foi corretamente ignorado por ser exclusivo do evento push; `cross-compile` ainda estava em execução.
+- Os runs completos ainda não tinham conclusão final. O log consolidado do job não estava disponível enquanto a compilação cruzada permanecia ativa; por isso, nenhum número do benchmark foi registrado ou interpretado ainda.
+- O benchmark é diagnóstico, não uma alteração de comportamento de produção. Não atribuir a latência da Biblioteca a um loader até ler os tempos medidos e correlacioná-los com Backend Log da mesma sessão Moku Test.
