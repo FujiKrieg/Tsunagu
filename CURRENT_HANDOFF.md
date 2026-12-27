@@ -1418,3 +1418,17 @@ Esta seção recupera o escopo funcional amplo do ciclo de correções. O diagn�
 1. Ler os tempos dos loaders adicionais, execução paralela e página de 453 assim que a CI atual encerrar.
 2. Correlacionar esses resultados com uma nova captura Moku Test: Performance JSON e Backend Log (`Copy performance diagnostics` + `Copy all`) exportados na mesma janela.
 3. Investigar a operação real por `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf`, `library_sql_perf` e waits do pool antes de modificar consultas ou índices.
+
+## Correção de atribuição das imagens durante o scroll — 27/12/2026
+
+- A auditoria identificou que um evento de imagem atrasado podia usar scrollDiagnosticSessionId já atualizado pela rolagem seguinte e contaminar as métricas do burst mais recente. A correção associa o evento ao instante real de início da requisição via Resource Timing, respeita a janela de cinco segundos da captura concluída e não redireciona eventos expirados a uma sessão nova.
+- Implementação em Moku: src/lib/core/performance/libraryScrollDiagnostics.ts (findLibraryScrollImageSession, readLibraryScrollImageTiming, recordLibraryScrollImageResult). Teste: src/lib/core/performance/libraryScrollDiagnostics.test.ts, caso "attributes delayed image events to the session where the resource request began", cobrindo tanto a atribuição à primeira sessão quanto a expiração sem fallback para a segunda.
+- Commits Moku: e9ce2521a2ad5c8cc9b1e79c0fe7f1abbe1b49e5 introduziu a correlação; 5db2a8df6d378b31f6ade2605a82543792431358 completou a segunda sessão no teste; cf0e9ca1518b1b36415cbe4421850e0021bd30ed tornou o timestamp opcional para preservar os caminhos sem Resource Timing. HEAD Moku atual: cf0e9ca1518b1b36415cbe4421850e0021bd30ed.
+- Validação do HEAD Moku: Desktop Validation 52063936277 success (Svelte/TypeScript, traduções, unit tests e build de produção); Windows Rust Validation 52063936215 success (Windows Tauri library tests). A primeira execução intermediária detectou a incompatibilidade de tipagem do timestamp obrigatório; ela foi corrigida tornando o campo opcional antes dos runs finais bem-sucedidos.
+- HEAD Tsunagu bbfde2459e18cbd076ddffd0c46e295e85fa58cf: PR CI 52062981564 success em backend build/vet/test, cross-compile e sandbox/Gradle. Benchmark ignorado corretamente nessa alteração documental; os benchmarks de código continuam cobertos pelo push 52061866635, também success. Nenhum código de produção do Tsunagu foi alterado por esta correção.
+- Situação: implementação presente, teste automatizado aprovado, GitHub Actions aprovado. Ainda não foi validada em execução real no Moku Test nem aprovada pelo usuário; esta etapa não alterou o carregamento/renderização das capas e não gerou Setup.
+
+### Próxima atividade
+
+Reproduzir o scroll no Moku Test com a mesma pasta de 188 itens e viewport/modo/zoom constantes. Exportar Performance JSON (Copy performance diagnostics) e Backend Log (Copy all) na mesma janela de reprodução. Conferir frame gaps, long tasks, contagens e tempos de imagem agora atribuídos à sessão correta; correlacionar com os marcadores de backend antes de atribuir os 37–44 s de library.load.primary a qualquer query ou índice. O BACKEND_LOG_INBOX.txt já existente é de 21/12 e não substitui a captura sincronizada. Não gerar Setup nesta etapa.
+

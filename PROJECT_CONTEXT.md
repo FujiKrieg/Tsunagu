@@ -5037,3 +5037,10 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 1. Ler os tempos dos loaders adicionais, execução paralela e página de 453 assim que a CI atual encerrar.
 2. Correlacionar esses resultados com uma nova captura Moku Test: Performance JSON e Backend Log (`Copy performance diagnostics` + `Copy all`) exportados na mesma janela.
 3. Investigar a operação real por `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf`, `library_sql_perf` e waits do pool antes de modificar consultas ou índices.
+
+## Associação de eventos de imagem às sessões de scroll da Biblioteca (27/12/2026)
+
+- Eventos de load/error de miniaturas podem terminar depois de uma nova sessão de scroll começar. Quando o Resource Timing está disponível, src/lib/core/performance/libraryScrollDiagnostics.ts usa PerformanceResourceTiming.startTime (relógio monotônico compartilhado com performance.now()) para atribuir a imagem à sessão em que a requisição começou, em vez de confiar apenas no ID mutável da sessão mais recente.
+- A janela existente de cinco segundos para eventos de imagem atrasados permanece. Se uma requisição antiga só terminar após essa janela, o evento é descartado em vez de ser contabilizado na sessão posterior. Quando o navegador não fornece Resource Timing, o coletor mantém o ID da sessão como fallback.
+- O campo interno resourceStartTimeMs não é copiado para LibraryScrollImageTimingSample nem para o relatório exportado; o schema continua na versão 2, sem URLs ou identificadores de mídia.
+
