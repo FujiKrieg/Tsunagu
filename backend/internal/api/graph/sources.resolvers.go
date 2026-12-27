@@ -52,7 +52,13 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	if err != nil {
 		return nil, err
 	}
-	r.queueLibraryCover(m)
+	if makeActive != nil && *makeActive {
+		if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	} else {
+		r.queueLibraryCover(m)
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -65,7 +71,9 @@ func (r *mutationResolver) SetActiveMediaSource(ctx context.Context, sourceID st
 	if err != nil {
 		return nil, err
 	}
-	r.queueLibraryCover(m)
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -84,7 +92,9 @@ func (r *mutationResolver) ReorderMediaSources(ctx context.Context, mediaID stri
 	if err != nil {
 		return nil, err
 	}
-	r.queueLibraryCover(m)
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -93,11 +103,21 @@ func (r *mutationResolver) RemoveMediaSource(ctx context.Context, sourceID strin
 	if err != nil {
 		return nil, err
 	}
+	source, err := r.Q.GetMediaSource(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	m, err := r.Sy.RemoveSource(ctx, id, r.Dm.DeleteChapters)
 	if err != nil {
 		return nil, err
 	}
-	r.queueLibraryCover(m)
+	if source.Priority == 0 {
+		if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	} else {
+		r.queueLibraryCover(m)
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -106,13 +126,22 @@ func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string
 	if err != nil {
 		return nil, err
 	}
+	source, err := r.Q.GetMediaSource(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	m, err := r.Sy.SplitSource(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	// SplitSource inherits the original title's library state. Warm the new
-	// title's cover immediately when the source was split from a saved title.
-	r.queueLibraryCover(m)
+	// Splitting changes the active-source cover on both the title being split
+	// and the newly created title.
+	if err := r.refreshLibraryCover(ctx, source.MediaID); err != nil {
+		return nil, err
+	}
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -129,8 +158,9 @@ func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, f
 	if err != nil {
 		return nil, err
 	}
-	// MergeTitles inherits library state from either title; warm the surviving
-	// title's cover when that merge leaves it in the Library.
-	r.queueLibraryCover(m)
+	// MergeTitles may change which source supplies the surviving title's cover.
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	return toMedia(m, r.MediaDir), nil
 }

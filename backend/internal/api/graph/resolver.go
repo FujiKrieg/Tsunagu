@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -113,6 +114,34 @@ func (r *Resolver) queueLibraryCover(media sqlcgen.Medium) {
 	if r.CoverWarmer != nil && media.AddedAt.Valid {
 		r.CoverWarmer.Queue(media.ID)
 	}
+}
+
+// refreshLibraryCover invalidates a saved title's old local image after a source
+// mutation, then schedules the cover belonging to its new active source.
+func (r *Resolver) refreshLibraryCover(ctx context.Context, mediaID int64) error {
+	if r.CoverWarmer == nil {
+		return nil
+	}
+	media, err := r.Q.GetMedia(ctx, mediaID)
+	if err != nil {
+		return fmt.Errorf("read media %d before refreshing its cover: %w", mediaID, err)
+	}
+	if !media.AddedAt.Valid {
+		return nil
+	}
+	if media.CoverLocalPath.Valid && media.CoverLocalPath.String != "" {
+		oldPath := media.CoverLocalPath.String
+		if err := r.Q.UpdateMediaCoverLocalPath(ctx, sqlcgen.UpdateMediaCoverLocalPathParams{
+			ID: mediaID, CoverLocalPath: sql.NullString{},
+		}); err != nil {
+			return fmt.Errorf("invalidate cached cover for media %d: %w", mediaID, err)
+		}
+		if err := os.Remove(oldPath); err != nil && !os.IsNotExist(err) {
+			log.Printf("cover %d: remove obsolete local image %q: %v", mediaID, oldPath, err)
+		}
+	}
+	r.CoverWarmer.Queue(mediaID)
+	return nil
 }
 
 func (r *Resolver) queueAllLibraryCovers(ctx context.Context) error {

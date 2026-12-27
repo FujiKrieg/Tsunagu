@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -230,5 +231,45 @@ func TestMergeMediaQueuesCoverWhenSavedTitleIsMerged(t *testing.T) {
 	}
 	if _, err := q.GetMedia(ctx, 2); err == nil {
 		t.Fatal("merged source title still exists")
+	}
+}
+
+
+func TestRefreshLibraryCoverInvalidatesSavedCacheBeforeQueue(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	coverPath := filepath.Join(t.TempDir(), "old-cover.jpg")
+	if err := os.WriteFile(coverPath, []byte("old cover"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO media (id, extension_name, external_id, content_type, title, added_at, cover_path, cover_local_path)
+		VALUES (1, 'A', '/a', 'manga', 'Title', CURRENT_TIMESTAMP, 'https://covers.invalid/new.jpg', ?)
+	`, coverPath); err != nil {
+		t.Fatal(err)
+	}
+
+	queue := &splitCoverQueueRecorder{}
+	q := sqlcgen.New(conn)
+	r := &Resolver{Q: q, CoverWarmer: queue}
+	if err := r.refreshLibraryCover(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	media, err := q.GetMedia(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if media.CoverLocalPath.Valid && media.CoverLocalPath.String != "" {
+		t.Fatalf("stale local cover path remains: %q", media.CoverLocalPath.String)
+	}
+	if _, err := os.Stat(coverPath); !os.IsNotExist(err) {
+		t.Fatalf("obsolete local cover file still exists (stat err=%v)", err)
+	}
+	if len(queue.ids) != 1 || queue.ids[0] != 1 {
+		t.Fatalf("queued cover IDs = %v, want [1]", queue.ids)
 	}
 }
