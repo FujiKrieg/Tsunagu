@@ -204,6 +204,13 @@ CREATE TABLE metadata_links (
   media_id INTEGER NOT NULL,
   cover_url TEXT,
   confidence REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE media_sources (
+  id INTEGER PRIMARY KEY,
+  media_id INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  priority INTEGER NOT NULL DEFAULT 0,
+  cover_url TEXT
 );`); err != nil {
 		db.Close()
 		t.Fatal(err)
@@ -224,6 +231,7 @@ func TestUpdateCoverLocalPathRejectsChangedSourceSnapshot(t *testing.T) {
 		{name: "override changed during fetch", initial: coverSourceSnapshot{override: "https://covers.example/old-override.jpg", coverPath: "https://covers.example/source.jpg"}, changedField: "cover_override", changedValue: "https://covers.example/new-override.jpg"},
 		{name: "source cover changed during fetch", initial: coverSourceSnapshot{coverPath: "https://covers.example/old.jpg"}, changedField: "cover_path", changedValue: "https://covers.example/new.jpg"},
 		{name: "metadata candidate changed during fetch", initial: coverSourceSnapshot{metadataCover: "https://covers.example/old-metadata.jpg"}, changedField: "metadata", changedValue: "https://covers.example/new-metadata.jpg"},
+		{name: "active source cover changed during fetch", initial: coverSourceSnapshot{sourceCover: "https://covers.example/old-source.jpg"}, changedField: "source", changedValue: "https://covers.example/new-source.jpg"},
 	}
 
 	for _, tc := range cases {
@@ -238,6 +246,11 @@ func TestUpdateCoverLocalPathRejectsChangedSourceSnapshot(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.initial.sourceCover != "" {
+				if _, err := db.Exec(`INSERT INTO media_sources(media_id, kind, priority, cover_url) VALUES(1, 'extension', 0, ?)`, tc.initial.sourceCover); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.changedField != "" {
 				switch tc.changedField {
 				case "cover_override", "cover_path":
@@ -246,6 +259,10 @@ func TestUpdateCoverLocalPathRejectsChangedSourceSnapshot(t *testing.T) {
 					}
 				case "metadata":
 					if _, err := db.Exec(`UPDATE metadata_links SET cover_url = ? WHERE media_id = 1`, tc.changedValue); err != nil {
+						t.Fatal(err)
+					}
+				case "source":
+					if _, err := db.Exec(`UPDATE media_sources SET cover_url = ? WHERE media_id = 1`, tc.changedValue); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -296,5 +313,34 @@ func TestReadCachedCoverPreservesSVGContentType(t *testing.T) {
 				t.Fatal("cached SVG bytes changed")
 			}
 		})
+	}
+}
+
+
+func TestActiveMediaSourceCoverUsesOnlyTheActiveSource(t *testing.T) {
+	db := openCoverSnapshotDB(t)
+	if _, err := db.Exec(`
+		INSERT INTO media_sources(media_id, kind, priority, cover_url)
+		VALUES
+			(1, 'extension', 0, 'https://covers.example/active.jpg'),
+			(1, 'extension', 1, 'https://covers.example/inactive.jpg'),
+			(2, 'local', 0, 'https://covers.example/local.jpg')
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	active, err := activeMediaSourceCover(context.Background(), db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if active != "https://covers.example/active.jpg" {
+		t.Fatalf("active cover = %q, want the active extension source cover", active)
+	}
+	none, err := activeMediaSourceCover(context.Background(), db, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none != "" {
+		t.Fatalf("local source cover = %q, want no extension cover", none)
 	}
 }

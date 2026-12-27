@@ -47,6 +47,13 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 			media_id INTEGER NOT NULL,
 			cover_url TEXT
 		);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
 		INSERT INTO media (id, added_at, cover_path)
 			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg');
 		INSERT INTO media (id, added_at, cover_local_path)
@@ -59,6 +66,10 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 			VALUES (5, CURRENT_TIMESTAMP);
 		INSERT INTO metadata_links (media_id, cover_url)
 			VALUES (5, 'https://metadata.invalid/five.jpg');
+		INSERT INTO media (id, added_at)
+			VALUES (6, CURRENT_TIMESTAMP);
+		INSERT INTO media_sources (media_id, kind, priority, cover_url)
+			VALUES (6, 'extension', 0, 'https://source.invalid/six.jpg');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +84,7 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 
 	got := make(map[int64]int)
 	deadline := time.After(3 * time.Second)
-	for len(got) < 4 {
+	for len(got) < 5 {
 		select {
 		case id := <-fake.seen:
 			got[id]++
@@ -82,7 +93,7 @@ func TestCoverWarmupPreloadsEverySavedCoverAndDeduplicatesQueue(t *testing.T) {
 		}
 	}
 
-	want := map[int64]int{1: 1, 2: 1, 5: 1, 99: 1}
+	want := map[int64]int{1: 1, 2: 1, 5: 1, 6: 1, 99: 1}
 	for id, count := range want {
 		if got[id] != count {
 			t.Errorf("warm calls for %d = %d, want %d (all=%v)", id, got[id], count, got)

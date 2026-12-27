@@ -164,6 +164,13 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 			    OR COALESCE(m.cover_override, '') != ''
 			    OR COALESCE(m.cover_path, '') != ''
 			    OR EXISTS (
+			      SELECT 1 FROM media_sources ms
+			      WHERE ms.media_id = m.id
+			        AND ms.kind = 'extension'
+			        AND ms.priority = 0
+			        AND COALESCE(ms.cover_url, '') != ''
+			    )
+			    OR EXISTS (
 			      SELECT 1 FROM metadata_links ml
 			      WHERE ml.media_id = m.id
 			        AND COALESCE(ml.cover_url, '') != ''

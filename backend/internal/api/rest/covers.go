@@ -78,6 +78,7 @@ type coverSourceSnapshot struct {
 	override      string
 	coverPath     string
 	metadataCover string
+	sourceCover   string
 }
 
 type CoverProxyHandler struct {
@@ -132,6 +133,16 @@ WHERE id = ?
         AND cover_url IS NOT NULL AND cover_url != ''
       ORDER BY confidence DESC
       LIMIT 1
+  ), '') = ?
+  AND COALESCE((
+      SELECT cover_url
+      FROM media_sources
+      WHERE media_sources.media_id = media.id
+        AND media_sources.kind = 'extension'
+        AND media_sources.priority = 0
+        AND cover_url IS NOT NULL AND cover_url != ''
+      ORDER BY id
+      LIMIT 1
   ), '') = ?`
 
 func updateCoverLocalPathIfUnchanged(
@@ -145,7 +156,7 @@ func updateCoverLocalPathIfUnchanged(
 		return false, errors.New("cover cache database is unavailable")
 	}
 	result, err := db.ExecContext(ctx, updateCoverLocalPathIfUnchangedSQL,
-		localPath, mediaID, snapshot.override, snapshot.coverPath, snapshot.metadataCover)
+		localPath, mediaID, snapshot.override, snapshot.coverPath, snapshot.metadataCover, snapshot.sourceCover)
 	if err != nil {
 		return false, fmt.Errorf("persist cover cache path: %w", err)
 	}
@@ -224,6 +235,16 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if entry.CoverPath.Valid && entry.CoverPath.String != "" {
 		candidates = append(candidates, coverCandidate{kind: "media.cover_path", url: entry.CoverPath.String})
 	}
+	sourceCover := ""
+	if h.DB != nil {
+		var err error
+		sourceCover, err = activeMediaSourceCover(ctx, h.DB, entryID)
+		if err != nil {
+			log.Printf("cover %d: read active source cover: %v", entryID, err)
+		} else if sourceCover != "" {
+			candidates = append(candidates, coverCandidate{kind: "media_sources.cover_url", url: sourceCover})
+		}
+	}
 	metadataCover := ""
 	if mc, err := h.Q.GetMediaMetadataCover(ctx, entryID); err == nil && mc != "" {
 		metadataCover = mc
@@ -233,6 +254,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		override:      entry.CoverOverride.String,
 		coverPath:     entry.CoverPath.String,
 		metadataCover: metadataCover,
+		sourceCover:   sourceCover,
 	}
 	if len(candidates) == 0 {
 		logCoverSourcePerf(entryID, "none", "no_candidate", started)
@@ -592,4 +614,33 @@ func (h *CoverProxyHandler) Warm(ctx context.Context, mediaID int64) error {
 		return fmt.Errorf("cover proxy returned HTTP %d", status)
 	}
 	return nil
+}
+
+
+// activeMediaSourceCover returns the cover URL belonging to the currently active
+// extension source. Older imported titles may have no media.cover_path or
+// metadata link, while the source row still carries the only durable candidate.
+func activeMediaSourceCover(ctx context.Context, database *sql.DB, mediaID int64) (string, error) {
+	if database == nil {
+		return "", errors.New("cover database is unavailable")
+	}
+	var cover sql.NullString
+	err := database.QueryRowContext(ctx, `
+		SELECT cover_url
+		FROM media_sources
+		WHERE media_id = ?
+		  AND kind = 'extension'
+		  AND priority = 0
+		  AND cover_url IS NOT NULL
+		  AND cover_url != ''
+		ORDER BY id
+		LIMIT 1
+	`, mediaID).Scan(&cover)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read active media source cover: %w", err)
+	}
+	return cover.String, nil
 }
