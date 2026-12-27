@@ -1004,3 +1004,29 @@ func TestReadingFallbackCanonicalizesLocaleSeparatorsAndCase(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if len(rows) != 1 { t.Fatalf("equivalent locale produced %d alternatives, want 1", len(rows)) }
 }
+
+
+func TestUnavailableSourceVariantCannotAuthorizeFallback(t *testing.T) {
+	f := newFixture(t)
+	f.setExtensionLanguage("src.a", 61001, "en")
+	f.setExtensionLanguage("src.b", 62002, "en")
+
+	m, _ := f.title("src.a", "/same-work", "Same Work", 1)
+	alternate, err := f.store.Attach(f.ctx, m.ID, f.listing("src.b", "/same-work", "Same Work"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.chapters(alternate, 1)
+	ownID := f.chapterID("src.a", "/same-work", 1)
+
+	f.exec(`UPDATE extension_source_variants SET available = FALSE WHERE package_name = ? AND source_id = ?`,
+		f.exts["src.b"].PackageName, int64(62002))
+
+	rows, err := f.q.ListChapterAlternates(f.ctx, ownID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 0 {
+		t.Fatalf("unavailable source variant produced %d fallback candidates, want none", len(rows))
+	}
+}

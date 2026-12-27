@@ -979,10 +979,16 @@ const listChapterAlternates = `-- name: ListChapterAlternates :many
 WITH source_languages AS (
     SELECT
         s.id,
-        COALESCE(
-            NULLIF(lower(replace(trim(v.lang), '_', '-')), ''),
-            NULLIF(lower(replace(trim(e.lang), '_', '-')), '')
-        ) AS lang
+        CASE
+            -- A known Mihon Source ID must resolve through its retained variant
+            -- record. Never substitute the extension's default language when a
+            -- language-specific variant is absent or no longer available.
+            WHEN s.legacy_source_id IS NOT NULL AND v.available = TRUE
+                THEN NULLIF(lower(replace(trim(v.lang), '_', '-')), '')
+            WHEN s.legacy_source_id IS NOT NULL
+                THEN NULL
+            ELSE NULLIF(lower(replace(trim(e.lang), '_', '-')), '')
+        END AS lang
     FROM media_sources s
     LEFT JOIN extensions e
         ON e.id = s.extension_id
