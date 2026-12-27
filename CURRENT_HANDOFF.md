@@ -1600,3 +1600,14 @@ Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates 
 3. Na mesma janela da reprodução, guardar Performance JSON e Backend Log (`Copy performance diagnostics` e `Copy all`) para correlar falhas de capa, SourceID, capítulos e páginas.
 4. Não tocar nos dados originais do Suwayomi, perfil normal, nem fazer merge de PR/branch.
 
+
+
+## Estado operacional da nova compilação Moku Test (27/12/2026)
+
+- Moku branch HEAD de workflow: `82d48a92e41164b163eb05a99cf08b073b9878c2`. Este commit altera somente o comentário de gatilho em `.github/workflows/windows-test-build.yml` para iniciar um rebuild explícito; não altera a aplicação. Código/testes da correção `packageName`: commit `a2c83bbfa619f5ed0cc5b37a59543ea33453c2f6` e commit de testes `bc65edc84dd08e4b42d3ba145361f196e9b30419`.
+- Validação Moku Desktop run `52087683839` success e Windows Rust run `52087683801` success, ambos no SHA exato `82d48a92e41164b163eb05a99cf08b073b9878c2`.
+- Windows Test Installer run `52087683885` está em execução no SHA Moku `82d48a92e41164b163eb05a99cf08b073b9878c2`. Já passou pelos gates Desktop/Rust e resolveu/pinou o Tsunagu `fe20ffe893300af5d7326034ddf92e2231d4de7c`; na última consulta aguardava a conclusão da CI desse SHA. Ainda não há Setup/artefato aprovado nesta execução.
+- Tsunagu branch SHA fixado pela execução acima: `fe20ffe893300af5d7326034ddf92e2231d4de7c`; código funcional de pré-carga/variantes consolidado em `ac5a3a8a8c9eb31390e2fc48caeaf50d73152298`. CI push `52087638515`: sandbox/Gradle success, backend build/vet/test success, cross-compile em andamento. CI PR `52087644971`: backend build/vet/test e sandbox/Gradle em andamento na última consulta. Não marcar o SHA documental `fe20ffe` como totalmente aprovado até ao menos uma execução exata terminar success.
+- O antigo Installer run `52085559265` terminou success, mas está fixado no Moku `9d011d0822ea6dc3923aa1b64746648e80c9f698`, anterior à correção `packageName`; não usar como evidência nem como build para testar a correção.
+- Após CI Tsunagu exata, acompanhar a execução `52087683885`: compilação backend Windows, sandbox JAR/runtime Java, Tauri build, manifesto, SHA-256 sidecar, verificação do conteúdo isolado e upload do artefato. Só então considerar o Setup disponível para teste.
+- Gate manual continua pendente: no Moku Test isolado verificar Home/HTTP 500, capas persistentes (cold start, rolagem, obra nova e troca/refetch) e capítulos + páginas reais PT-BR de Manga Ball e X Comic. Não confundir labels da interface com conteúdo vindo da variante correta; se falhar, coletar Performance diagnostics e Backend Log na mesma janela. Não tocar nos dados originais do Suwayomi.
