@@ -1432,3 +1432,36 @@ Esta seção recupera o escopo funcional amplo do ciclo de correções. O diagn�
 
 Reproduzir o scroll no Moku Test com a mesma pasta de 188 itens e viewport/modo/zoom constantes. Exportar Performance JSON (Copy performance diagnostics) e Backend Log (Copy all) na mesma janela de reprodução. Conferir frame gaps, long tasks, contagens e tempos de imagem agora atribuídos à sessão correta; correlacionar com os marcadores de backend antes de atribuir os 37–44 s de library.load.primary a qualquer query ou índice. O BACKEND_LOG_INBOX.txt já existente é de 21/12 e não substitui a captura sincronizada. Não gerar Setup nesta etapa.
 
+
+
+## Retomada — estabilização do núcleo Moku Test — 27/12/2026
+
+### Escopo decidido nesta retomada
+
+O bloco ativo é estabilizar Home, carregamento da Biblioteca, tela/catálogo de extensões, rolagem da Biblioteca e as duas opções já existentes do leitor. Permanecem fora deste bloco, por decisão explícita do usuário: separar repositórios de extensões, Prepare Chapter, tradução integrada e upscaling. Não iniciar essas frentes antes de concluir a rodada de estabilidade e receber novo aceite.
+
+### Correções de código no Moku
+
+- Commit `95d75096a479f1bc0998541c3a62c690ffeffe50`: o estado de cache da Biblioteca passou a depender de um timestamp de snapshot primário bem-sucedido, não de `items.length`. A resposta primária, inclusive uma biblioteca vazia, é marcada como carregada antes das consultas auxiliares de pastas/downloads. Uma falha ou demora nessa fase secundária deixa de provocar nova consulta GraphQL completa em cada navegação. Helper e limites de TTL de 20 s têm teste unitário em `libraryLoadStages.test.ts`.
+- No mesmo commit, `ExtensionLibrary.svelte` passou a obter extensões instaladas por `loadInstalledExtensions()`, reutilizando o cache compartilhado de 30 s em vez de fazer uma consulta independente ao backend ao abrir a biblioteca de uma fonte.
+- Commit `a797f722d77ba7996f12fe418917ac12677cbb83`: `LibraryGrid.svelte` deixou de ler `scrollHeight` e `clientHeight` a cada quadro RAF durante o scroll. As dimensões são medidas ao iniciar a captura e atualizadas via `ResizeObserver`; o loop por quadro usa os valores em cache e continua a medir frame gaps/long tasks.
+- Commit `a3f770ef51819025bd5cf5c448c489a72d216667`: falhas no carregamento da biblioteca de uma fonte agora são capturadas, registradas no console e mostradas por toast, sem rejeição não tratada que deixava a tela sem feedback.
+
+### CI e commits
+
+- Moku `95d75096a479f1bc0998541c3a62c690ffeffe50`: Desktop Validation `52065849410` success; Windows Rust Validation `52065849381` success.
+- Moku `a3f770ef51819025bd5cf5c448c489a72d216667`: Desktop Validation `52066144831` success (Svelte/TypeScript, tradução, testes unitários e build de produção); Windows Rust Validation `52066144827` success (testes Rust no runner Windows).
+- A execução intermediária de `a797f722d77ba7996f12fe418917ac12677cbb83` foi cancelada pela execução posterior no mesmo branch; não é considerada evidência de CI. O SHA final `a3f770e` cobre cumulativamente essa mudança e a correção de tratamento de erro.
+- Tsunagu permaneceu sem alteração de código neste bloco. HEAD do branch: `e73a9c36b1949b0e122e5436d0ed0ecc8580d407`; CI PR `52064311960` success. O último HEAD de código de produção permanece `bbfde2459e18cbd076ddffd0c46e295e85fa58cf`, também coberto por CI `52062981564` success.
+
+### Limites que continuam abertos
+
+- **Home / HTTP 500:** causa ainda não isolada. A rota Home é client-side e as chamadas visíveis em `Home.svelte` tratam falhas individualmente; não foi encontrado um stack trace ou erro correlacionado que justifique alteração específica. Não declarar resolvido nem editar às cegas. O próximo teste precisa preservar o erro WebView/cliente e o Backend Log da mesma execução.
+- **Biblioteca / 37–44 s:** o novo cache evita recargas repetidas após sucesso parcial, mas não reduz por si só a duração da primeira consulta primária. Os benchmarks sintéticos existentes não reproduzem o banco Windows/HDD do usuário. Continuar usando `library_sql_perf`, `graphql_operation_perf`, `graphql_field_perf`, `graphql_loader_perf` e espera do pool na mesma captura.
+- **Scroll:** o relatório anterior de 27/12 01:49:15Z mediu um gap máximo de 436,6 ms e uma long task de 207 ms na pasta de 188 títulos, grade 8 colunas, viewport 1434×727 e zoom 125%. A alteração remove leituras de layout repetidas no RAF, mas não tem ainda medição comparativa no Windows nem aceite visual do usuário.
+- **Leitor:** `fitWithinWindow` (limite visual por CSS, sem reprocessar bytes) e `normalizePageSize` (normalização conservadora no Long Strip, com amostras de páginas retrato e preservação da âncora) já estão implementados. Nenhuma alteração foi necessária neste bloco; falta aceite manual no QHD/125%, incluindo páginas paisagem e toggles.
+- **Setup:** esta rodada documental inclui uma verificação extra do payload do instalador, que exige somente o executável NSIS `*-setup.exe`, seu `.sha256` e `BUILD-MANIFEST.txt`, sem ZIP/portable. A execução do Windows Test Installer é o próximo artefato de validação, não uma declaração de que os problemas de runtime estão todos resolvidos.
+
+### Próximo passo exato
+
+Gerar o Setup isolado a partir dos SHAs exatos de Moku e Tsunagu após os gates de CI do commit de preparação. No Moku Test isolado, validar Home/erro 500, primeira e segunda abertura da Biblioteca, tela de extensões e biblioteca de uma fonte, rolagem no mesmo cenário de 188 itens/8 colunas/QHD/125%, e as duas opções atuais do leitor. Exportar Performance Diagnostics e Backend Log na mesma sessão antes de tentar atribuir a causa da Home ou dos 37–44 s. Não tocar nos dados originais do Suwayomi nem criar as frentes explicitamente adiadas.

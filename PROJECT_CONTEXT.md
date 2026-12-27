@@ -5044,3 +5044,14 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - A janela existente de cinco segundos para eventos de imagem atrasados permanece. Se uma requisição antiga só terminar após essa janela, o evento é descartado em vez de ser contabilizado na sessão posterior. Quando o navegador não fornece Resource Timing, o coletor mantém o ID da sessão como fallback.
 - O campo interno resourceStartTimeMs não é copiado para LibraryScrollImageTimingSample nem para o relatório exportado; o schema continua na versão 2, sem URLs ou identificadores de mídia.
 
+
+
+## Estado ativo — estabilização do núcleo Moku Test (27/12/2026)
+
+- Escopo de execução: Home, carregamento da Biblioteca, tela/catálogo de extensões, responsividade do scroll e aceite das opções atuais do leitor. Separação dos repositórios de extensões, Prepare Chapter, tradução integrada e upscaling estão explicitamente adiados.
+- O snapshot primário da Biblioteca agora tem TTL de 20 s independente do número de itens; marca sucesso quando a resposta principal é aceita, antes das fases auxiliares. Isso cobre corretamente biblioteca vazia e evita recarga completa provocada apenas por erro/atraso de pastas/downloads. O tempo da primeira consulta primária segue sem causa provada.
+- Ao abrir a biblioteca de uma fonte, a UI usa o cache compartilhado de extensões instaladas (30 s), em vez de duplicar a consulta ao backend. A falha da carga da biblioteca de uma fonte recebe tratamento explícito e feedback ao usuário.
+- No scroll da Biblioteca, geometria de viewport/scroll é medida no início e atualizada por `ResizeObserver`; o RAF não consulta mais `scrollHeight`/`clientHeight` repetidamente. A telemetria de frame gaps e long tasks continua ativa. A melhoria ainda requer comparação no Windows com o mesmo conjunto de 188 itens, grade 8 colunas e escala 125%.
+- A causa do erro 500 da Home ainda depende de stack trace/diagnóstico do cliente e Backend Log correlacionados. Os benchmarks de Tsunagu em SQLite sintético não explicam os 37–44 s medidos para a primeira consulta no PC; não inferir um resolver/índice sem a captura sincronizada.
+- No leitor, manter os caminhos existentes `fitWithinWindow` e `normalizePageSize`; não reescrever sem regressão reproduzível. O aceite visual QHD/125% segue pendente.
+- Moku code SHA validado nesta rodada: `a3f770ef51819025bd5cf5c448c489a72d216667` (Desktop Validation `52066144831`, Windows Rust Validation `52066144827`, ambos success). Tsunagu HEAD `e73a9c36b1949b0e122e5436d0ed0ecc8580d407`, CI PR `52064311960` success. Próxima distribuição deve piná-los explicitamente no manifesto.
