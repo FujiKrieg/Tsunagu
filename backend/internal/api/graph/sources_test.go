@@ -86,27 +86,24 @@ func TestSplitMediaSourceQueuesCoverOnlyForSavedSplitTitle(t *testing.T) {
 			defer conn.Close()
 
 			ctx := context.Background()
-			for _, statement := range []string{
-				`INSERT INTO repositories (id, index_url) VALUES (1, 'https://example.com/index.json')`,
-				`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+			statements := []struct {
+				query string
+				args  []any
+			}{
+				{query: `INSERT INTO repositories (id, index_url) VALUES (1, 'https://example.com/index.json')`},
+				{query: `INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
 					VALUES (1, 1, 'src.a', 'A', '1', 'manga', 'en', 'a.apk', 1),
-					       (2, 1, 'src.b', 'B', '1', 'manga', 'en', 'b.apk', 1)`,
-				`INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, added_at)
-					VALUES (1, 1, 'A', '/a', 'manga', 'A and B', CASE WHEN ? THEN CURRENT_TIMESTAMP END)`,
-				`INSERT INTO media_sources
+					       (2, 1, 'src.b', 'B', '1', 'manga', 'en', 'b.apk', 1)`},
+				{query: `INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, added_at)
+					VALUES (1, 1, 'A', '/a', 'manga', 'A and B', CASE WHEN ? THEN CURRENT_TIMESTAMP END)`, args: []any{saved}},
+				{query: `INSERT INTO media_sources
 					(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, priority)
 					VALUES (1, 1, 'extension', 1, 'A', 'src.a', '/a', 'Source A', 'https://covers.invalid/a.jpg', 0),
-					       (2, 1, 'extension', 2, 'B', 'src.b', '/b', 'Source B', 'https://covers.invalid/b.jpg', 1)`,
-			} {
-				var execErr error
-				if statement == `INSERT INTO media (id, extension_id, extension_name, external_id, content_type, title, added_at)
-					VALUES (1, 1, 'A', '/a', 'manga', 'A and B', CASE WHEN ? THEN CURRENT_TIMESTAMP END)` {
-					_, execErr = conn.ExecContext(ctx, statement, saved)
-				} else {
-					_, execErr = conn.ExecContext(ctx, statement)
-				}
-				if execErr != nil {
-					t.Fatal(execErr)
+					       (2, 1, 'extension', 2, 'B', 'src.b', '/b', 'Source B', 'https://covers.invalid/b.jpg', 1)`},
+			}
+			for _, statement := range statements {
+				if _, err := conn.ExecContext(ctx, statement.query, statement.args...); err != nil {
+					t.Fatal(err)
 				}
 			}
 
