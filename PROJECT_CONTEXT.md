@@ -4807,3 +4807,34 @@ Esta seção atualiza o estado operacional após a conclusão das verificações
 - Nenhum acesso, reset, import/export ou alteração no perfil principal ou nos dados originais do Suwayomi.
 - Sem alteração em `main`/upstreams, sem merge do PR #1, sem tags/releases, sem migration real, Sync V2 ou repository isolation.
 - Testes manuais ainda pendentes: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
+## Marco: Setup Moku Test 0.16.0 gerado e validado (27/12/2026)
+
+### Correção do acionamento do workflow
+- A orientação anterior de usar o botão `Run workflow` era incorreta para a configuração publicada: `.github/workflows/windows-test-build.yml` existia apenas em `work/windows-desktop`, não na branch padrão `main`. Por isso a interface do GitHub não exibia o acionamento manual esperado.
+- Para preservar `main` intacta e não compilar o instalador em cada push de código, o workflow foi alterado no commit `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a` para aceitar:
+  - `push` somente na branch `work/windows-desktop` e somente quando o caminho `.github/workflows/windows-test-build.yml` mudar;
+  - `workflow_dispatch` mantido como opção manual quando disponível.
+- O filtro por caminho não dispara o Setup nos pushes normais de frontend/backend. Nenhuma alteração foi feita em `main`, e nenhum fluxo de distribuição portátil foi adicionado.
+
+### Build concluído
+- Workflow: [Windows Test Installer — run 52033181532](https://github.com/mYagoSec/Moku/actions/runs/52033181532), branch `work/windows-desktop`, commit Moku `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a` — `completed/success`.
+- Moku Desktop Validation: run `52033181544` — sucesso no SHA `bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a`.
+- Windows Rust Validation: run `52033181518` — sucesso no mesmo SHA.
+- Tsunagu usado no build: SHA `b6da4ecd9a25b763068bb460231b487d47fd6958`; CI run `52029187114`, evento `pull_request`, sucesso no mesmo SHA.
+- Compilação do backend Go, sandbox JAR, runtime Java reduzido, build Tauri Windows x64, validação NSIS e upload do artefato terminaram com sucesso.
+
+### Artefato e integridade
+- Artifact ID `17945623110`, nome `Moku-Test-Windows-x64-bf1df0436416ae4e0cd5a3f2173e87fd85b3ef2a`, run `52033181532`, criado em 27/12/2026; expiração informada pelo GitHub: 10/01/2027.
+- ZIP do artifact: 124.772.679 bytes; digest informado pelo GitHub: `sha256:8737e968bc80841fe761554b1d68d420750ceda88eda847528004057e7a29c7c`.
+- Conteúdo inspecionado no ZIP: exatamente três arquivos na raiz, sem pastas e sem ZIP aninhado:
+  - `Moku-Test_0.16.0_x64-setup.exe` — 125.036.008 bytes;
+  - `Moku-Test_0.16.0_x64-setup.exe.sha256`;
+  - `BUILD-MANIFEST.txt`.
+- SHA-256 calculado diretamente dos bytes do Setup: `4cfda693e95991f4f96b85a4780f5acc7109aa0445adf57a91e19eb77fb24ceb`; corresponde exatamente ao valor do arquivo `.sha256`.
+- Manifesto confirma Moku SHA, os dois runs de validação Moku, Tsunagu SHA e o run CI correspondente, `MOKU_TEST_BUILD=1` e hooks NSIS sem ações globais de processo/firewall.
+- O ZIP é apenas o invólucro de transporte do GitHub Actions; não contém nem representa uma distribuição portátil. O único produto a testar é o instalador Setup `.exe`.
+
+### Próxima etapa
+- Setup gerado e validado estruturalmente; ainda não equivale a validação funcional de instalação/execução no PC do usuário.
+- Próximo passo é o usuário testar o Setup Moku Test com perfil de dados isolado. Manter a instalação/perfil normal e os dados originais do Suwayomi intocados. Usar exclusivamente `MOKU_TEST_TSUNAGU_DATA_DIR` quando for necessário apontar explicitamente um perfil Tsunagu de teste; não usar `TSUNAGU_DATA_DIR` para isso.
+- Pendências manuais anteriores permanecem pendentes até serem efetivamente verificadas: Home Highlights/ícones SVG; modal e Heatmap em QHD/Windows 125%; Xcomic PT-BR; Manga Ball PT-BR; novel `sourceId=0`; opções existentes do leitor/Long Strip; diagnóstico do stutter da Biblioteca com JSON e Backend Logs sincronizados.
