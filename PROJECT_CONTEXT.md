@@ -5153,3 +5153,11 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Commit Tsunagu que corrige os testes: "e3d8706e0184bfcfdaa6abf6aeeb4fb5dbdfe2c5". A CI do SHA ainda precisa concluir; o CI anterior "52083225574" falhou por essas duas expectativas/fixtures e o sandbox associado passou.
 - Não houve rollback de produção por causa dessas falhas; os dois casos são correções de fixtures/expectativas de testes.
 
+
+
+### Correção de lifecycle do teste de pré-carga e validação exata da variante PT-BR (27/12/2026)
+
+- A segunda execução Go encontrou um falso negativo causado por workers de teste que continuavam rodando após o teste. CoverWarmup agora tem WaitGroup e método Wait(); o cancelamento é conferido antes de retirar qualquer ID pendente. Os testes cancelam e aguardam explicitamente todos os workers e o scan de startup antes de terminar. Isso evita logs assíncronos vazando para testes seguintes e torna o encerramento determinístico.
+- A asserção de variante foi ajustada para o cenário correto: o registro inglês legado sem SourceID continua sem ser reescrito durante o lookup PT-BR; o lookup para SourceID 22002 deve devolver a linha PT-BR recém-criada, e nunca a linha inglesa antiga. A expectativa anterior de ErrNoRows estava errada porque a linha própria PT-BR já deveria existir após ForSource.
+- Commit Tsunagu: "ac5a3a8a8c9eb31390e2fc48caeaf50d73152298". CI precisa passar no SHA exato após este commit; ainda não existe novo Setup contendo essa revisão.
+- As duas validações do Moku passaram no SHA de código "15b5745f0fd80ab6ab1f9a6ec1d00400b9ec3058": Desktop run "52083899588" success e Windows Rust run "52083899670" success.
