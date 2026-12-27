@@ -37,6 +37,9 @@ type Manager struct {
 	q         *sqlcgen.Queries
 	providers map[string]Provider
 	recompute Recomputer
+
+	coverWarmMu sync.RWMutex
+	coverWarmer interface{ Queue(int64) }
 }
 
 func NewManager(db *sql.DB, q *sqlcgen.Queries) *Manager {
@@ -50,6 +53,24 @@ func NewManager(db *sql.DB, q *sqlcgen.Queries) *Manager {
 }
 
 func (m *Manager) SetRecomputer(r Recomputer) { m.recompute = r }
+
+func (m *Manager) SetCoverWarmer(w interface{ Queue(int64) }) {
+	m.coverWarmMu.Lock()
+	m.coverWarmer = w
+	m.coverWarmMu.Unlock()
+}
+
+func (m *Manager) queueSavedCover(media sqlcgen.Medium) {
+	if !media.AddedAt.Valid {
+		return
+	}
+	m.coverWarmMu.RLock()
+	w := m.coverWarmer
+	m.coverWarmMu.RUnlock()
+	if w != nil {
+		w.Queue(media.ID)
+	}
+}
 
 const DefaultProvider = "anilist"
 
@@ -529,6 +550,12 @@ func (m *Manager) applyCandidate(ctx context.Context, mediaID int64, provider st
 
 	if err := tx.Commit(); err != nil {
 		return sqlcgen.Medium{}, err
+	}
+	if currentMetadataCover != previousMetadataCover {
+		// Metadata enrichment also runs in the background at startup. When it
+		// changes a saved title's cover, warm the durable cache without waiting
+		// for the user to open that title or trigger a manual refresh.
+		m.queueSavedCover(updated)
 	}
 	if m.recompute != nil {
 		go func() { _ = m.recompute.RecomputeMedia(context.Background(), mediaID) }()

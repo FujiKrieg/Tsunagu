@@ -449,6 +449,7 @@ func Start(opts Options) (*Server, error) {
 	mux.Handle(rest.DownloadFolderPathPathPrefix, &rest.DownloadFolderPathHandler{Q: q})
 	coverHandler := &rest.CoverProxyHandler{Q: q, DB: conn, CoverCacheDir: filepath.Join(absMediaDir, "covers"), Sc: supervised}
 	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 2)
+	metadataMgr.SetCoverWarmer(coverWarmup)
 	coverWarmup.Start(life)
 	mux.Handle("/proxy/cover/", coverHandler)
 	remoteImg := &rest.RemoteCoverProxyHandler{CoverCacheDir: filepath.Join(absMediaDir, "covers", "remote")}
