@@ -119,7 +119,29 @@ func (r *Resolver) queueAllLibraryCovers(ctx context.Context) error {
 	if r.CoverWarmer == nil || r.DB == nil {
 		return nil
 	}
-	rows, err := r.DB.QueryContext(ctx, `SELECT id FROM media WHERE added_at IS NOT NULL ORDER BY id`)
+	rows, err := r.DB.QueryContext(ctx, `
+		SELECT m.id
+		FROM media m
+		WHERE m.added_at IS NOT NULL
+		  AND (
+		    COALESCE(m.cover_local_path, '') != ''
+		    OR COALESCE(m.cover_override, '') != ''
+		    OR COALESCE(m.cover_path, '') != ''
+		    OR EXISTS (
+		      SELECT 1 FROM media_sources ms
+		      WHERE ms.media_id = m.id
+		        AND ms.kind = 'extension'
+		        AND ms.priority = 0
+		        AND COALESCE(ms.cover_url, '') != ''
+		    )
+		    OR EXISTS (
+		      SELECT 1 FROM metadata_links ml
+		      WHERE ml.media_id = m.id
+		        AND COALESCE(ml.cover_url, '') != ''
+		    )
+		  )
+		ORDER BY m.id
+	`)
 	if err != nil {
 		return fmt.Errorf("list saved media for cover warmup: %w", err)
 	}
