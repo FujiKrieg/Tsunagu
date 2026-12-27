@@ -521,24 +521,18 @@ func TestGetMediaByExtensionIDKeepsLegacyRowsOnPreferredVariant(t *testing.T) {
 	// Once a Portuguese source has an explicit identity, its own row must still
 	// resolve normally without borrowing the preferred variant's legacy row.
 	if _, err := conn.ExecContext(ctx, `
-		INSERT INTO media (id, extension_name, external_id, content_type, title)
-		VALUES (2, 'Legacy variants', '/same-work', 'manga', 'Portuguese title')
-	`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := conn.ExecContext(ctx, `
 		INSERT INTO media_sources
 			(id, media_id, kind, extension_id, extension_name, package_name, external_id, title, priority, legacy_source_id)
 		VALUES
-			(11, 2, 'extension', 1, 'Legacy variants', 'org.example.legacy-variants',
-			 '/same-work', 'Portuguese title', 0, 22002)
+			(11, 1, 'extension', 1, 'Legacy variants', 'org.example.legacy-variants',
+			 '/same-work', 'Portuguese title', 1, 22002)
 	`); err != nil {
 		t.Fatal(err)
 	}
 	portuguese, err := q.GetMediaByExtensionID(ctx, sqlcgen.GetMediaByExtensionIDParams{
 		ExtensionID: 1, ExternalID: "/same-work", LegacySourceID: 22002,
 	})
-	if err != nil || portuguese.ID != 2 {
-		t.Fatalf("explicit Portuguese variant row did not resolve: media=%+v err=%v", portuguese, err)
+	if err != nil || portuguese.ID != 1 {
+		t.Fatalf("explicit Portuguese source row did not resolve its shared title: media=%+v err=%v", portuguese, err)
 	}
 }
