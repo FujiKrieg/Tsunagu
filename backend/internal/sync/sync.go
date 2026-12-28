@@ -1057,7 +1057,7 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 	}
 
 	markUnavailable := func(ext sqlcgen.Extension, reason string) {
-		if _, markErr := s.q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); markErr != nil {
+		if markErr := s.q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); markErr != nil {
 			log.Printf("extension_source_variants_startup status=invalidate-error extension_id=%d package=%q error=%v",
 				ext.ID, ext.PackageName, markErr)
 		}
