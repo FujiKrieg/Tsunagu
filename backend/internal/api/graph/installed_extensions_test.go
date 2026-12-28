@@ -24,8 +24,8 @@ func TestInstalledExtensionsDoesNotWaitForSandboxStartup(t *testing.T) {
 
 	for _, statement := range []string{
 		`INSERT INTO repositories (id, index_url, name) VALUES (1, 'https://example.invalid/index.json', 'Test')`,
-		`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
-			VALUES (1, 1, 'eu.kanade.tachiyomi.extension.en.reader', 'Reader', '1.0', 'manga', 'en', 'https://example.invalid/reader.apk', TRUE)`,
+		`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed, source_id)
+			VALUES (1, 1, 'eu.kanade.tachiyomi.extension.en.reader', 'Reader', '1.0', 'manga', 'en', 'https://example.invalid/reader.apk', TRUE, 12345)`,
 	} {
 		if _, err := conn.ExecContext(context.Background(), statement); err != nil {
 			t.Fatal(err)
@@ -33,6 +33,18 @@ func TestInstalledExtensionsDoesNotWaitForSandboxStartup(t *testing.T) {
 	}
 
 	q := sqlcgen.New(conn)
+	if err := q.UpsertExtensionSourceVariant(context.Background(), sqlcgen.ExtensionSourceVariant{
+		PackageName: "eu.kanade.tachiyomi.extension.en.reader",
+		SourceID: 12345,
+		ExtensionID: sql.NullInt64{Int64: 1, Valid: true},
+		Name: "Reader",
+		Lang: "en",
+		ContentType: "manga",
+		Available: true,
+		IsPreferred: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	sy := syncpkg.New(conn, q, dir, dir)
 	sc := sandbox.NewSupervised(sandbox.SupervisedConfig{
 		Addr: "127.0.0.1:1",
