@@ -589,6 +589,10 @@ func Start(opts Options) (*Server, error) {
 	if warmupErr != nil {
 		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d error=%v",
 			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, warmupErr)
+		if life.Err() != nil {
+			return nil, life.Err()
+		}
+		return nil, fmt.Errorf("prepare saved library covers before server readiness: %w", warmupErr)
 	} else if failed > 0 || pending > 0 {
 		log.Printf("cover_warmup_startup status=partial duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
 			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
