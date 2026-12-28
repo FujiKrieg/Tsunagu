@@ -210,7 +210,8 @@ CREATE TABLE media_sources (
   media_id INTEGER NOT NULL,
   kind TEXT NOT NULL,
   priority INTEGER NOT NULL DEFAULT 0,
-  cover_url TEXT
+  cover_url TEXT,
+  legacy_source_id INTEGER
 );`); err != nil {
 		db.Close()
 		t.Fatal(err)
