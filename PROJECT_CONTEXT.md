@@ -5348,3 +5348,25 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - `displayDiagnostics.test.ts` cobre a combinação ilustrativa 1,25 de escala nativa, DPR 1, uiZoom 1,25 e monitor lógico 2048×1152 com estimativa física 2560×1440; também cobre ausência de escala, NaN/infinito e zoom inválido. `libraryScrollDiagnostics.test.ts` verifica persistência do fator nativo e `null` explícito.
 - CI do SHA `eab0243603a816893db515044d75482d6d090f10`: Moku Desktop `52208842198` ainda queued e Windows Rust `52208842197` in_progress no momento do registro. Não declarar os testes aprovados ainda.
 - Não gerar instalador até CI exata passar. O próximo build precisa incluir essa telemetria antes de qualquer novo teste manual de Home/scroll em QHD/Windows 125%.
+
+
+## Moku Test 0.16.0 — build com diagnóstico DPI nativo e pacote verificado (28/12/2026)
+
+### SHAs e validações
+- Moku branch build SHA `bd2415e939e3d2d79940b1c1403158f703f13607`. O commit funcional de diagnóstico de escala é `eab0243603a816893db515044d75482d6d090f10`; o SHA do build altera apenas o comentário do workflow Windows Test Installer para solicitar a build integrada.
+- Moku Desktop Validation `52209405588` e Windows Rust Validation `52209405626`: **success** no SHA exato `bd2415e939e3d2d79940b1c1403158f703f13607`.
+- Tsunagu commit `1221c4ecd3419a9b5e22b29a2fa5c9a6e38f891d`; PR CI `52209012253`: **success** no SHA exato, backend build/vet/test, cross-compile de seis alvos (Windows/macOS/Linux amd64/arm64) e sandbox Gradle.
+- Windows Test Installer run `52209406006`: **success** em todos os passos.
+
+### Artefato e integridade
+- GitHub Actions Artifact ID `18015939168`, tamanho ZIP 124.812.997 bytes, expira 11/01/2027 02:45 UTC.
+- Conteúdo exato: Setup `Moku-Test_0.16.0_x64-setup.exe` de 125.076.318 bytes, `BUILD-MANIFEST.txt` de 619 bytes e sidecar SHA-256 de 98 bytes; sem extras ou pastas. Integridade do ZIP passou.
+- SHA-256 Setup `f65004ea8c897f9695bfb2c709adfe3be56b9f5bcac0c2a7f65a08705b45849a`; ZIP `a5cf302af6e27ab1af8d93a3bb2dce124f3dcb2fcd45194111608d092ed4b9bd`. Hash do Setup recalculado após extração e conferido com manifesto e sidecar. PE Windows GUI / instalador NSIS reconhecido.
+- Este Setup contém o módulo `src/lib/core/displayDiagnostics.ts`, integração de `display_context` no diagnóstico de erro WebView/Home e Library scroll diagnostics schemaVersion 3 com `platformScaleFactor`.
+- O Setup não foi instalado/executado no Windows nesta sessão. Não tratar integridade, CI ou compilação como aceite manual.
+
+### Continuidade
+- Próximo gate em runtime isolado Moku Test: confirmar READY/Home; inspecionar `display_context` se falhar; conferir o `cover_warmup_startup` e arquivos de capa no cache; medir Biblioteca fria/quente e scroll com Performance JSON + Backend Log; validar imagens reais de Manga Ball PT-BR e X Comic PT-BR.
+- Escala do monitor do usuário: QHD com Windows em 125%. Manter separados o native platform scale factor, WebView devicePixelRatio, Moku uiZoom e visualViewport.scale. A dimensão física derivada de screen CSS é apenas uma estimativa explicitamente rotulada.
+- Seek, Chapter Picker e posicionamento do capítulo seguem encerrados e fora da lista de validação.
+- A PR Tsunagu #1 continua draft/open, sem merge. Perfil normal, main/upstreams e dados originais do Suwayomi permanecem intocados.

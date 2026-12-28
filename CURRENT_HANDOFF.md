@@ -5,14 +5,14 @@
 
 ## Em uma frase
 
-Não estamos recomeçando. O Setup Moku Test 0.16.0 anterior foi produzido e verificado. Depois dele, foi incluída na branch uma instrumentação pontual para registrar a escala nativa de exibição, o DPR, o zoom interno e as dimensões do viewport; o novo código aguarda CI exata antes de outro Setup. Seek e Chapter Picker não são pendências.
+Não estamos recomeçando. A instrumentação de escala nativa do Windows, DPR, zoom interno e viewport já passou nos gates exatos do Moku e do Tsunagu. O novo Setup Moku Test 0.16.0 foi compilado, teve manifesto, conteúdo e SHA-256 verificados e está pronto para validação manual no perfil isolado. Seek e Chapter Picker não são pendências.
 
 ## Repositórios e limites
 
 | Repositório | Branch | Código funcional incluído no Setup atual |
 |---|---|---|
-| [mYagoSec/Moku](https://github.com/mYagoSec/Moku) | `work/windows-desktop` | `d42e405d1bdd4695bde9b11b6cb15256d16ea286` |
-| [mYagoSec/Tsunagu](https://github.com/mYagoSec/Tsunagu) | `work/windows-desktop` | `f999e0794b718ef658f280c821ab802b1fc1583b` |
+| [mYagoSec/Moku](https://github.com/mYagoSec/Moku) | `work/windows-desktop` | `bd2415e939e3d2d79940b1c1403158f703f13607` |
+| [mYagoSec/Tsunagu](https://github.com/mYagoSec/Tsunagu) | `work/windows-desktop` | `1221c4ecd3419a9b5e22b29a2fa5c9a6e38f891d` |
 
 **Regras:** não tocar em `main`, upstreams ou nos dados originais do Suwayomi. Tsunagu PR #1 continua aberta como draft e não pode ser mesclada. Moku Test é separado da instalação normal; builds Windows são Setup x64 isolados, sem Portable ZIP, tags ou releases.
 
@@ -49,11 +49,12 @@ Não apagar testes existentes, cache do leitor, carga preguiçosa, proteções c
 - CI exata PR `52200775978` passou (backend build/vet/test, cross-compile e Gradle sandbox). A PR #1 continua draft/open contra `main`; não fazer merge.
 
 ### Próximos passos exatos
-1. Aguardar Moku Desktop Validation e Windows Rust Validation no SHA `eab0243603a816893db515044d75482d6d090f10`; não usar sucesso de SHA anterior para validar este código.
-2. Depois dos dois gates verdes, atualizar deliberadamente o comentário do workflow Windows Test Installer e gerar um candidato novo, fixando Moku `eab0243603a816893db515044d75482d6d090f10` e Tsunagu `f999e0794b718ef658f280c821ab802b1fc1583b`. A CI exata aprovada do Tsunagu é PR `52200775978`.
-3. Instalar somente o novo Setup no perfil isolado **Moku Test**. Se a Home falhar, o Backend Log agora deve incluir `display_context` com scale factor nativo, DPR, uiZoom e viewport; conferir que esses valores permanecem separados. O scroll JSON passa para schemaVersion 3 e registra `platformScaleFactor`.
-4. No mesmo ciclo de runtime, conferir READY/Home, `cover_warmup_startup` e arquivos reais de capas; medir Biblioteca fria/quente e scroll longo com Performance JSON e Backend Log sincronizados.
-5. Validar Manga Ball PT-BR e X Comic PT-BR até as imagens reais de páginas: `extensionId@SourceID`, idioma/linha `MediaSource`, capítulos e conteúdo entregue. Só corrigir depois de identificar a camada que falha.
+1. Instalar somente o Setup descrito no bloco final deste handoff, no perfil isolado **Moku Test**.
+2. Confirmar READY e Home. Se surgir HTTP 500 ou tela preta, copiar Backend Log e Performance JSON da mesma sessão; procurar `display_context` com escala nativa 1,25/125%, DPR, `uiZoom` e viewport separados.
+3. Conferir `cover_warmup_startup`, contagens guardadas/falhadas/sem candidato/pendentes e os arquivos de capa realmente presentes no cache. Falhas 403/DNS/404/timeout da origem continuam falhas reais.
+4. Medir Biblioteca fria/quente, A–Z versus `latestUploaded` e scroll longo; salvar Performance JSON e Backend Log sincronizados. O relatório de scroll agora usa schemaVersion 3 e contém `platformScaleFactor`.
+5. Validar Manga Ball PT-BR e X Comic PT-BR até as imagens reais: rota `extensionId@SourceID`, idioma/linha `MediaSource`, capítulos e conteúdo efetivamente entregue.
+6. Só abrir outra correção depois de analisar essas evidências e identificar a camada responsável.
 
 
 O posicionamento do capítulo, seek e Chapter Picker estão encerrados e fora da lista de validação pendente; só reabrir com nova solicitação explícita ou regressão comprovada.
@@ -1777,3 +1778,26 @@ Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403
 - Testes adicionados para escala 1,25 (125%), DPR 1, `uiZoom` 1,25, estimativa física QHD 2560×1440, valores indisponíveis e valores não finitos.
 - CI exata do commit `eab0243603a816893db515044d75482d6d090f10` ainda está em andamento no momento desta atualização: Desktop run `52208842198` queued; Windows Rust run `52208842197` in_progress. Não considerar validado até ambos terminarem.
 - Nenhum Setup novo foi produzido ainda para esta instrumentação. O Setup já verificado `d42e405` permanece o último artefato, mas não contém os novos campos. Não pedir ao usuário para testar a captura de escala até gerar o candidato com CI exata aprovada.
+
+
+## Handoff operacional — Moku Test 0.16.0 com diagnóstico DPI/125% (28/12/2026)
+
+### Candidato e CI exata
+- **Windows Test Installer:** run `52209406006` (run number 181) — **success** em todos os passos, incluindo backend, sandbox, runtime Java, build Tauri, verificação do Setup/manifesto, inspeção do ZIP e upload.
+- **Moku commit fixado:** `bd2415e939e3d2d79940b1c1403158f703f13607`. Código funcional de diagnóstico: `eab0243603a816893db515044d75482d6d090f10`. Desktop Validation `52209405588` e Windows Rust Validation `52209405626` — ambos **success** no SHA exato do build.
+- **Tsunagu commit fixado:** `1221c4ecd3419a9b5e22b29a2fa5c9a6e38f891d`. PR CI `52209012253` — **success** no mesmo SHA, com backend build/vet/test, cross-compile Windows/macOS/Linux amd64/arm64 e sandbox Gradle. A PR #1 continua aberta como draft, sem merge.
+
+### Artefato verificado
+- Artifact Actions ID: `18015939168`; nome `Moku-Test-Windows-x64-bd2415e939e3d2d79940b1c1403158f703f13607`; **124.812.997 bytes**; expira em **11/01/2027 às 02:45 UTC**.
+- ZIP contém exatamente três arquivos: `Moku-Test_0.16.0_x64-setup.exe` (**125.076.318 bytes**), `BUILD-MANIFEST.txt` (**619 bytes**) e sidecar `Moku-Test_0.16.0_x64-setup.exe.sha256` (**98 bytes**). Teste de integridade do ZIP passou; nenhum extra ou diretório aninhado.
+- SHA-256 do Setup: `f65004ea8c897f9695bfb2c709adfe3be56b9f5bcac0c2a7f65a08705b45849a` — recalculado após extração, igual ao manifesto e sidecar.
+- SHA-256 do ZIP: `a5cf302af6e27ab1af8d93a3bb2dce124f3dcb2fcd45194111608d092ed4b9bd`. O Setup foi reconhecido como PE Windows GUI / NSIS.
+- Manifesto confirma Moku `bd2415e939e3d2d79940b1c1403158f703f13607`, Moku Desktop `52209405588`, Moku Rust `52209405626`, Tsunagu `1221c4ecd3419a9b5e22b29a2fa5c9a6e38f891d` e Tsunagu PR CI `52209012253`.
+- Isto valida a compilação e integridade do pacote; não valida a instalação/execução no Windows. Instalar apenas no perfil isolado Moku Test, preservando Moku normal e os dados originais do Suwayomi.
+
+### Validação manual pendente
+- Home/READY; se a Home falhar, obter Backend Log com `display_context` no mesmo evento e Performance JSON da mesma sessão.
+- Pré-carga: logs e arquivos físicos reais das capas; separar sucessos, falhas de origem, ausência de candidato e pendências.
+- Biblioteca fria/quente, ordenação e scroll, com telemetria de display/scale schemaVersion 3.
+- Manga Ball PT-BR e X Comic PT-BR: capítulos e imagens reais, não apenas labels.
+- O posicionamento do capítulo, seek e Chapter Picker está corrigido e encerrado; não é parte desta bateria.
