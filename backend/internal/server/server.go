@@ -569,34 +569,42 @@ func Start(opts Options) (*Server, error) {
 	}
 	s.URL = "http://" + net.JoinHostPort(readyHost, readyPort)
 
-	// When metadata backfill is enabled, finish discovering and queueing its
-	// saved-library cover candidates before the initial cover cache is considered
-	// ready. Otherwise later AniList results could arrive after the UI opened.
+	// The initial cover cache is prepared before the UI connects. Metadata
+	// backfill is deliberately not part of this critical path: it can perform
+	// sequential provider searches across the whole library and take minutes.
+	// Existing metadata-link covers are included in the scan below; covers
+	// discovered later are queued by Manager.applyCandidate after each commit.
+	coverWarmup.Start(life)
 	if cfg.MetadataBackfill {
-		metadataStarted := time.Now()
-		metadataMgr.EnrichLibrary(life)
-		log.Printf("metadata_backfill_startup duration_ms=%d", time.Since(metadataStarted).Milliseconds())
+		s.goBG(func() {
+			metadataStarted := time.Now()
+			metadataMgr.EnrichLibrary(life)
+			log.Printf("metadata_backfill_background duration_ms=%d", time.Since(metadataStarted).Milliseconds())
+		})
 	}
 
-	// Start the initial cover scan only after metadata enrichment has finished.
-	// Otherwise the one-time scan can race ahead of newly discovered metadata
-	// cover URLs and declare readiness without ever queueing those candidates.
-	coverWarmup.Start(life)
-
-	// Moku's desktop shell should not show a cold library and progressively
-	// populate it while the user scrolls. Do not publish server readiness until
-	// the saved-cover scan and all bounded retries have drained. Individual
-	// permanent upstream failures are reported as partial, never as complete.
+	// Do not hold the desktop startup forever when a remote cover host is slow
+	// or unavailable. After three minutes, publish readiness with an explicit
+	// partial status while the same bounded workers continue warming the queue
+	// under the server lifetime context.
 	warmupStarted := time.Now()
-	warmupErr := coverWarmup.WaitInitial(life)
+	warmupWaitCtx, cancelWarmupWait := context.WithTimeout(life, 3*time.Minute)
+	warmupErr := coverWarmup.WaitInitial(warmupWaitCtx)
+	cancelWarmupWait()
 	queued, warmed, failed, pending, missing := coverWarmup.Stats()
 	if warmupErr != nil {
-		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d error=%v",
-			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing, warmupErr)
 		if life.Err() != nil {
+			log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d error=%v",
+				time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing, warmupErr)
 			return nil, life.Err()
 		}
-		return nil, fmt.Errorf("prepare saved library covers before server readiness: %w", warmupErr)
+		if !errors.Is(warmupErr, context.DeadlineExceeded) {
+			log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d error=%v",
+				time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing, warmupErr)
+			return nil, fmt.Errorf("prepare saved library covers before server readiness: %w", warmupErr)
+		}
+		log.Printf("cover_warmup_startup status=partial reason=startup-deadline duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d background_warmup=continuing",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing)
 	} else if failed > 0 || pending > 0 || missing > 0 {
 		log.Printf("cover_warmup_startup status=partial duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d",
 			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing)

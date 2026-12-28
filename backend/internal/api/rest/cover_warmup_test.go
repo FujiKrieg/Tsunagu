@@ -253,6 +253,86 @@ func TestBackupImportQueuesSavedCoverCandidates(t *testing.T) {
 }
 
 
+func TestCoverWarmupWaitDeadlineDoesNotStopBackgroundWorkers(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (media_id INTEGER NOT NULL, cover_url TEXT);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/one.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &blockingCoverWarmer{
+		started: make(chan int64, 1),
+		release: make(chan struct{}, 1),
+	}
+	warmup := NewCoverWarmup(db, fake, 1)
+	lifeCtx, cancelLife := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		select {
+		case fake.release <- struct{}{}:
+		default:
+		}
+		cancelLife()
+		warmup.Wait()
+	})
+	warmup.Start(lifeCtx)
+
+	select {
+	case id := <-fake.started:
+		if id != 1 {
+			t.Fatalf("started media ID = %d, want 1", id)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cover worker did not start")
+	}
+
+	waitCtx, cancelWait := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancelWait()
+	if err := warmup.WaitInitial(waitCtx); err != context.DeadlineExceeded {
+		t.Fatalf("WaitInitial error = %v, want deadline exceeded", err)
+	}
+	_, _, _, pending, _ := warmup.Stats()
+	if pending != 1 {
+		t.Fatalf("pending after startup wait deadline = %d, want 1", pending)
+	}
+
+	// Releasing the in-flight request must still drain the queue: the startup
+	// wait context is independent from the server lifetime context used by workers.
+	fake.release <- struct{}{}
+	completeCtx, cancelComplete := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancelComplete()
+	if err := warmup.WaitInitial(completeCtx); err != nil {
+		t.Fatalf("background warmup did not finish after the startup wait expired: %v", err)
+	}
+	queued, warmed, failed, pending, missing := warmup.Stats()
+	if queued != 1 || warmed != 1 || failed != 0 || pending != 0 || missing != 0 {
+		t.Fatalf("warmup stats after background completion = queued:%d warmed:%d failed:%d pending:%d missing:%d; want 1/1/0/0/0",
+			queued, warmed, failed, pending, missing)
+	}
+}
+
 func TestCoverWarmupWaitInitialWaitsForScanAndEveryAttempt(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
