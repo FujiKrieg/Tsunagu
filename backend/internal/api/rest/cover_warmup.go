@@ -68,10 +68,11 @@ type CoverWarmup struct {
 	initialScanOnce  sync.Once
 	initialScanDone  chan struct{}
 	initialScanErr   error
-	queued           int
-	warmed           int
-	failed           int
-	wg               sync.WaitGroup
+	queued            int
+	warmed            int
+	failed            int
+	missingCandidates int
+	wg                sync.WaitGroup
 }
 
 func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmup {
