@@ -24,6 +24,7 @@ import (
 	"tsunagu/backend/internal/image"
 	"tsunagu/backend/internal/netguard"
 	"tsunagu/backend/internal/sandbox"
+	syncpkg "tsunagu/backend/internal/sync"
 )
 
 type coverCandidate struct {
@@ -319,7 +320,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if ext, extErr := h.Q.GetExtension(ctx, entry.ExtensionID.Int64); extErr == nil {
 			for _, candidate := range sandboxCandidates {
 				started := time.Now()
-				p, sbErr := h.fetchViaSandbox(ctx, strconv.FormatInt(ext.ID, 10), candidate.url, destName)
+				p, sbErr := h.fetchViaSandbox(ctx, syncpkg.RuntimeExtensionBaseID(ext), candidate.url, destName)
 				logCoverCandidatePerf(entryID, candidate, time.Since(started), sbErr)
 				if sbErr == nil {
 					localPath = p
