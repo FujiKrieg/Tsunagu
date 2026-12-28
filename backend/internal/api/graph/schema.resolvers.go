@@ -1756,7 +1756,11 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 			item := toExtension(ext, r.MediaDir)
 			item.ID = graphExtensionVariantID(ext, variant.SourceID)
 			item.Lang = variant.Lang
-			item.DisplayName = extensionDisplayName(ext.Name, variant.Lang)
+			variantName := strings.TrimSpace(variant.Name)
+			if variantName != "" {
+				item.Name = variantName
+			}
+			item.DisplayName = extensionDisplayName(item.Name, variant.Lang)
 			item.SupportsLatest = variant.SupportsLatest
 			item.BaseURL = nonEmptyPtr(variant.BaseUrl)
 			out = append(out, item)
@@ -1796,21 +1800,32 @@ func (r *queryResolver) hydrateInstalledExtensionVariants(ctx context.Context, e
 		byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
 	}
 
+	requestOwners := make(map[string]sqlcgen.Extension, len(exts))
 	requests := make([]*sandboxv1.ExtensionToLoad, 0, len(exts))
 	for _, ext := range exts {
 		runtimeID := syncpkg.RuntimeExtensionBaseID(ext)
-		if runtimeID == "" || len(byRuntimeID[runtimeID]) > 0 || !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
+		if runtimeID == "" {
 			continue
 		}
+		if variants := byRuntimeID[runtimeID]; len(variants) > 0 {
+			// Preserve extensions that were already loaded by an active feature.
+			r.Sy.PersistExtensionVariants(ctx, ext, variants)
+			continue
+		}
+		if !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
+			continue
+		}
+		requestOwners[runtimeID] = ext
 		requests = append(requests, &sandboxv1.ExtensionToLoad{
 			ExtensionId: runtimeID,
-			JarPath: ext.JarPath.String,
+			JarPath:     ext.JarPath.String,
 			ContentType: sandbox.ContentTypeToProto(ext.ContentType),
-			Lang: ext.Lang,
+			Lang:        ext.Lang,
 		})
 	}
-	// Keep each request under the sandbox RPC deadline while matching its own
-	// eight-way extension loading concurrency.
+	// Inspect in small batches and immediately unload inspection-only JARs after
+	// persisting their Source.id/lang. Browse needs the catalogue, not every APK's
+	// classloader resident in the JVM; actual source operations lazily reload one.
 	const batchSize = 8
 	for start := 0; start < len(requests); start += batchSize {
 		end := min(start+batchSize, len(requests))
@@ -1818,23 +1833,25 @@ func (r *queryResolver) hydrateInstalledExtensionVariants(ctx context.Context, e
 		if loadErr != nil {
 			return fmt.Errorf("load installed extension source metadata (batch %d): %w", start/batchSize+1, loadErr)
 		}
+		variantsByRuntimeID := make(map[string][]*sandboxv1.Extension)
 		for _, source := range batch.GetExtensions() {
 			if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
 				continue
 			}
-			byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
+			variantsByRuntimeID[source.GetId()] = append(variantsByRuntimeID[source.GetId()], source)
 		}
-	}
-	for _, ext := range exts {
-		runtimeID := syncpkg.RuntimeExtensionBaseID(ext)
-		variants := byRuntimeID[runtimeID]
-		if len(variants) == 0 {
-			if ext.JarPath.Valid && strings.TrimSpace(ext.JarPath.String) != "" {
-				log.Printf("installed extension source metadata unavailable extension_id=%d package=%q; omitting unverified language label", ext.ID, ext.PackageName)
+		for _, request := range requests[start:end] {
+			runtimeID := request.GetExtensionId()
+			if variants := variantsByRuntimeID[runtimeID]; len(variants) > 0 {
+				r.Sy.PersistExtensionVariants(ctx, requestOwners[runtimeID], variants)
+				if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
+					log.Printf("installed extension metadata inspection unload extension_id=%d error=%v", requestOwners[runtimeID].ID, unloadErr)
+				}
+			} else {
+				log.Printf("installed extension source metadata unavailable extension_id=%d package=%q; omitting unverified language label",
+					requestOwners[runtimeID].ID, requestOwners[runtimeID].PackageName)
 			}
-			continue
 		}
-		r.Sy.PersistExtensionVariants(ctx, ext, variants)
 	}
 	return nil
 }
