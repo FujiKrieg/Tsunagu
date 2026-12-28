@@ -206,10 +206,12 @@ func TestInstalledExtensionsExposeRuntimeLanguageVariantsWithExactSourceIDs(t *t
 	for _, item := range installed {
 		byID[item.ID] = item
 	}
-	english := byID["1@11001"]
+	// The preferred source preserves the pre-existing row ID for compatibility;
+	// non-default language variants get their exact @Source.id suffix.
+	english := byID["1"]
 	portuguese := byID["1@22002"]
 	if english == nil || english.Lang != "en" {
-		t.Fatalf("English source entry = %+v; want ID 1@11001 with lang en", english)
+		t.Fatalf("English source entry = %+v; want compatibility ID 1 with lang en", english)
 	}
 	if portuguese == nil || portuguese.Lang != "pt-br" || portuguese.Name != "X Comic Português" {
 		t.Fatalf("Portuguese source entry = %+v; want ID 1@22002, pt-br, runtime Source.name", portuguese)
