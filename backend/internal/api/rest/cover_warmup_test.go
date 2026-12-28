@@ -359,7 +359,8 @@ func TestCoverWarmupRetriesTransientFailuresButNotPermanentMissingCovers(t *test
 		);
 		INSERT INTO media (id, added_at, cover_path)
 			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/retry.jpg'),
-			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/missing.jpg');
+			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/missing.jpg'),
+			       (3, CURRENT_TIMESTAMP, NULL);
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -387,10 +388,10 @@ func TestCoverWarmupRetriesTransientFailuresButNotPermanentMissingCovers(t *test
 	if permanentCalls != 1 {
 		t.Fatalf("permanent 404 media cover attempts = %d; want 1", permanentCalls)
 	}
-	queued, warmed, failed, pending := warmup.Stats()
-	if queued != 2 || warmed != 1 || failed != 1 || pending != 0 {
-		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d; want 2/1/1/0",
-			queued, warmed, failed, pending)
+	queued, warmed, failed, pending, missing := warmup.Stats()
+	if queued != 2 || warmed != 1 || failed != 1 || pending != 0 || missing != 1 {
+		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d missing_candidates:%d; want 2/1/1/0/1",
+			queued, warmed, failed, pending, missing)
 	}
 }
 

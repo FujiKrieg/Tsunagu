@@ -162,13 +162,13 @@ func (w *CoverWarmup) WaitInitial(ctx context.Context) error {
 
 // Stats returns aggregate counts for the startup log without exposing URLs or
 // media titles.
-func (w *CoverWarmup) Stats() (queued, warmed, failed, pending int) {
+func (w *CoverWarmup) Stats() (queued, warmed, failed, pending, missingCandidates int) {
 	if w == nil {
-		return 0, 0, 0, 0
+		return 0, 0, 0, 0, 0
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.queued, w.warmed, w.failed, len(w.pending)
+	return w.queued, w.warmed, w.failed, len(w.pending), w.missingCandidates
 }
 
 func (w *CoverWarmup) signalStateChanged() {
@@ -310,27 +310,27 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 	lastID := int64(0)
 	for {
 		rows, err := w.db.QueryContext(ctx, `
-			SELECT m.id
+			SELECT m.id,
+				CASE WHEN
+					COALESCE(m.cover_local_path, '') != ''
+					OR COALESCE(m.cover_override, '') != ''
+					OR COALESCE(m.cover_path, '') != ''
+					OR EXISTS (
+					  SELECT 1 FROM media_sources ms
+					  WHERE ms.media_id = m.id
+					    AND ms.kind = 'extension'
+					    AND ms.priority = 0
+					    AND COALESCE(ms.cover_url, '') != ''
+					)
+					OR EXISTS (
+					  SELECT 1 FROM metadata_links ml
+					  WHERE ml.media_id = m.id
+					    AND COALESCE(ml.cover_url, '') != ''
+					)
+				THEN 1 ELSE 0 END AS has_cover_candidate
 			FROM media m
 			WHERE m.id > ?
 			  AND m.added_at IS NOT NULL
-			  AND (
-			    COALESCE(m.cover_local_path, '') != ''
-			    OR COALESCE(m.cover_override, '') != ''
-			    OR COALESCE(m.cover_path, '') != ''
-			    OR EXISTS (
-			      SELECT 1 FROM media_sources ms
-			      WHERE ms.media_id = m.id
-			        AND ms.kind = 'extension'
-			        AND ms.priority = 0
-			        AND COALESCE(ms.cover_url, '') != ''
-			    )
-			    OR EXISTS (
-			      SELECT 1 FROM metadata_links ml
-			      WHERE ml.media_id = m.id
-			        AND COALESCE(ml.cover_url, '') != ''
-			    )
-			  )
 			ORDER BY m.id
 			LIMIT ?
 		`, lastID, coverWarmupBatch)
@@ -342,16 +342,22 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 			return
 		}
 
-		ids := make([]int64, 0, coverWarmupBatch)
+		type candidate struct {
+			id int64
+			hasCover bool
+		}
+		batch := make([]candidate, 0, coverWarmupBatch)
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
+			var item candidate
+			var available int
+			if err := rows.Scan(&item.id, &available); err != nil {
 				_ = rows.Close()
 				log.Printf("cover_warmup startup scan failed: %v", err)
 				scanErr = err
 				return
 			}
-			ids = append(ids, id)
+			item.hasCover = available != 0
+			batch = append(batch, item)
 		}
 		rowsErr := rows.Err()
 		_ = rows.Close()
@@ -360,17 +366,24 @@ func (w *CoverWarmup) preload(ctx context.Context) {
 			scanErr = rowsErr
 			return
 		}
-		if len(ids) == 0 {
+		if len(batch) == 0 {
 			return
 		}
-		for _, id := range ids {
+		for _, item := range batch {
 			if ctx.Err() != nil {
 				return
 			}
-			w.Queue(id)
-			lastID = id
+			if item.hasCover {
+				w.Queue(item.id)
+			} else {
+				w.mu.Lock()
+				w.missingCandidates++
+				w.mu.Unlock()
+				log.Printf("cover_warmup media_id=%d status=missing-candidate", item.id)
+			}
+			lastID = item.id
 		}
-		if len(ids) < coverWarmupBatch {
+		if len(batch) < coverWarmupBatch {
 			return
 		}
 	}

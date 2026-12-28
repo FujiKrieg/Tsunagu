@@ -589,20 +589,20 @@ func Start(opts Options) (*Server, error) {
 	// permanent upstream failures are reported as partial, never as complete.
 	warmupStarted := time.Now()
 	warmupErr := coverWarmup.WaitInitial(life)
-	queued, warmed, failed, pending := coverWarmup.Stats()
+	queued, warmed, failed, pending, missing := coverWarmup.Stats()
 	if warmupErr != nil {
-		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d error=%v",
-			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, warmupErr)
+		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d error=%v",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing, warmupErr)
 		if life.Err() != nil {
 			return nil, life.Err()
 		}
 		return nil, fmt.Errorf("prepare saved library covers before server readiness: %w", warmupErr)
-	} else if failed > 0 || pending > 0 {
-		log.Printf("cover_warmup_startup status=partial duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
-			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
+	} else if failed > 0 || pending > 0 || missing > 0 {
+		log.Printf("cover_warmup_startup status=partial duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing)
 	} else {
-		log.Printf("cover_warmup_startup status=complete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
-			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
+		log.Printf("cover_warmup_startup status=complete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d missing_candidates=%d",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, missing)
 	}
 
 	go func() {
