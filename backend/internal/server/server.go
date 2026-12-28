@@ -470,9 +470,6 @@ func Start(opts Options) (*Server, error) {
 	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 4)
 	metadataMgr.SetCoverWarmer(coverWarmup)
 	coverWarmup.Start(life)
-	if cfg.MetadataBackfill {
-		s.goBG(func() { metadataMgr.EnrichLibrary(life) })
-	}
 	mux.Handle("/proxy/cover/", coverHandler)
 	remoteImg := &rest.RemoteCoverProxyHandler{CoverCacheDir: filepath.Join(absMediaDir, "covers", "remote")}
 	mux.Handle("/proxy/cover/remote/", remoteImg)
@@ -572,6 +569,15 @@ func Start(opts Options) (*Server, error) {
 		readyHost = "127.0.0.1"
 	}
 	s.URL = "http://" + net.JoinHostPort(readyHost, readyPort)
+
+	// When metadata backfill is enabled, finish discovering and queueing its
+	// saved-library cover candidates before the initial cover cache is considered
+	// ready. Otherwise later AniList results could arrive after the UI opened.
+	if cfg.MetadataBackfill {
+		metadataStarted := time.Now()
+		metadataMgr.EnrichLibrary(life)
+		log.Printf("metadata_backfill_startup duration_ms=%d", time.Since(metadataStarted).Milliseconds())
+	}
 
 	// Moku's desktop shell should not show a cold library and progressively
 	// populate it while the user scrolls. Do not publish server readiness until
