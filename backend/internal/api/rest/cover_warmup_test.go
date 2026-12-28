@@ -300,10 +300,10 @@ func TestCoverWarmupWaitInitialWaitsForScanAndEveryAttempt(t *testing.T) {
 		t.Fatalf("WaitInitial returned before startup warmup drained: %v", err)
 	}
 
-	queued, warmed, failed, pending := warmup.Stats()
-	if queued != 3 || warmed != 3 || failed != 0 || pending != 0 {
-		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d; want 3/3/0/0",
-			queued, warmed, failed, pending)
+	queued, warmed, failed, pending, missing := warmup.Stats()
+	if queued != 3 || warmed != 3 || failed != 0 || pending != 0 || missing != 0 {
+		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d missing_candidates:%d; want 3/3/0/0/0",
+			queued, warmed, failed, pending, missing)
 	}
 }
 
