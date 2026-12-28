@@ -1801,3 +1801,16 @@ Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403
 - Biblioteca fria/quente, ordenação e scroll, com telemetria de display/scale schemaVersion 3.
 - Manga Ball PT-BR e X Comic PT-BR: capítulos e imagens reais, não apenas labels.
 - O posicionamento do capítulo, seek e Chapter Picker está corrigido e encerrado; não é parte desta bateria.
+
+
+## Diretriz estratégica permanente de continuidade — extensões e leitura (28/12/2026)
+
+O usuário definiu a fundação de extensões e leitura como prioridade funcional máxima do Moku + Tsunagu. A ordem de trabalho é: estabilizar repositórios/extensões e identidade de fontes; resolver variantes/idiomas (PT-BR, inglês e ALL conforme capacidades reais); provar o fluxo de leitura completo em fontes reais; garantir preservação/backup de obras mesmo quando extensão ou repositório estiver ausente; e fazer a ficha de uma obra reutilizar imediatamente a capa já carregada/cacheada na Biblioteca. Somente depois desse gate devem ser retomadas as melhorias complementares aprovadas e a paridade ampla com Suwayomi.
+
+A base conhecida como “#35” foi escolhida como referência para uma reconstrução controlada. Não presumir o que o rótulo identifica: localizar o commit/PR/build exato no histórico e registrar o SHA antes de agir. Não resetar a branch atual, reescrever histórico ou apagar trabalho já feito; preservar a branch atual e usar uma branch isolada se a reconstrução exigir.
+
+Casos de regressão reais: Xcomic PT-BR e Manga Ball PT-BR (nome exato: Manga Ball). A validação precisa chegar às páginas efetivamente entregues, não parar na presença do nome/idioma na interface. A identidade de repositório/extensão/fonte precisa sobreviver à desinstalação/ausência da extensão; origem sem prova fica explicitamente desconhecida, nunca adivinhada. A ausência da extensão não pode apagar a obra e seus dados locais preserváveis.
+
+Consulte docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md para os dois prompts atemporais de continuidade; consulte DOCUMENTATION_INDEX.md no repositório Moku para localizar todos os Markdown dos dois forks. O índice deve ser atualizado a cada criação/renomeação/remoção de Markdown. Os três prompts futuros de Cloud ficam planejados em sequência: auditoria completa do Suwayomi, leitura completa do código Moku/Tsunagu e correlação dos dois relatórios.
+
+Esta seção registra uma decisão estratégica duradoura, não o status momentâneo de uma build/CI. Sempre verificar commits, branches, artefatos, testes e código reais antes de declarar qualquer etapa concluída.
