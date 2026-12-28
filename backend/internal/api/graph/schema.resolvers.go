@@ -1731,7 +1731,14 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 	if err != nil {
 		return nil, err
 	}
-
+	if err := r.hydrateInstalledExtensionVariants(ctx, exts); err != nil {
+		return nil, err
+	}
+	// Hydration can change the compatibility/default language and Source ID.
+	exts, err = r.Sy.ListInstalledExtensions(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	out := make([]*model.Extension, 0, len(exts))
 	for _, ext := range exts {
@@ -1755,13 +1762,81 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 			out = append(out, item)
 			addedVariant = true
 		}
-		if !addedVariant && len(variants) == 0 {
-			// Keep legacy entries visible when no variant catalog exists. A catalog
-			// containing only unavailable variants must not advertise a stale source.
+		if !addedVariant && len(variants) == 0 && strings.EqualFold(ext.ContentType, "novel") {
+			// Novel plugins currently expose sourceId=0 and have no catalogue variant
+			// rows. Manga/anime extensions without runtime metadata must not be shown
+			// with a repository language that may route to a different Source.
 			out = append(out, toExtension(ext, r.MediaDir))
 		}
 	}
 	return out, nil
+}
+
+// hydrateInstalledExtensionVariants asks the sandbox for the Source objects
+// actually exported by every installed JAR. Repository indexes describe packages,
+// not the language selected by the extension factory; a PT-BR label attached to
+// the base runtime ID can otherwise route into an English Source.
+func (r *queryResolver) hydrateInstalledExtensionVariants(ctx context.Context, exts []sqlcgen.Extension) error {
+	if len(exts) == 0 || r.Sc == nil || r.Sy == nil {
+		return nil
+	}
+	client, err := r.Sc.Ensure(ctx)
+	if err != nil {
+		return fmt.Errorf("start extension runtime to identify installed source languages: %w", err)
+	}
+	loaded, err := client.ListLoadedExtensions(ctx)
+	if err != nil {
+		return fmt.Errorf("list loaded extension source variants: %w", err)
+	}
+	byRuntimeID := make(map[string][]*sandboxv1.Extension)
+	for _, source := range loaded.GetExtensions() {
+		if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
+			continue
+		}
+		byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
+	}
+
+	requests := make([]*sandboxv1.ExtensionToLoad, 0, len(exts))
+	for _, ext := range exts {
+		runtimeID := syncpkg.RuntimeExtensionBaseID(ext)
+		if runtimeID == "" || len(byRuntimeID[runtimeID]) > 0 || !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
+			continue
+		}
+		requests = append(requests, &sandboxv1.ExtensionToLoad{
+			ExtensionId: runtimeID,
+			JarPath: ext.JarPath.String,
+			ContentType: sandbox.ContentTypeToProto(ext.ContentType),
+			Lang: ext.Lang,
+		})
+	}
+	// Keep each request under the sandbox RPC deadline while matching its own
+	// eight-way extension loading concurrency.
+	const batchSize = 8
+	for start := 0; start < len(requests); start += batchSize {
+		end := min(start+batchSize, len(requests))
+		batch, loadErr := client.LoadExtensions(ctx, requests[start:end])
+		if loadErr != nil {
+			return fmt.Errorf("load installed extension source metadata (batch %d): %w", start/batchSize+1, loadErr)
+		}
+		for _, source := range batch.GetExtensions() {
+			if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
+				continue
+			}
+			byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
+		}
+	}
+	for _, ext := range exts {
+		runtimeID := syncpkg.RuntimeExtensionBaseID(ext)
+		variants := byRuntimeID[runtimeID]
+		if len(variants) == 0 {
+			if ext.JarPath.Valid && strings.TrimSpace(ext.JarPath.String) != "" {
+				log.Printf("installed extension source metadata unavailable extension_id=%d package=%q; omitting unverified language label", ext.ID, ext.PackageName)
+			}
+			continue
+		}
+		r.Sy.PersistExtensionVariants(ctx, ext, variants)
+	}
+	return nil
 }
 
 func (r *queryResolver) CloudflareSolver(ctx context.Context) (*model.CloudflareSolver, error) {

@@ -9,6 +9,7 @@ import (
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/repository"
+	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
 
 func TestExtensionSourceVariantAvailabilityIsScopedToLocalExtensionRow(t *testing.T) {
@@ -142,5 +143,66 @@ func TestLegacySourceDetailsRefreshOnlyForMissingVariantIdentity(t *testing.T) {
 	local.Kind = "local"
 	if legacySourceNeedsVariantDetailsRefresh(local, 22002, 11001) {
 		t.Fatal("local sources cannot be rebound to extension variants")
+	}
+}
+
+
+func TestPersistExtensionVariantsUsesRuntimeLanguageAsPreferredExtensionLanguage(t *testing.T) {
+	root := t.TempDir()
+	conn, err := db.Open(filepath.Join(root, "runtime-language.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	ctx := context.Background()
+	repoKey, err := repository.RepositoryIdentityKey("https://xcomic.invalid/index.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO repositories (id, index_url, name, repository_key)
+		VALUES (1, 'https://xcomic.invalid/index.json', 'X Comic', ?)
+	`, repoKey); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url)
+		VALUES (1, 1, 'eu.example.xcomic', 'X Comic', '1.0', 'manga', 'pt-br', 'https://xcomic.invalid/xcomic.apk')
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	q := sqlcgen.New(conn)
+	ext, err := q.GetExtension(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(conn, q, filepath.Join(root, "cache"), filepath.Join(root, "media"))
+	updated := s.PersistExtensionVariants(ctx, ext, []*sandboxv1.Extension{
+		{Id: RuntimeExtensionBaseID(ext), SourceId: 11001, Name: "X Comic", Lang: "en", SupportsLatest: true},
+		{Id: RuntimeExtensionBaseID(ext), SourceId: 22002, Name: "X Comic Português", Lang: "pt-BR", SupportsLatest: true},
+	})
+
+	if updated.Lang != "en" {
+		t.Fatalf("parent extension language = %q; want runtime-preferred language en", updated.Lang)
+	}
+	if updated.SourceID != 11001 {
+		t.Fatalf("preferred source ID = %d; want English runtime source 11001", updated.SourceID)
+	}
+	portuguese, err := q.GetExtensionSourceVariantByExtensionID(ctx, 1, 22002)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if portuguese.Lang != "pt-br" || portuguese.Name != "X Comic Português" || portuguese.IsPreferred {
+		t.Fatalf("Portuguese source metadata = lang:%q name:%q preferred:%v; want pt-br / source name / false",
+			portuguese.Lang, portuguese.Name, portuguese.IsPreferred)
+	}
+	english, err := q.GetExtensionSourceVariantByExtensionID(ctx, 1, 11001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if english.Lang != "en" || !english.IsPreferred {
+		t.Fatalf("English source metadata = lang:%q preferred:%v; want en / true", english.Lang, english.IsPreferred)
 	}
 }

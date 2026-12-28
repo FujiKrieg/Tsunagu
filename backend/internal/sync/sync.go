@@ -1115,12 +1115,16 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 		if source == nil || source.GetSourceId() == 0 {
 			continue
 		}
+		name := strings.TrimSpace(source.GetName())
+		if name == "" {
+			name = ext.Name
+		}
 		variant := sqlcgen.ExtensionSourceVariant{
 			PackageName:    ext.PackageName,
 			SourceID:       source.GetSourceId(),
 			ExtensionID:    sql.NullInt64{Int64: ext.ID, Valid: true},
-			Name:           ext.Name,
-			Lang:           source.GetLang(),
+			Name:           name,
+			Lang:           strings.ToLower(strings.TrimSpace(source.GetLang())),
 			IconUrl:        ext.IconUrl,
 			ContentType:    ext.ContentType,
 			SupportsLatest: source.GetSupportsLatest(),
@@ -1134,6 +1138,15 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 	}
 	preferred := loaded[preferredIndex]
 	if preferred != nil && preferred.GetSourceId() != 0 {
+		// The loaded Source object is authoritative for language; repository
+		// metadata describes the package and can disagree with its default source.
+		preferredLang := strings.ToLower(strings.TrimSpace(preferred.GetLang()))
+		if preferredLang != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE extensions SET lang = ? WHERE id = ?`, preferredLang, ext.ID); err != nil {
+				log.Printf("sync: setting preferred language for %s failed: %v", ext.PackageName, err)
+				return ext
+			}
+		}
 		if _, err := qtx.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{SourceID: preferred.GetSourceId(), ID: ext.ID}); err != nil {
 			log.Printf("sync: setting preferred source for %s failed: %v", ext.PackageName, err)
 			return ext
