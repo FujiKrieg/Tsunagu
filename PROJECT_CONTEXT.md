@@ -5370,3 +5370,38 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Escala do monitor do usuário: QHD com Windows em 125%. Manter separados o native platform scale factor, WebView devicePixelRatio, Moku uiZoom e visualViewport.scale. A dimensão física derivada de screen CSS é apenas uma estimativa explicitamente rotulada.
 - Seek, Chapter Picker e posicionamento do capítulo seguem encerrados e fora da lista de validação.
 - A PR Tsunagu #1 continua draft/open, sem merge. Perfil normal, main/upstreams e dados originais do Suwayomi permanecem intocados.
+
+
+## Estratégia aprovada — fundação de extensões e leitura antes das melhorias periféricas (28/12/2026)
+
+O usuário redefiniu a ordem estratégica do projeto. A prioridade funcional máxima é conseguir encontrar, abrir e ler obras corretamente. Antes de retomar polimento visual, melhorias secundárias ou paridade periférica, é necessário estabilizar extensões, repositórios, identidade das fontes, variantes de idioma e o fluxo real de leitura.
+
+### Base de reconstrução
+
+A direção aprovada é considerar a base conhecida como “#35” como referência para uma reconstrução controlada. Esse rótulo precisa ser resolvido pelo histórico Git/PR/Actions antes de qualquer uso: identificar exatamente qual commit ou artefato representa o marco e registrar o SHA. Não presumir que “#35” seja um número de PR, commit ou build sem prova. Preservar a branch e o histórico atuais; não fazer reset destrutivo, force-push ou apagar trabalho já realizado. Se necessário, criar branch isolada a partir da referência verificada.
+
+### Prioridades fundamentais
+
+1. Extensões e repositórios: instalação, atualização, remoção/arquivamento, descoberta, execução e seleção corretas.
+2. Identidade: extensão e fonte precisam ser identificadas sem colisão entre repositórios, inclusive quando packageName ou SourceID se repetem. Preservar proveniência das obras em banco, API, catálogo, sandbox, cache, preferências, Sync e backup.
+3. Idiomas: preferência PT-BR, depois inglês e ALL, conforme capacidades reais da extensão. Não confundir idioma da interface com idioma da fonte.
+4. Leitura real: pesquisar/navegar → abrir ficha → carregar capítulos → abrir capítulo → receber páginas reais → navegar e retomar progresso. Nome visível na UI não prova funcionamento.
+5. Backup: preservar obras mesmo quando a extensão ou o repositório de origem estiver ausente. Não apagar nem reassociar a origem por heurística; permitir relink explícito ou verificável quando a fonte retornar. Considerar limites do .tachibk e preservar o máximo suportado no backup próprio e snapshots SQLite.
+6. Capa: ao abrir a ficha de obra cuja capa já está carregada na Biblioteca, exibir imediatamente a imagem existente, reutilizando estado/cache e evitando uma segunda busca desnecessária.
+
+Casos de regressão nomeados pelo usuário: Xcomic PT-BR e Manga Ball PT-BR (nome exato “Manga Ball”). Generalizar as correções para o ecossistema de extensões, sem hardcode para esses exemplos.
+
+A ausência de extensão/repositório deve impedir operações que dependam da fonte remota, mas não deve apagar dados locais preserváveis da obra. “Obra preservada” e “fonte remota operacional” são estados distintos.
+
+### Depois da fundação
+
+Somente depois que os critérios de aceite do fluxo de leitura, identidade e backup forem demonstrados, recuperar as melhorias próprias aprovadas e fazer a auditoria ampla de paridade com Suwayomi. Não descartar recursos aprovados por ter escolhido uma base anterior. A ambiência derivada da capa continua restrita exclusivamente à Home.
+
+### Documentação de continuidade
+
+- Prompts atemporais de continuidade e retomada de melhorias: docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md.
+- Índice geral dos documentos Markdown dos dois repositórios: DOCUMENTATION_INDEX.md, mantido no Moku.
+- O índice lista os documentos do Moku e do Tsunagu e deve ser atualizado sempre que um Markdown for criado, renomeado ou removido em qualquer um dos forks.
+- A sequência futura dos três prompts de auditoria do Cloud é: (3) auditoria profunda do Suwayomi; (4) leitura integral do código Moku + Tsunagu; (5) correlação dos dois relatórios. Esses prompts não fazem parte da execução normal da frente atual.
+
+Esta decisão estratégica complementa os registros anteriores; não altera por si só o código, as branches, bancos, migrations ou estado de CI. O estado efetivo continua exigindo verificação no GitHub e em testes atuais.
