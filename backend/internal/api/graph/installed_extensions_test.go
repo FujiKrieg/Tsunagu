@@ -9,6 +9,7 @@ import (
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/api/graph/model"
 	"tsunagu/backend/internal/sandbox"
 	syncpkg "tsunagu/backend/internal/sync"
 )
