@@ -5,7 +5,7 @@
 
 ## Em uma frase
 
-Não estamos recomeçando. A consolidação integrada de inicialização, Home, variantes e capas já tem CI aprovada e um novo Setup Moku Test 0.16.0 foi produzido e verificado. O ciclo atual está no aceite manual focalizado de runtime e nas medições reais de Biblioteca/cache; não há pendência de implementação de seek ou Chapter Picker.
+Não estamos recomeçando. O Setup Moku Test 0.16.0 anterior foi produzido e verificado. Depois dele, foi incluída na branch uma instrumentação pontual para registrar a escala nativa de exibição, o DPR, o zoom interno e as dimensões do viewport; o novo código aguarda CI exata antes de outro Setup. Seek e Chapter Picker não são pendências.
 
 ## Repositórios e limites
 
@@ -49,11 +49,12 @@ Não apagar testes existentes, cache do leitor, carga preguiçosa, proteções c
 - CI exata PR `52200775978` passou (backend build/vet/test, cross-compile e Gradle sandbox). A PR #1 continua draft/open contra `main`; não fazer merge.
 
 ### Próximos passos exatos
-1. Instalar somente o Setup deste candidato no perfil isolado **Moku Test**. Confirmar READY e Home; se surgir HTTP 500 ou tela preta, copiar Performance JSON e Backend Log da mesma sessão.
-2. Antes de interpretar a Biblioteca, conferir `cover_warmup_startup`, arquivos de capa realmente presentes no cache e a distinção entre guardadas, falhadas, sem candidato e pendentes. Falhas 403/DNS/404/timeout da origem continuam falhas reais.
-3. Medir Biblioteca fria/quente, A–Z versus `latestUploaded` e scroll longo, guardando Performance JSON e Backend Log sincronizados. Comparar com os sinais antigos (hidratação dos 453 títulos ~5,5 s e loader LatestChapter ~10,1 s), sem pressupor que a correção já trouxe ganho.
-4. Validar Manga Ball PT-BR e X Comic PT-BR até as imagens reais de páginas: `extensionId@SourceID`, idioma/linha `MediaSource`, capítulos e conteúdo entregue. Labels da interface não bastam.
-5. Só abrir outra correção depois de identificar, com a captura correspondente, a camada que ainda falha. Não solicitar nova bateria ampla antes de analisar essas evidências.
+1. Aguardar Moku Desktop Validation e Windows Rust Validation no SHA `eab0243603a816893db515044d75482d6d090f10`; não usar sucesso de SHA anterior para validar este código.
+2. Depois dos dois gates verdes, atualizar deliberadamente o comentário do workflow Windows Test Installer e gerar um candidato novo, fixando Moku `eab0243603a816893db515044d75482d6d090f10` e Tsunagu `f999e0794b718ef658f280c821ab802b1fc1583b`. A CI exata aprovada do Tsunagu é PR `52200775978`.
+3. Instalar somente o novo Setup no perfil isolado **Moku Test**. Se a Home falhar, o Backend Log agora deve incluir `display_context` com scale factor nativo, DPR, uiZoom e viewport; conferir que esses valores permanecem separados. O scroll JSON passa para schemaVersion 3 e registra `platformScaleFactor`.
+4. No mesmo ciclo de runtime, conferir READY/Home, `cover_warmup_startup` e arquivos reais de capas; medir Biblioteca fria/quente e scroll longo com Performance JSON e Backend Log sincronizados.
+5. Validar Manga Ball PT-BR e X Comic PT-BR até as imagens reais de páginas: `extensionId@SourceID`, idioma/linha `MediaSource`, capítulos e conteúdo entregue. Só corrigir depois de identificar a camada que falha.
+
 
 O posicionamento do capítulo, seek e Chapter Picker estão encerrados e fora da lista de validação pendente; só reabrir com nova solicitação explícita ou regressão comprovada.
 
@@ -1765,3 +1766,14 @@ Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403
 - O manifesto fixa os mesmos SHAs de Moku/Tsunagu acima e aponta os runs exatos. Nenhum dado do perfil normal ou do Suwayomi foi acessado ou modificado nesta build.
 - **Aceite manual ainda pendente:** Home/READY; cobertura física e métricas do cache de capas; tempos reais de Biblioteca/scroll; conteúdo efetivamente PT-BR nas duas fontes. Seek e Chapter Picker não são pendências.
 - A documentação compartilhada deve continuar byte a byte idêntica nos dois forks. A PR Tsunagu #1 permanece draft/open e não pode ser mesclada.
+
+
+## Instrumentação de escala nativa para diagnóstico de layout — 28/12/2026
+
+- O problema de interpretação anterior foi corrigido: o ambiente de teste é monitor QHD com escala do Windows em **125%**. Escala do Windows, `uiZoom` do Moku e `devicePixelRatio` são medidas distintas; não inferir uma a partir da outra.
+- O comando Tauri `get_platform_ui_scale` já existia em `src-tauri/src/commands/system.rs` e já estava registrado no handler, mas o logger `src/hooks.client.ts` não o incluía nos eventos WebView/Home.
+- Novo commit Moku `eab0243603a816893db515044d75482d6d090f10`: `src/lib/core/displayDiagnostics.ts` formata `platformScaleFactor`, DPR, `uiZoom`, dimensões de screen, window, document e `visualViewport`, além de uma estimativa física identificada como estimativa. `hooks.client.ts` adiciona esse contexto ao `report_client_error` para erros WebView/boundary sem enviar URLs, títulos ou IDs.
+- O coletor da Biblioteca em `src/lib/core/performance/libraryScrollDiagnostics.ts` acrescenta `platformScaleFactor` sem confundir o valor com DPR/zoom e passa schemaVersion 2 → 3. `LibraryGrid.svelte` lê o fator nativo uma vez ao montar e inclui-o na sessão de scroll. Valor desconhecido permanece `null`, nunca é preenchido como 100% por suposição.
+- Testes adicionados para escala 1,25 (125%), DPR 1, `uiZoom` 1,25, estimativa física QHD 2560×1440, valores indisponíveis e valores não finitos.
+- CI exata do commit `eab0243603a816893db515044d75482d6d090f10` ainda está em andamento no momento desta atualização: Desktop run `52208842198` queued; Windows Rust run `52208842197` in_progress. Não considerar validado até ambos terminarem.
+- Nenhum Setup novo foi produzido ainda para esta instrumentação. O Setup já verificado `d42e405` permanece o último artefato, mas não contém os novos campos. Não pedir ao usuário para testar a captura de escala até gerar o candidato com CI exata aprovada.

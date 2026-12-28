@@ -5336,3 +5336,15 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Próxima atividade operacional: aceitar este Setup apenas no perfil isolado Moku Test; coletar Performance JSON e Backend Log na mesma sessão se Home/READY ou Biblioteca falhar; verificar arquivos de capa e métricas da pré-carga antes de mudar código; medir Biblioteca fria/quente e scroll; verificar páginas reais das duas fontes portuguesas.
 - O posicionamento do capítulo, seek e Chapter Picker está corrigido e encerrado. Não reabrir ou adicionar à lista de validação sem nova solicitação explícita ou regressão reproduzível.
 - O original do Suwayomi, o perfil Moku normal, upstreams, branches principais e PR draft do Tsunagu não foram alterados. PR #1 permanece aberta/draft, sem merge.
+
+
+## Diagnóstico de layout — escala nativa do Windows, DPR e uiZoom (28/12/2026)
+
+- Contexto operacional confirmado: monitor QHD com escala do Windows em 125%. A anotação antiga de 75% foi erro de interpretação e não deve ser repetida. Windows/platform scale factor, WebView `devicePixelRatio`, zoom interno `settings.uiZoom` e `visualViewport.scale` são dimensões separadas.
+- Auditoria: `src-tauri/src/commands/system.rs::get_platform_ui_scale` já consulta `tauri::Window::scale_factor()` e o comando já está registrado em `src-tauri/src/lib.rs`. O dado nativo existia, mas não era anexado aos logs de `window.error`, `svelte.boundary` ou `unhandledrejection`.
+- Commit Moku `eab0243603a816893db515044d75482d6d090f10` acrescenta `src/lib/core/displayDiagnostics.ts` com leitura segura do comando nativo e formatação de contexto display: platform scale factor/percentual, DPR, `uiZoom`, screen CSS, estimativa de dimensão física, dimensões disponíveis, window inner/outer, document e visualViewport. O valor de uiZoom só é declarado quando settings já terminou de carregar.
+- `src/hooks.client.ts` agrega esse contexto ao evento `report_client_error` para que a falha da Home possa ser correlacionada ao ambiente de layout em que ocorreu. A captura roda apenas em ocorrência de erro e não em loop de renderização/scroll.
+- `src/lib/core/performance/libraryScrollDiagnostics.ts` incorpora `platformScaleFactor` ao contexto de cada sessão, mantendo `uiZoom` e DPR separados. O schema do relatório de scroll sobe para versão 3. `LibraryGrid.svelte` lê o fator nativo uma vez no mount, fora do RAF de scroll; valor indisponível permanece `null`.
+- `displayDiagnostics.test.ts` cobre a combinação ilustrativa 1,25 de escala nativa, DPR 1, uiZoom 1,25 e monitor lógico 2048×1152 com estimativa física 2560×1440; também cobre ausência de escala, NaN/infinito e zoom inválido. `libraryScrollDiagnostics.test.ts` verifica persistência do fator nativo e `null` explícito.
+- CI do SHA `eab0243603a816893db515044d75482d6d090f10`: Moku Desktop `52208842198` ainda queued e Windows Rust `52208842197` in_progress no momento do registro. Não declarar os testes aprovados ainda.
+- Não gerar instalador até CI exata passar. O próximo build precisa incluir essa telemetria antes de qualquer novo teste manual de Home/scroll em QHD/Windows 125%.
