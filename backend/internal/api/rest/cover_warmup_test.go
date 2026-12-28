@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"database/sql"
+	"net/http"
 	"sync"
 	"testing"
 	"time"
@@ -303,5 +304,108 @@ func TestCoverWarmupWaitInitialWaitsForScanAndEveryAttempt(t *testing.T) {
 	if queued != 3 || warmed != 3 || failed != 0 || pending != 0 {
 		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d; want 3/3/0/0",
 			queued, warmed, failed, pending)
+	}
+}
+
+
+type retryingCoverWarmer struct {
+	mu sync.Mutex
+	calls map[int64]int
+}
+
+func (w *retryingCoverWarmer) Warm(ctx context.Context, id int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.calls == nil {
+		w.calls = make(map[int64]int)
+	}
+	w.calls[id]++
+	switch id {
+	case 1:
+		if w.calls[id] <= 2 {
+			return coverWarmupHTTPError{status: 502}
+		}
+	case 2:
+		return coverWarmupHTTPError{status: 404}
+	}
+	return nil
+}
+
+func TestCoverWarmupRetriesTransientFailuresButNotPermanentMissingCovers(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	defer db.Close()
+	if _, err := db.Exec(`
+		CREATE TABLE media (
+			id INTEGER PRIMARY KEY,
+			added_at TEXT,
+			cover_local_path TEXT,
+			cover_override TEXT,
+			cover_path TEXT
+		);
+		CREATE TABLE metadata_links (media_id INTEGER NOT NULL, cover_url TEXT);
+		CREATE TABLE media_sources (
+			id INTEGER PRIMARY KEY,
+			media_id INTEGER NOT NULL,
+			kind TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			cover_url TEXT
+		);
+		INSERT INTO media (id, added_at, cover_path)
+			VALUES (1, CURRENT_TIMESTAMP, 'https://covers.invalid/retry.jpg'),
+			       (2, CURRENT_TIMESTAMP, 'https://covers.invalid/missing.jpg');
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	fake := &retryingCoverWarmer{}
+	warmup := NewCoverWarmup(db, fake, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(func() {
+		cancel()
+		warmup.Wait()
+	})
+	warmup.Start(ctx)
+	waitCtx, waitCancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer waitCancel()
+	if err := warmup.WaitInitial(waitCtx); err != nil {
+		t.Fatalf("WaitInitial did not drain bounded retries: %v", err)
+	}
+
+	fake.mu.Lock()
+	retryCalls, permanentCalls := fake.calls[1], fake.calls[2]
+	fake.mu.Unlock()
+	if retryCalls != 3 {
+		t.Fatalf("transient media cover attempts = %d; want 3 (initial + 2 retries)", retryCalls)
+	}
+	if permanentCalls != 1 {
+		t.Fatalf("permanent 404 media cover attempts = %d; want 1", permanentCalls)
+	}
+	queued, warmed, failed, pending := warmup.Stats()
+	if queued != 2 || warmed != 1 || failed != 1 || pending != 0 {
+		t.Fatalf("warmup stats = queued:%d warmed:%d failed:%d pending:%d; want 2/1/1/0",
+			queued, warmed, failed, pending)
+	}
+}
+
+func TestCoverWarmupHTTPErrorRetryClassification(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusRequestTimeout: true,
+		http.StatusTooEarly: true,
+		http.StatusTooManyRequests: true,
+		http.StatusBadGateway: true,
+		http.StatusServiceUnavailable: true,
+		http.StatusNotFound: false,
+		http.StatusBadRequest: false,
+	} {
+		if got := (coverWarmupHTTPError{status: status}).Retryable(); got != want {
+			t.Errorf("HTTP %d retryable=%v; want %v", status, got, want)
+		}
 	}
 }

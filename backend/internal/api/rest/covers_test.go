@@ -344,3 +344,26 @@ func TestActiveMediaSourceCoverUsesOnlyTheActiveSource(t *testing.T) {
 		t.Fatalf("local source cover = %q, want no extension cover", none)
 	}
 }
+
+
+func TestCoverProxyFailureCacheCanBeClearedAfterWarmupSuccess(t *testing.T) {
+	h := &CoverProxyHandler{}
+	key := "42\\x00https://covers.invalid/42.jpg"
+	h.markFailed(key)
+	if !h.recentlyFailed(key) {
+		t.Fatal("failure cache did not retain the initial failure")
+	}
+	h.clearFailed(key)
+	if h.recentlyFailed(key) {
+		t.Fatal("successful warmup did not clear the stale failure marker")
+	}
+}
+
+func TestCoverWarmupRequestHasDedicatedContextMarker(t *testing.T) {
+	if isCoverWarmupRequest(context.Background()) {
+		t.Fatal("ordinary cover requests were marked as startup warmups")
+	}
+	if !isCoverWarmupRequest(withCoverWarmupRequest(context.Background())) {
+		t.Fatal("startup warmup context marker was not retained")
+	}
+}

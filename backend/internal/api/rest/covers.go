@@ -191,6 +191,12 @@ func (h *CoverProxyHandler) markFailed(key string) {
 	h.failed[key] = time.Now()
 }
 
+func (h *CoverProxyHandler) clearFailed(key string) {
+	h.failMu.Lock()
+	delete(h.failed, key)
+	h.failMu.Unlock()
+}
+
 func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	idStr := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/proxy/cover/"), "/")
@@ -283,7 +289,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		candidateURLs[i] = candidate.url
 	}
 	failKey := destName + "\x00" + strings.Join(candidateURLs, "\x00")
-	if h.recentlyFailed(failKey) {
+	if !isCoverWarmupRequest(ctx) && h.recentlyFailed(failKey) {
 		logCoverSourcePerf(entryID, "none", "recent_failure", started)
 		http.Error(w, "fetching cover failed", http.StatusBadGateway)
 		return
@@ -328,11 +334,14 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if localPath == "" {
 		logCoverSourcePerf(entryID, "none", "fetch_error", started)
 		log.Printf("cover %d: %v", entryID, fetchErr)
-		h.markFailed(failKey)
+		if !isCoverWarmupRequest(ctx) {
+			h.markFailed(failKey)
+		}
 		http.Error(w, "fetching cover failed", http.StatusBadGateway)
 		return
 	}
 
+	h.clearFailed(failKey)
 	if !original {
 		updated, persistErr := updateCoverLocalPathIfUnchanged(ctx, h.DB, entryID, localPath, sourceSnapshot)
 		if persistErr != nil {
@@ -601,6 +610,7 @@ func (h *CoverProxyHandler) Warm(ctx context.Context, mediaID int64) error {
 	if mediaID <= 0 {
 		return fmt.Errorf("invalid media ID %d", mediaID)
 	}
+	ctx = withCoverWarmupRequest(ctx)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
 		fmt.Sprintf("http://127.0.0.1/proxy/cover/%d", mediaID), nil)
 	if err != nil {
@@ -613,7 +623,7 @@ func (h *CoverProxyHandler) Warm(ctx context.Context, mediaID int64) error {
 		status = http.StatusOK
 	}
 	if status < http.StatusOK || status >= http.StatusMultipleChoices {
-		return fmt.Errorf("cover proxy returned HTTP %d", status)
+		return coverWarmupHTTPError{status: status}
 	}
 	return nil
 }

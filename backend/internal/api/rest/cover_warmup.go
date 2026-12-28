@@ -3,16 +3,44 @@ package rest
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
 )
 
 const (
-	coverWarmupWorkers = 4
-	coverWarmupBatch   = 128
-	coverWarmupTimeout = 45 * time.Second
+	coverWarmupWorkers     = 4
+	coverWarmupBatch       = 128
+	coverWarmupTimeout     = 45 * time.Second
+	coverWarmupMaxAttempts = 3
 )
+
+var coverWarmupRetryDelays = [...]time.Duration{250 * time.Millisecond, time.Second}
+
+type coverWarmupHTTPError struct {
+	status int
+}
+
+func (e coverWarmupHTTPError) Error() string {
+	return fmt.Sprintf("cover proxy returned HTTP %d", e.status)
+}
+
+func (e coverWarmupHTTPError) Retryable() bool {
+	return e.status == 408 || e.status == 425 || e.status == 429 || e.status >= 500
+}
+
+type coverWarmupContextKey struct{}
+
+func withCoverWarmupRequest(ctx context.Context) context.Context {
+	return context.WithValue(ctx, coverWarmupContextKey{}, true)
+}
+
+func isCoverWarmupRequest(ctx context.Context) bool {
+	value, _ := ctx.Value(coverWarmupContextKey{}).(bool)
+	return value
+}
 
 type coverWarmTarget interface {
 	Warm(context.Context, int64) error
@@ -64,7 +92,7 @@ func NewCoverWarmup(db *sql.DB, target coverWarmTarget, workers int) *CoverWarmu
 
 // Start launches bounded workers and scans every saved title with a known cover
 // candidate. Use WaitInitial to keep the UI closed until the startup scan and
-// every initial attempt have completed (or the caller's startup deadline expires).
+// its bounded retry policy have drained.
 func (w *CoverWarmup) Start(ctx context.Context) {
 	if w == nil || w.db == nil || w.target == nil {
 		return
@@ -96,10 +124,9 @@ func (w *CoverWarmup) Wait() {
 	}
 }
 
-// WaitInitial returns only after the startup scan has finished and every
-// title discovered by that scan has completed one warm attempt. Permanent
-// upstream failures count as completed attempts; they remain visible in logs
-// and can still be fetched lazily when the title is opened.
+// WaitInitial returns after the startup scan and all bounded retry attempts
+// have drained. Permanent upstream failures remain visible in Stats/logs and
+// are not reported as a complete local cache.
 func (w *CoverWarmup) WaitInitial(ctx context.Context) error {
 	if w == nil {
 		return nil
@@ -221,9 +248,32 @@ func (w *CoverWarmup) run(ctx context.Context) {
 		if !ok {
 			return
 		}
-		requestCtx, cancel := context.WithTimeout(ctx, coverWarmupTimeout)
-		err := w.target.Warm(requestCtx, mediaID)
-		cancel()
+		var err error
+		for attempt := 1; attempt <= coverWarmupMaxAttempts; attempt++ {
+			requestCtx, cancel := context.WithTimeout(ctx, coverWarmupTimeout)
+			err = w.target.Warm(requestCtx, mediaID)
+			cancel()
+			if err == nil {
+				break
+			}
+			var retryable interface{ Retryable() bool }
+			if attempt >= coverWarmupMaxAttempts || !errors.As(err, &retryable) || !retryable.Retryable() || ctx.Err() != nil {
+				break
+			}
+			delay := coverWarmupRetryDelays[min(attempt-1, len(coverWarmupRetryDelays)-1)]
+			log.Printf("cover_warmup media_id=%d status=retry attempt=%d next_attempt=%d", mediaID, attempt, attempt+1)
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				err = ctx.Err()
+			case <-timer.C:
+			}
+			if ctx.Err() != nil {
+				err = ctx.Err()
+				break
+			}
+		}
 		if err != nil {
 			log.Printf("cover_warmup media_id=%d status=error error=%v", mediaID, err)
 		} else {
