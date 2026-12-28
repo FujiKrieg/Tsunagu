@@ -1,18 +1,18 @@
 # Moku + Tsunagu — estado atual e próxima etapa
 
-**Atualizado:** 27/12/2026  
+**Atualizado:** 28/12/2026  
 **Finalidade:** este é o resumo de retomada rápida para uma nova conversa. Leia este arquivo antes dos READMEs e do `PROJECT_CONTEXT.md`. O histórico técnico detalhado continua no `PROJECT_CONTEXT.md`, nos arquivos de arquivo histórico e no plano de feedback do Moku.
 
 ## Em uma frase
 
-Não estamos recomeçando. Estamos entrando numa fase de consolidação: eliminar trabalho desnecessário comprovado, corrigir os P0 do leitor e da inicialização, medir o resultado no Windows e só depois expandir com upscale/tradução.
+Não estamos recomeçando. A consolidação integrada de inicialização, Home, variantes e capas já tem CI aprovada e um novo Setup Moku Test 0.16.0 foi produzido e verificado. O ciclo atual está no aceite manual focalizado de runtime e nas medições reais de Biblioteca/cache; não há pendência de implementação de seek ou Chapter Picker.
 
 ## Repositórios e limites
 
 | Repositório | Branch | Código funcional incluído no Setup atual |
 |---|---|---|
-| [mYagoSec/Moku](https://github.com/mYagoSec/Moku) | `work/windows-desktop` | `f2b41912f47acd9e371dd4776b9ac47252bd0bd0` |
-| [mYagoSec/Tsunagu](https://github.com/mYagoSec/Tsunagu) | `work/windows-desktop` | `06ba84901d3f42dbd79746e7759b8861eeb85400` |
+| [mYagoSec/Moku](https://github.com/mYagoSec/Moku) | `work/windows-desktop` | `d42e405d1bdd4695bde9b11b6cb15256d16ea286` |
+| [mYagoSec/Tsunagu](https://github.com/mYagoSec/Tsunagu) | `work/windows-desktop` | `f999e0794b718ef658f280c821ab802b1fc1583b` |
 
 **Regras:** não tocar em `main`, upstreams ou nos dados originais do Suwayomi. Tsunagu PR #1 continua aberta como draft e não pode ser mesclada. Moku Test é separado da instalação normal; builds Windows são Setup x64 isolados, sem Portable ZIP, tags ou releases.
 
@@ -28,39 +28,34 @@ A estratégia aprovada é **limpar primeiro, consolidar depois, expandir por úl
 2. **Leitura SQLite que abria transação `immediate`:** correção já implementada no Tsunagu. O lookup legado por packageName agora faz uma query limitada a dois registros, preserva erro para ambiguidades e hidrata `runtime_id`.
 3. **Scanner local/prune:** hoje lê paths de múltiplas tabelas e depois verifica o root local. Medir contagem e `prune_db_read_ms` primeiro; então filtrar com cuidado e preservar downloads comuns.
 4. **FlareSolverr always-ready:** Moku força `MOKU_AUTO_FLARESOLVERR=1`; Tsunagu já possui gestão demand-driven e timeout ocioso. Não alterar padrão até validar a primeira resolução Cloudflare. A configuração sempre pronta foi uma preferência operacional anterior para evitar desafios falhos.
-5. **Seek/Chapter Picker:** permanece bloqueador funcional e deve receber validação integrada, com cenários de clique/arraste, limites de capítulo, Long Strip e Double.
+5. **Leitor:** o posicionamento de capítulo, seek e Chapter Picker já estão corrigidos; não são tarefas nem gates pendentes deste ciclo.
 6. **Identidade de extensões:** ADR está parcialmente implementada, mas banco/API/sandbox/prefs/cookies/backup ainda não fecham o isolamento. Não fazer migration de produção nem ativar Sync V2 ainda.
 
 ### O que não remover
 
 Não apagar testes existentes, cache do leitor, carga preguiçosa, proteções contra resultados obsoletos, controle de concorrência, ou métricas úteis por parecerem complexos. A limpeza deve remover trabalho duplicado/adiantado ou simplificar caminho provadamente desnecessário, com testes.
 
-## Trabalho já iniciado nesta retomada
+## Estado atual do ciclo — 28/12/2026
 
 ### Moku
-
-- Commit `db1192e`: alterado `.github/workflows/windows-test-build.yml`. As propriedades de retry do Gradle agora são passadas por `GRADLE_OPTS`, evitando que PowerShell encaminhe `-D...` como nome de tarefa.
-- Run Moku Desktop Validation `51748820871`: **success**.
-- Windows Test Installer run `51748820870`: **em execução no último snapshot**. Verificar conclusão e logs; ainda não existe confirmação de Setup funcional ou artefato liberado.
+- Código funcional mais recente incluído no candidato: `00dc4027b0b75fac5c50a34d738aa9da26feaf1d`. A cadeia imediatamente anterior contém a recuperação instrumentada da Home, persistência e deduplicação dos diagnósticos, espera pelo READY do backend e pré-carga do snapshot completo da Biblioteca no connect.
+- Commit `d42e405d1bdd4695bde9b11b6cb15256d16ea286` muda somente o comentário de `.github/workflows/windows-test-build.yml` para disparar uma build integrada intencional; não altera código de runtime.
+- Moku Desktop Validation `52204509235` e Windows Rust Validation `52204509222` passaram no SHA exato `d42e405d1bdd4695bde9b11b6cb15256d16ea286`.
 
 ### Tsunagu
+- Branch fixada no candidato: `f999e0794b718ef658f280c821ab802b1fc1583b`. A pré-carga de capas faz a varredura e tenta drenar a fila por até três minutos; ao atingir o prazo, o servidor publica READY com estado parcial e mantém os workers ativos sob o contexto de vida do servidor.
+- Metadata backfill saiu do caminho crítico e passou a executar em background. A varredura inicial contabiliza títulos sem candidato conhecido, além de enfileiradas, guardadas, falhadas e pendentes.
+- A obtenção protegida da capa respeita o SourceID da fonte ativa; metadados de idioma das extensões são hidratados antes do READY, e falhas de verificação invalidam variantes antigas em vez de mostrá-las como confiáveis.
+- CI exata PR `52200775978` passou (backend build/vet/test, cross-compile e Gradle sandbox). A PR #1 continua draft/open contra `main`; não fazer merge.
 
-- Commit `78f1f5d` iniciou o lookup sem transação.
-- Commit `7713bbce` alinhou a projeção SQL com o código gerado.
-- Alterados `backend/internal/db/queries/extensions.sql`, `backend/internal/db/sqlcgen/extensions.sql.go`, `backend/internal/sync/sync.go` e `backend/internal/sync/extension_package_identity_test.go`.
-- Teste novo mantém uma transação de escrita ativa e verifica que o lookup somente leitura não espera pelo lock.
-- A CI do head final ainda precisa ser consultada. Não afirmar sucesso sem Actions verde.
+### Próximos passos exatos
+1. Instalar somente o Setup deste candidato no perfil isolado **Moku Test**. Confirmar READY e Home; se surgir HTTP 500 ou tela preta, copiar Performance JSON e Backend Log da mesma sessão.
+2. Antes de interpretar a Biblioteca, conferir `cover_warmup_startup`, arquivos de capa realmente presentes no cache e a distinção entre guardadas, falhadas, sem candidato e pendentes. Falhas 403/DNS/404/timeout da origem continuam falhas reais.
+3. Medir Biblioteca fria/quente, A–Z versus `latestUploaded` e scroll longo, guardando Performance JSON e Backend Log sincronizados. Comparar com os sinais antigos (hidratação dos 453 títulos ~5,5 s e loader LatestChapter ~10,1 s), sem pressupor que a correção já trouxe ganho.
+4. Validar Manga Ball PT-BR e X Comic PT-BR até as imagens reais de páginas: `extensionId@SourceID`, idioma/linha `MediaSource`, capítulos e conteúdo entregue. Labels da interface não bastam.
+5. Só abrir outra correção depois de identificar, com a captura correspondente, a camada que ainda falha. Não solicitar nova bateria ampla antes de analisar essas evidências.
 
-## Próximos passos exatos
-
-1. Consultar o resultado do Windows Test Installer run `51748820870` e a CI do Tsunagu head `7713bbce`; corrigir erros a partir dos logs.
-2. Conseguir um Setup Moku Test x64 isolado e verificar backend, JAR, JRE, identificador, hooks NSIS e artefato antes de qualquer teste manual.
-3. Registrar baseline fria/quente no Windows: primeiro conteúdo/capa da biblioteca, biblioteca completa, abertura e primeira página, seek, GraphQL p50/p95, CPU/RAM e disco em repouso.
-4. Implementar a busca lazy de `downloadFolderPath`, com testes, sem mudar semântica; medir.
-5. Auditar o prune local com os novos contadores já disponíveis e reduzir leitura só se a evidência justificar.
-6. Testar FlareSolverr demand-driven em extensão Cloudflare, mantendo a preferência atual até prova.
-7. Fechar P0 do leitor e então portar melhorias selecionadas de thumbnail/memória do upstream.
-8. Retomar identidade composta somente com protótipo de isolamento de preferências/cookies e aceitação ponta a ponta; backup V3 precisa suportar pacotes repetidos antes de liberar coexistência.
+O posicionamento do capítulo, seek e Chapter Picker estão encerrados e fora da lista de validação pendente; só reabrir com nova solicitação explícita ou regressão comprovada.
 
 ## Contexto técnico essencial
 
@@ -1748,7 +1743,7 @@ Instalar somente no perfil isolado Moku Test e conferir o comportamento real. Pr
 2. Log cover_warmup_startup, arquivos efetivos no cache de capas antes do scroll e recuperação quando a origem falhar.
 3. Biblioteca fria/quente, ordenação A–Z versus latestUploaded e scroll longo, guardando diagnósticos sincronizados para comparar o ganho real.
 4. Manga Ball PT-BR e X Comic PT-BR: idioma efetivo da linha MediaSource, extensionId@SourceID, capítulos/ordem e imagens reais das páginas.
-5. Seek e Chapter Picker no leitor; observar salto para slot errado, duplo seek, cancelamento e centralização do capítulo atual.
+
 
 Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403/DNS/404/timeout de servidores de imagem permanecem falhas reais, não "cache aquecido". Não testar por cima do perfil normal, não alterar o banco/dados originais do Suwayomi, não fazer merge e não publicar release.
 
@@ -1756,3 +1751,17 @@ Não interpretar a criação do Setup ou CI verde como aceite manual. Falhas 403
 
 - Moku branch HEAD af5546e3c79c37f0547183acc0c4f57c988f53aa: Desktop 52189394769 e Windows Rust 52189394768 — **success**.
 - Tsunagu branch HEAD 0149e148aca6ae04a28fed2648dc3bb2128a0ca8: PR CI 52189394384 ainda estava em andamento na última consulta; push duplicado cancelado pela regra de concorrência. A CI aprovada que alimentou o instalador é a PR 52187591786 para o SHA 30a32fa...
+
+
+## Handoff operacional — candidato integrado Moku Test 0.16.0 (28/12/2026)
+
+- **Workflow Windows Test Installer:** `52204509323` terminou **success** em todos os passos.
+- **Moku fixado:** `d42e405d1bdd4695bde9b11b6cb15256d16ea286`; Desktop CI `52204509235` e Windows Rust CI `52204509222`, ambos **success** nesse SHA.
+- **Tsunagu fixado:** `f999e0794b718ef658f280c821ab802b1fc1583b`; PR CI `52200775978` **success** no mesmo SHA, evento `pull_request`.
+- **Artefato Actions:** ID `18013842875`, nome `Moku-Test-Windows-x64-d42e405d1bdd4695bde9b11b6cb15256d16ea286`, 124.805.401 bytes; expira em 11/01/2027.
+- **Conteúdo ZIP verificado:** exatamente `Moku-Test_0.16.0_x64-setup.exe` (125.068.724 bytes), `BUILD-MANIFEST.txt` (619 bytes) e sidecar `.sha256` (98 bytes). ZIP íntegro; nenhum arquivo ou diretório extra.
+- **SHA-256 Setup:** `ec961b8b74b524859d75c6ac6d2d410d4086dee5892b5ba47eed1fae3d9b6349`; recalculado após extração e igual ao manifesto e ao sidecar.
+- **SHA-256 ZIP:** `9dec7d6ba1fc87559a3e6cf2e0fb99484b15cd9e01135a1e070502e496a83225`. O executável foi reconhecido como PE Windows GUI / NSIS. Isto confirma o pacote, não execução ou instalação no Windows.
+- O manifesto fixa os mesmos SHAs de Moku/Tsunagu acima e aponta os runs exatos. Nenhum dado do perfil normal ou do Suwayomi foi acessado ou modificado nesta build.
+- **Aceite manual ainda pendente:** Home/READY; cobertura física e métricas do cache de capas; tempos reais de Biblioteca/scroll; conteúdo efetivamente PT-BR nas duas fontes. Seek e Chapter Picker não são pendências.
+- A documentação compartilhada deve continuar byte a byte idêntica nos dois forks. A PR Tsunagu #1 permanece draft/open e não pode ser mesclada.
