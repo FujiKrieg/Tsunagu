@@ -769,8 +769,9 @@ class ExtensionServiceImpl(
     private fun toExtensionProto(ext: LoadedExtension): Sandbox.Extension =
         Sandbox.Extension.newBuilder()
             .setId(ext.runtimeId)
-            // Keep the APK-declared package visible as metadata; it is not the RPC identity.
-            .setName(ext.packageName)
+            // The name and language describe this exact Source variant, not the APK package.
+            // The runtime ID remains the stable local extension identity used by RPC routing.
+            .setName(extensionName(ext.source) ?: ext.packageName)
             .setContentType(toContentTypeProto(ext.contentType))
             .setLang(extensionLang(ext.source))
             .setSupportsLatest(extensionSupportsLatest(ext.source))
