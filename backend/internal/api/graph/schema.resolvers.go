@@ -1834,22 +1834,32 @@ func (r *queryResolver) hydrateInstalledExtensionVariants(ctx context.Context, e
 			return fmt.Errorf("load installed extension source metadata (batch %d): %w", start/batchSize+1, loadErr)
 		}
 		variantsByRuntimeID := make(map[string][]*sandboxv1.Extension)
+		loadedRuntimeIDs := make(map[string]bool)
 		for _, source := range batch.GetExtensions() {
-			if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
+			if source == nil || source.GetId() == "" {
+				continue
+			}
+			loadedRuntimeIDs[source.GetId()] = true
+			if source.GetSourceId() <= 0 {
 				continue
 			}
 			variantsByRuntimeID[source.GetId()] = append(variantsByRuntimeID[source.GetId()], source)
 		}
 		for _, request := range requests[start:end] {
 			runtimeID := request.GetExtensionId()
-			if variants := variantsByRuntimeID[runtimeID]; len(variants) > 0 {
+			variants := variantsByRuntimeID[runtimeID]
+			if len(variants) > 0 {
 				r.Sy.PersistExtensionVariants(ctx, requestOwners[runtimeID], variants)
-				if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
-					log.Printf("installed extension metadata inspection unload extension_id=%d error=%v", requestOwners[runtimeID].ID, unloadErr)
-				}
 			} else {
 				log.Printf("installed extension source metadata unavailable extension_id=%d package=%q; omitting unverified language label",
 					requestOwners[runtimeID].ID, requestOwners[runtimeID].PackageName)
+			}
+			// Novel sources can have SourceID=0, but inspection still loaded their
+			// classloader. Unload any JAR returned by the RPC, not just manga variants.
+			if loadedRuntimeIDs[runtimeID] {
+				if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
+					log.Printf("installed extension metadata inspection unload extension_id=%d error=%v", requestOwners[runtimeID].ID, unloadErr)
+				}
 			}
 		}
 	}
