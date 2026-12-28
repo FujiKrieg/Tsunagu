@@ -1056,6 +1056,39 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 		byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
 	}
 
+	markUnavailable := func(ext sqlcgen.Extension, reason string) {
+		if _, markErr := s.q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); markErr != nil {
+			log.Printf("extension_source_variants_startup status=invalidate-error extension_id=%d package=%q error=%v",
+				ext.ID, ext.PackageName, markErr)
+		}
+		log.Printf("extension_source_variants_startup status=unavailable extension_id=%d package=%q reason=%s",
+			ext.ID, ext.PackageName, reason)
+	}
+	persistVerified := func(ext sqlcgen.Extension, variants []*sandboxv1.Extension) bool {
+		if len(variants) == 0 {
+			markUnavailable(ext, "no-runtime-sources")
+			return false
+		}
+		s.PersistExtensionVariants(ctx, ext, variants)
+		for _, source := range variants {
+			if source == nil || source.GetSourceId() <= 0 {
+				continue
+			}
+			saved, readErr := s.q.GetExtensionSourceVariantByExtensionID(ctx, ext.ID, source.GetSourceId())
+			wantName := strings.TrimSpace(source.GetName())
+			if wantName == "" {
+				wantName = ext.Name
+			}
+			if readErr != nil || !saved.Available ||
+				!strings.EqualFold(saved.Lang, strings.ToLower(strings.TrimSpace(source.GetLang()))) ||
+				saved.Name != wantName {
+					markUnavailable(ext, "runtime-source-persistence-failed")
+					return false
+			}
+		}
+		return true
+	}
+
 	var inspected, persisted, skipped, failed int
 	for _, ext := range exts {
 		if err := ctx.Err(); err != nil {
@@ -1064,17 +1097,22 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 		runtimeID := RuntimeExtensionBaseID(ext)
 		if runtimeID == "" {
 			skipped++
+			markUnavailable(ext, "invalid-runtime-extension-id")
 			continue
 		}
 		if variants := byRuntimeID[runtimeID]; len(variants) > 0 {
-			s.PersistExtensionVariants(ctx, ext, variants)
+			if persistVerified(ext, variants) {
 				persisted++
-				continue // already resident; do not unload a source used by another feature
+			} else {
+				failed++
+			}
+			continue // already resident; do not unload a source used by another feature
 		}
 		if !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
-			// Sideloads without a recorded JAR are indexed by the runtime itself and
-			// will be persisted by ExtensionLoaded when first loaded.
+			// Without a local JAR there is no safe way to verify catalog metadata.
+			// Sideloads will be hydrated by ExtensionLoaded when they are first loaded.
 			skipped++
+			markUnavailable(ext, "missing-local-extension-jar")
 			continue
 		}
 
@@ -1086,6 +1124,10 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 		}})
 		if loadErr != nil {
 			failed++
+			markUnavailable(ext, "runtime-load-failed")
+			if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
+				log.Printf("extension_source_variants_startup status=cleanup-error extension_id=%d error=%v", ext.ID, unloadErr)
+			}
 			log.Printf("extension_source_variants_startup status=error extension_id=%d package=%q error=%v",
 				ext.ID, ext.PackageName, loadErr)
 			continue
@@ -1102,14 +1144,13 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 				variants = append(variants, source)
 			}
 		}
-		if len(variants) > 0 {
-			s.PersistExtensionVariants(ctx, ext, variants)
+		if persistVerified(ext, variants) {
 			persisted++
 		} else {
-			skipped++
-			log.Printf("extension_source_variants_startup status=unavailable extension_id=%d package=%q reason=no-source-id",
-				ext.ID, ext.PackageName)
+			failed++
 		}
+		// Release the inspection-only classloader regardless of whether it
+		// exposed a Source.id or the DB write succeeded.
 		if wasLoaded {
 			if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
 				failed++
@@ -1127,49 +1168,6 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 	return nil
 }
 
-
-func (s *Syncer) PersistExtensionMeta(ctx context.Context, ext sqlcgen.Extension, loaded *sandboxv1.Extension) sqlcgen.Extension {
-	if loaded == nil {
-		return ext
-	}
-	if supportsLatest := loaded.GetSupportsLatest(); supportsLatest != ext.SupportsLatest {
-		updated, err := s.q.UpdateExtensionSupportsLatest(ctx, sqlcgen.UpdateExtensionSupportsLatestParams{
-			SupportsLatest: supportsLatest,
-			ID:             ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting supportsLatest for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
-	}
-	if baseURL := loaded.GetBaseUrl(); baseURL != "" && baseURL != ext.BaseUrl {
-		updated, err := s.q.UpdateExtensionBaseURL(ctx, sqlcgen.UpdateExtensionBaseURLParams{
-			BaseUrl: baseURL,
-			ID:      ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting baseUrl for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
-	}
-	if sourceID := loaded.GetSourceId(); sourceID != 0 && sourceID != ext.SourceID {
-		updated, err := s.q.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{
-			SourceID: sourceID,
-			ID:       ext.ID,
-		})
-		if err != nil {
-			log.Printf("sync: persisting sourceId for %s failed: %v", ext.PackageName, err)
-		} else {
-			ext = updated
-		}
-	}
-	return ext
-}
-
-// PersistExtensionVariants stores every source the extension factory registered. The
-// preferred (English when available) variant remains the compatibility default on extensions.
 func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) sqlcgen.Extension {
 	if len(loaded) == 0 {
 		return ext
