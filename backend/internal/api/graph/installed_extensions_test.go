@@ -138,3 +138,88 @@ func TestInstalledExtensionsAndResolverIgnoreUnavailableVariants(t *testing.T) {
 		t.Fatalf("preferred available variant resolution = %+v, %v", resolved, err)
 	}
 }
+
+
+func TestInstalledExtensionsExposeRuntimeLanguageVariantsWithExactSourceIDs(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	conn, err := db.Open(filepath.Join(dir, "xcomic-variants.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO repositories (id, index_url, name)
+		VALUES (1, 'https://xcomic.invalid/index.json', 'X Comic')
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO extensions
+			(id, repository_id, package_name, name, version, content_type, lang, apk_url, installed, enabled, source_id)
+		VALUES (1, 1, 'eu.example.xcomic', 'X Comic', '1.0', 'manga', 'en',
+		        'https://xcomic.invalid/xcomic.apk', TRUE, TRUE, 11001)
+	`); err != nil {
+		t.Fatal(err)
+	}
+
+	q := sqlcgen.New(conn)
+	variants := []sqlcgen.ExtensionSourceVariant{
+		{
+			PackageName: "eu.example.xcomic",
+			SourceID: 11001,
+			ExtensionID: sql.NullInt64{Int64: 1, Valid: true},
+			Name: "X Comic",
+			Lang: "en",
+			ContentType: "manga",
+			Available: true,
+			IsPreferred: true,
+		},
+		{
+			PackageName: "eu.example.xcomic",
+			SourceID: 22002,
+			ExtensionID: sql.NullInt64{Int64: 1, Valid: true},
+			Name: "X Comic Português",
+			Lang: "pt-br",
+			ContentType: "manga",
+			Available: true,
+			IsPreferred: false,
+		},
+	}
+	for _, variant := range variants {
+		if err := q.UpsertExtensionSourceVariant(ctx, variant); err != nil {
+			t.Fatalf("upsert runtime source variant %d: %v", variant.SourceID, err)
+		}
+	}
+
+	sy := syncpkg.New(conn, q, dir, dir)
+	resolver := &Resolver{Sy: sy, Q: q, MediaDir: dir}
+	installed, err := resolver.Query().InstalledExtensions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(installed) != 2 {
+		t.Fatalf("installed source variants = %+v; want separate EN and PT-BR entries", installed)
+	}
+	byID := make(map[string]*model.Extension, len(installed))
+	for _, item := range installed {
+		byID[item.ID] = item
+	}
+	english := byID["1@11001"]
+	portuguese := byID["1@22002"]
+	if english == nil || english.Lang != "en" {
+		t.Fatalf("English source entry = %+v; want ID 1@11001 with lang en", english)
+	}
+	if portuguese == nil || portuguese.Lang != "pt-br" || portuguese.Name != "X Comic Português" {
+		t.Fatalf("Portuguese source entry = %+v; want ID 1@22002, pt-br, runtime Source.name", portuguese)
+	}
+
+	resolved, err := resolver.resolveExtension(ctx, "1@22002")
+	if err != nil {
+		t.Fatalf("resolve explicit PT-BR source ID: %v", err)
+	}
+	if resolved.SourceID != 22002 || resolved.Lang != "pt-br" {
+		t.Fatalf("resolved PT-BR source = ID %d lang %q; want ID 22002 lang pt-br", resolved.SourceID, resolved.Lang)
+	}
+}
