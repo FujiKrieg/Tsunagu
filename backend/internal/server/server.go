@@ -552,20 +552,18 @@ func Start(opts Options) (*Server, error) {
 	s.URL = "http://" + net.JoinHostPort(readyHost, readyPort)
 
 	// Moku's desktop shell should not show a cold library and progressively
-	// populate it while the user scrolls. Wait for the initial saved-cover scan
-	// and all attempts before exposing the HTTP listener. Permanent upstream
-	// failures are counted and logged; they do not block startup indefinitely.
+	// populate it while the user scrolls. Do not publish server readiness until
+	// the saved-cover scan and all bounded retries have drained. Individual
+	// permanent upstream failures are reported as partial, never as complete.
 	warmupStarted := time.Now()
-	// Wait long enough to prewarm the whole imported library in the common case.
-// The Windows launcher has a 240-second readiness cap, leaving 60 seconds for
-// listener startup, the health check and process hand-off.
-	warmupCtx, cancelWarmup := context.WithTimeout(life, 180*time.Second)
-	warmupErr := coverWarmup.WaitInitial(warmupCtx)
-	cancelWarmup()
+	warmupErr := coverWarmup.WaitInitial(life)
 	queued, warmed, failed, pending := coverWarmup.Stats()
 	if warmupErr != nil {
 		log.Printf("cover_warmup_startup status=incomplete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d error=%v",
 			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending, warmupErr)
+	} else if failed > 0 || pending > 0 {
+		log.Printf("cover_warmup_startup status=partial duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
+			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
 	} else {
 		log.Printf("cover_warmup_startup status=complete duration_ms=%d queued=%d warmed=%d failed=%d pending=%d",
 			time.Since(warmupStarted).Milliseconds(), queued, warmed, failed, pending)
