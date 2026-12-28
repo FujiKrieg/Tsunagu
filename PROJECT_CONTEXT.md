@@ -5307,3 +5307,32 @@ As cópias de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` nos dois forks devem c
 - Moku Desktop run 52188890767 e Windows Rust run 52188890757: **success** no Moku SHA fixado. Tsunagu PR CI 52187591786: **success** no Tsunagu SHA fixado. A atualização documental mais recente do Moku (af5546e3c79c37f0547183acc0c4f57c988f53aa) também passou Desktop 52189394769 e Windows Rust 52189394768.
 - Estado de aceitação: build/artefato e checksums aprovados automaticamente e verificados; **não** há aprovação manual de runtime do usuário. O Tsunagu handoff documental mais recente 0149e148aca6ae04a28fed2648dc3bb2128a0ca8 aguardava CI PR 52189394384 na última consulta; o código funcional usado no Setup permanece o SHA aprovado 30a32fa...
 - O Setup foi disponibilizado em artefato de teste; não é release pública nem substitui o perfil normal. Aceite deve ser feito somente no Moku Test isolado, preservando banco/backup original do Suwayomi.
+
+
+## Candidato integrado Moku Test 0.16.0 — inicialização, Home, Biblioteca e capas (28/12/2026)
+
+### Moku — código e decisões
+- Branch `work/windows-desktop` HEAD: `d42e405d1bdd4695bde9b11b6cb15256d16ea286`. O commit `d42e405` altera apenas o comentário descritivo do workflow Windows Test Installer. O último commit funcional da cadeia incluída é `00dc4027b0b75fac5c50a34d738aa9da26feaf1d`.
+- `src/lib/state/boot.svelte.ts`: `onServerConnected()` importa o estado de histórico e Biblioteca em conjunto e conecta/hidrata ambos. `library.loadLibrary()` passa a carregar o snapshot no connect, não apenas quando `Library.svelte` monta. O `inFlight` compartilhado em `src/lib/state/library.svelte.ts` permite que o mount reaproveite a requisição ativa, evitando uma segunda leitura simultânea normal.
+- Home: `retryHomePanel()` atualiza os dados de apoio antes de liberar o boundary; erros de refresh e retry são encaminhados a `reportComponentBoundaryError`. `componentBoundaryDiagnostics.ts` mantém entradas locais limitadas e sanitiza credenciais, preservando caminho/stack útil do WebView. `BackendLog.svelte` deduplica entradas persistidas e pendentes.
+- `src-tauri/src/backend.rs`: o shell deixa de impor deadline arbitrário ao READY; aguarda o sinal do servidor ou a saída do processo. Isso é coerente com o limite parcial de startup do Tsunagu, mas exige validar o comportamento de READY no Windows real.
+- CI exata no Moku SHA `d42e405d1bdd4695bde9b11b6cb15256d16ea286`: Desktop `52204509235` **success**; Windows Rust `52204509222` **success**.
+
+### Tsunagu — código e decisões
+- Branch `work/windows-desktop` SHA `f999e0794b718ef658f280c821ab802b1fc1583b`; CI PR `52200775978` **success** em backend build/vet/test, cross-compile e sandbox Gradle.
+- `backend/internal/server/server.go`: a varredura de candidatos de capa começa antes do READY; espera inicial tem deadline independente de três minutos. Se expirar, publica `status=partial` e deixa os workers continuarem sob o lifetime context. Falha do contexto de vida ou erro de scan continua fail-closed; não rotula pendências como guardadas.
+- Metadata backfill foi movido para goroutine supervisionada com log `metadata_backfill_background`, removendo pesquisas sequenciais de provedores de toda a biblioteca do critical path. URLs de metadata já conhecidas entram no scan; novas capas descobertas depois são enfileiradas por `Manager.applyCandidate` após commit.
+- `backend/internal/api/rest/cover_warmup.go`: contadores `queued`, `warmed`, `failed`, `pending` e `missingCandidates`; a varredura por keyset lê lotes de 128 e detecta mídia salva sem candidato conhecido. Timeout de espera inicial não cancela as tentativas já em curso; teste `TestCoverWarmupWaitDeadlineDoesNotStopBackgroundWorkers` comprova a drenagem posterior.
+- A obtenção protegida da capa usa o `SourceID` da fonte ativa (`backend/internal/api/rest/covers.go`), em vez de buscar no runtime base ambíguo. O Tsunagu também hidrata/verifica variantes runtime antes do READY; quando metadados não podem ser verificados, marca variantes indisponíveis e evita exibir informação antiga como atual.
+- A espera inicial é limitada a 3 minutos; cada tentativa de capa tem timeout de 45 segundos, até quatro workers no servidor. Falhas de origem (403, DNS, 404, timeout) continuam falhas reais. Estado parcial não significa que todas as capas estão locais.
+
+### Build integrada e verificação do pacote
+- Windows Test Installer `52204509323` concluiu **success**.
+- Moku: `d42e405d1bdd4695bde9b11b6cb15256d16ea286` (Desktop `52204509235`, Rust `52204509222`); Tsunagu: `f999e0794b718ef658f280c821ab802b1fc1583b` (PR CI `52200775978`).
+- Artifact ID `18013842875`, 124.805.401 bytes; conteúdo exatamente Setup (125.068.724 bytes), `BUILD-MANIFEST.txt` (619 bytes) e sidecar (98 bytes). SHA-256 Setup `ec961b8b74b524859d75c6ac6d2d410d4086dee5892b5ba47eed1fae3d9b6349`; SHA-256 ZIP `9dec7d6ba1fc87559a3e6cf2e0fb99484b15cd9e01135a1e070502e496a83225`. ZIP integrity test passou; PE/NSIS reconhecido. Não houve execução real do instalador no Windows nesta etapa.
+- Limites de aceitação continuam separados: Home/READY, pré-carga e existência física das capas, latência real da Biblioteca e scroll, e conteúdo das páginas PT-BR de Manga Ball/X Comic. CI e benchmarks sintéticos não substituem runtime.
+
+### Continuidade e limites
+- Próxima atividade operacional: aceitar este Setup apenas no perfil isolado Moku Test; coletar Performance JSON e Backend Log na mesma sessão se Home/READY ou Biblioteca falhar; verificar arquivos de capa e métricas da pré-carga antes de mudar código; medir Biblioteca fria/quente e scroll; verificar páginas reais das duas fontes portuguesas.
+- O posicionamento do capítulo, seek e Chapter Picker está corrigido e encerrado. Não reabrir ou adicionar à lista de validação sem nova solicitação explícita ou regressão reproduzível.
+- O original do Suwayomi, o perfil Moku normal, upstreams, branches principais e PR draft do Tsunagu não foram alterados. PR #1 permanece aberta/draft, sem merge.
