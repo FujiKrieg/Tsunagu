@@ -469,7 +469,6 @@ func Start(opts Options) (*Server, error) {
 	coverHandler := &rest.CoverProxyHandler{Q: q, DB: conn, CoverCacheDir: filepath.Join(absMediaDir, "covers"), Sc: supervised}
 	coverWarmup := rest.NewCoverWarmup(conn, coverHandler, 4)
 	metadataMgr.SetCoverWarmer(coverWarmup)
-	coverWarmup.Start(life)
 	mux.Handle("/proxy/cover/", coverHandler)
 	remoteImg := &rest.RemoteCoverProxyHandler{CoverCacheDir: filepath.Join(absMediaDir, "covers", "remote")}
 	mux.Handle("/proxy/cover/remote/", remoteImg)
@@ -578,6 +577,11 @@ func Start(opts Options) (*Server, error) {
 		metadataMgr.EnrichLibrary(life)
 		log.Printf("metadata_backfill_startup duration_ms=%d", time.Since(metadataStarted).Milliseconds())
 	}
+
+	// Start the initial cover scan only after metadata enrichment has finished.
+	// Otherwise the one-time scan can race ahead of newly discovered metadata
+	// cover URLs and declare readiness without ever queueing those candidates.
+	coverWarmup.Start(life)
 
 	// Moku's desktop shell should not show a cold library and progressively
 	// populate it while the user scrolls. Do not publish server readiness until
