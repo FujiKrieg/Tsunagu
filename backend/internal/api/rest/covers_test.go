@@ -320,28 +320,28 @@ func TestReadCachedCoverPreservesSVGContentType(t *testing.T) {
 func TestActiveMediaSourceCoverUsesOnlyTheActiveSource(t *testing.T) {
 	db := openCoverSnapshotDB(t)
 	if _, err := db.Exec(`
-		INSERT INTO media_sources(media_id, kind, priority, cover_url)
+		INSERT INTO media_sources(media_id, kind, priority, cover_url, legacy_source_id)
 		VALUES
-			(1, 'extension', 0, 'https://covers.example/active.jpg'),
-			(1, 'extension', 1, 'https://covers.example/inactive.jpg'),
-			(2, 'local', 0, 'https://covers.example/local.jpg')
+			(1, 'extension', 0, 'https://covers.example/active.jpg', 22002),
+			(1, 'extension', 1, 'https://covers.example/inactive.jpg', 11001),
+			(2, 'local', 0, 'https://covers.example/local.jpg', NULL)
 	`); err != nil {
 		t.Fatal(err)
 	}
 
-	active, err := activeMediaSourceCover(context.Background(), db, 1)
+	active, sourceID, err := activeMediaSourceCover(context.Background(), db, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if active != "https://covers.example/active.jpg" {
-		t.Fatalf("active cover = %q, want the active extension source cover", active)
+	if active != "https://covers.example/active.jpg" || sourceID != 22002 {
+		t.Fatalf("active cover/source = %q/%d, want active cover and PT-BR Source.id 22002", active, sourceID)
 	}
-	none, err := activeMediaSourceCover(context.Background(), db, 2)
+	none, noSourceID, err := activeMediaSourceCover(context.Background(), db, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if none != "" {
-		t.Fatalf("local source cover = %q, want no extension cover", none)
+	if none != "" || noSourceID != 0 {
+		t.Fatalf("local source cover/ID = %q/%d, want no extension cover", none, noSourceID)
 	}
 }
 

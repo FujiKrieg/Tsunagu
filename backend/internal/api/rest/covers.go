@@ -243,9 +243,10 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		candidates = append(candidates, coverCandidate{kind: "media.cover_path", url: entry.CoverPath.String})
 	}
 	sourceCover := ""
+	activeSourceID := int64(0)
 	if h.DB != nil {
 		var err error
-		sourceCover, err = activeMediaSourceCover(ctx, h.DB, entryID)
+		sourceCover, activeSourceID, err = activeMediaSourceCover(ctx, h.DB, entryID)
 		if err != nil {
 			log.Printf("cover %d: read active source cover: %v", entryID, err)
 		} else if sourceCover != "" {
@@ -318,9 +319,13 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// still fall back to the source's sandbox client.
 	if localPath == "" && h.Sc != nil && entry.ExtensionID.Valid && len(sandboxCandidates) > 0 {
 		if ext, extErr := h.Q.GetExtension(ctx, entry.ExtensionID.Int64); extErr == nil {
+			runtimeExtensionID := syncpkg.RuntimeExtensionBaseID(ext)
+			if activeSourceID > 0 {
+				runtimeExtensionID = syncpkg.RuntimeExtensionIDForExtension(ext, activeSourceID)
+			}
 			for _, candidate := range sandboxCandidates {
 				started := time.Now()
-				p, sbErr := h.fetchViaSandbox(ctx, syncpkg.RuntimeExtensionBaseID(ext), candidate.url, destName)
+				p, sbErr := h.fetchViaSandbox(ctx, runtimeExtensionID, candidate.url, destName)
 				logCoverCandidatePerf(entryID, candidate, time.Since(started), sbErr)
 				if sbErr == nil {
 					localPath = p
@@ -630,16 +635,17 @@ func (h *CoverProxyHandler) Warm(ctx context.Context, mediaID int64) error {
 }
 
 
-// activeMediaSourceCover returns the cover URL belonging to the currently active
-// extension source. Older imported titles may have no media.cover_path or
-// metadata link, while the source row still carries the only durable candidate.
-func activeMediaSourceCover(ctx context.Context, database *sql.DB, mediaID int64) (string, error) {
+// activeMediaSourceCover returns both the cover URL and the exact legacy Source.id
+// belonging to the active extension source. Cloudflare fallback must use that same
+// variant, not merely the package's base runtime ID.
+func activeMediaSourceCover(ctx context.Context, database *sql.DB, mediaID int64) (string, int64, error) {
 	if database == nil {
-		return "", errors.New("cover database is unavailable")
+		return "", 0, errors.New("cover database is unavailable")
 	}
 	var cover sql.NullString
+	var sourceID sql.NullInt64
 	err := database.QueryRowContext(ctx, `
-		SELECT cover_url
+		SELECT cover_url, legacy_source_id
 		FROM media_sources
 		WHERE media_id = ?
 		  AND kind = 'extension'
@@ -648,12 +654,15 @@ func activeMediaSourceCover(ctx context.Context, database *sql.DB, mediaID int64
 		  AND cover_url != ''
 		ORDER BY id
 		LIMIT 1
-	`, mediaID).Scan(&cover)
+	`, mediaID).Scan(&cover, &sourceID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return "", 0, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("read active media source cover: %w", err)
+		return "", 0, fmt.Errorf("read active media source cover: %w", err)
 	}
-	return cover.String, nil
+	if sourceID.Valid && sourceID.Int64 > 0 {
+		return cover.String, sourceID.Int64, nil
+	}
+	return cover.String, 0, nil
 }
