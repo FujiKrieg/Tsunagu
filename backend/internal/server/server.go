@@ -348,6 +348,28 @@ func Start(opts Options) (*Server, error) {
 	s.sandbox = supervised
 	s.cleanups = append(s.cleanups, supervised.Shutdown)
 
+	// Resolve the true source IDs and languages before Moku opens its library
+	// and extension picker. Keep GraphQL reads cheap; the APK inspection is a
+	// one-time startup task, and each inspected classloader is released at once.
+	if !opts.ExternalSandbox {
+		installedExtensions, listErr := syncer.ListInstalledExtensions(life)
+		if listErr != nil {
+			log.Printf("extension_source_variants_startup status=error stage=list error=%v", listErr)
+		} else if len(installedExtensions) > 0 {
+			variantStarted := time.Now()
+			client, ensureErr := supervised.Ensure(life)
+			if ensureErr != nil {
+				log.Printf("extension_source_variants_startup status=error stage=sandbox duration_ms=%d error=%v",
+					time.Since(variantStarted).Milliseconds(), ensureErr)
+			} else if hydrateErr := syncer.HydrateInstalledExtensionVariants(life, client); hydrateErr != nil {
+				log.Printf("extension_source_variants_startup status=error stage=inspect duration_ms=%d error=%v",
+					time.Since(variantStarted).Milliseconds(), hydrateErr)
+			} else {
+				log.Printf("extension_source_variants_startup duration_ms=%d", time.Since(variantStarted).Milliseconds())
+			}
+		}
+	}
+
 	applyCloudflare := func(ctx context.Context) {
 		c := store.Config()
 		fsMgr.ApplyConfigWithAlwaysReady(c.CloudflareSolverMode, c.CloudflareSolverURL, keepFlareSolverrReady)

@@ -1731,15 +1731,6 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 	if err != nil {
 		return nil, err
 	}
-	if err := r.hydrateInstalledExtensionVariants(ctx, exts); err != nil {
-		return nil, err
-	}
-	// Hydration can change the compatibility/default language and Source ID.
-	exts, err = r.Sy.ListInstalledExtensions(ctx)
-	if err != nil {
-		return nil, err
-	}
-
 	out := make([]*model.Extension, 0, len(exts))
 	for _, ext := range exts {
 		variants, variantErr := r.Q.ListExtensionSourceVariants(ctx, ext.ID)
@@ -1774,96 +1765,6 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 		}
 	}
 	return out, nil
-}
-
-// hydrateInstalledExtensionVariants asks the sandbox for the Source objects
-// actually exported by every installed JAR. Repository indexes describe packages,
-// not the language selected by the extension factory; a PT-BR label attached to
-// the base runtime ID can otherwise route into an English Source.
-func (r *queryResolver) hydrateInstalledExtensionVariants(ctx context.Context, exts []sqlcgen.Extension) error {
-	if len(exts) == 0 || r.Sc == nil || r.Sy == nil {
-		return nil
-	}
-	client, err := r.Sc.Ensure(ctx)
-	if err != nil {
-		return fmt.Errorf("start extension runtime to identify installed source languages: %w", err)
-	}
-	loaded, err := client.ListLoadedExtensions(ctx)
-	if err != nil {
-		return fmt.Errorf("list loaded extension source variants: %w", err)
-	}
-	byRuntimeID := make(map[string][]*sandboxv1.Extension)
-	for _, source := range loaded.GetExtensions() {
-		if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
-			continue
-		}
-		byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
-	}
-
-	requestOwners := make(map[string]sqlcgen.Extension, len(exts))
-	requests := make([]*sandboxv1.ExtensionToLoad, 0, len(exts))
-	for _, ext := range exts {
-		runtimeID := syncpkg.RuntimeExtensionBaseID(ext)
-		if runtimeID == "" {
-			continue
-		}
-		if variants := byRuntimeID[runtimeID]; len(variants) > 0 {
-			// Preserve extensions that were already loaded by an active feature.
-			r.Sy.PersistExtensionVariants(ctx, ext, variants)
-			continue
-		}
-		if !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
-			continue
-		}
-		requestOwners[runtimeID] = ext
-		requests = append(requests, &sandboxv1.ExtensionToLoad{
-			ExtensionId: runtimeID,
-			JarPath:     ext.JarPath.String,
-			ContentType: sandbox.ContentTypeToProto(ext.ContentType),
-			Lang:        ext.Lang,
-		})
-	}
-	// Inspect in small batches and immediately unload inspection-only JARs after
-	// persisting their Source.id/lang. Browse needs the catalogue, not every APK's
-	// classloader resident in the JVM; actual source operations lazily reload one.
-	const batchSize = 8
-	for start := 0; start < len(requests); start += batchSize {
-		end := min(start+batchSize, len(requests))
-		batch, loadErr := client.LoadExtensions(ctx, requests[start:end])
-		if loadErr != nil {
-			return fmt.Errorf("load installed extension source metadata (batch %d): %w", start/batchSize+1, loadErr)
-		}
-		variantsByRuntimeID := make(map[string][]*sandboxv1.Extension)
-		loadedRuntimeIDs := make(map[string]bool)
-		for _, source := range batch.GetExtensions() {
-			if source == nil || source.GetId() == "" {
-				continue
-			}
-			loadedRuntimeIDs[source.GetId()] = true
-			if source.GetSourceId() <= 0 {
-				continue
-			}
-			variantsByRuntimeID[source.GetId()] = append(variantsByRuntimeID[source.GetId()], source)
-		}
-		for _, request := range requests[start:end] {
-			runtimeID := request.GetExtensionId()
-			variants := variantsByRuntimeID[runtimeID]
-			if len(variants) > 0 {
-				r.Sy.PersistExtensionVariants(ctx, requestOwners[runtimeID], variants)
-			} else {
-				log.Printf("installed extension source metadata unavailable extension_id=%d package=%q; omitting unverified language label",
-					requestOwners[runtimeID].ID, requestOwners[runtimeID].PackageName)
-			}
-			// Novel sources can have SourceID=0, but inspection still loaded their
-			// classloader. Unload any JAR returned by the RPC, not just manga variants.
-			if loadedRuntimeIDs[runtimeID] {
-				if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
-					log.Printf("installed extension metadata inspection unload extension_id=%d error=%v", requestOwners[runtimeID].ID, unloadErr)
-				}
-			}
-		}
-	}
-	return nil
 }
 
 func (r *queryResolver) CloudflareSolver(ctx context.Context) (*model.CloudflareSolver, error) {

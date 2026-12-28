@@ -1028,6 +1028,106 @@ func (s *Syncer) ListInstalledExtensions(ctx context.Context) ([]sqlcgen.Extensi
 	return s.q.ListInstalledExtensions(ctx)
 }
 
+// HydrateInstalledExtensionVariants reads the live Source objects exported by installed
+// JARs before the desktop server publishes readiness. Repository index language is only
+// package metadata; Source.lang and Source.id are authoritative for the actual variant.
+// Inspection loads one extension at a time and unloads it immediately to bound JVM memory.
+func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *sandbox.Client) error {
+	if client == nil {
+		return errors.New("sandbox client is required to inspect installed extension sources")
+	}
+	exts, err := s.ListInstalledExtensions(ctx)
+	if err != nil {
+		return fmt.Errorf("list installed extensions for source metadata: %w", err)
+	}
+	if len(exts) == 0 {
+		return nil
+	}
+
+	loaded, err := client.ListLoadedExtensions(ctx)
+	if err != nil {
+		return fmt.Errorf("list already loaded extension source metadata: %w", err)
+	}
+	byRuntimeID := make(map[string][]*sandboxv1.Extension)
+	for _, source := range loaded.GetExtensions() {
+		if source == nil || source.GetId() == "" || source.GetSourceId() <= 0 {
+			continue
+		}
+		byRuntimeID[source.GetId()] = append(byRuntimeID[source.GetId()], source)
+	}
+
+	var inspected, persisted, skipped, failed int
+	for _, ext := range exts {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		runtimeID := RuntimeExtensionBaseID(ext)
+		if runtimeID == "" {
+			skipped++
+			continue
+		}
+		if variants := byRuntimeID[runtimeID]; len(variants) > 0 {
+			s.PersistExtensionVariants(ctx, ext, variants)
+				persisted++
+				continue // already resident; do not unload a source used by another feature
+		}
+		if !ext.JarPath.Valid || strings.TrimSpace(ext.JarPath.String) == "" {
+			// Sideloads without a recorded JAR are indexed by the runtime itself and
+			// will be persisted by ExtensionLoaded when first loaded.
+			skipped++
+			continue
+		}
+
+		batch, loadErr := client.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
+			ExtensionId: runtimeID,
+			JarPath:     ext.JarPath.String,
+			ContentType: sandbox.ContentTypeToProto(ext.ContentType),
+			Lang:        ext.Lang,
+		}})
+		if loadErr != nil {
+			failed++
+			log.Printf("extension_source_variants_startup status=error extension_id=%d package=%q error=%v",
+				ext.ID, ext.PackageName, loadErr)
+			continue
+		}
+		inspected++
+		variants := make([]*sandboxv1.Extension, 0, len(batch.GetExtensions()))
+		wasLoaded := false
+		for _, source := range batch.GetExtensions() {
+			if source == nil || source.GetId() != runtimeID {
+				continue
+			}
+			wasLoaded = true
+			if source.GetSourceId() > 0 {
+				variants = append(variants, source)
+			}
+		}
+		if len(variants) > 0 {
+			s.PersistExtensionVariants(ctx, ext, variants)
+			persisted++
+		} else {
+			skipped++
+			log.Printf("extension_source_variants_startup status=unavailable extension_id=%d package=%q reason=no-source-id",
+				ext.ID, ext.PackageName)
+		}
+		if wasLoaded {
+			if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
+				failed++
+				log.Printf("extension_source_variants_startup status=unload-error extension_id=%d package=%q error=%v",
+					ext.ID, ext.PackageName, unloadErr)
+			}
+		}
+	}
+	status := "complete"
+	if failed > 0 || skipped > 0 {
+		status = "partial"
+	}
+	log.Printf("extension_source_variants_startup status=%s installed=%d inspected=%d persisted=%d skipped=%d failed=%d",
+		status, len(exts), inspected, persisted, skipped, failed)
+	return nil
+}
+
+
 func (s *Syncer) PersistExtensionMeta(ctx context.Context, ext sqlcgen.Extension, loaded *sandboxv1.Extension) sqlcgen.Extension {
 	if loaded == nil {
 		return ext
