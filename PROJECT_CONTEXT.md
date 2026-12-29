@@ -1199,3 +1199,28 @@ Depois de ler o contexto, os README dos dois forks e o plano ativo do Moku:
 - Próximo bloco funcional recomendado, antes de qualquer novo Setup: resolver por auditoria e testes as prioridades P0 do leitor e da identidade/proveniência das capas, protegendo IDs, ordem de capítulos, source mapping e overrides. Em seguida integrar as melhorias relevantes de Popular/ficha e o fluxo de migração com inventário/dados preservados; a rodada manual final deve validar o conjunto, não cada commit.
 - Não inventar medições de velocidade nem encerrar regressões com base apenas em CI. Não exigir Performance JSON/Backend Log para cada pequena alteração; solicitar/coletar esses diagnósticos na rodada abrangente quando existir suspeita mensurável de desempenho.
 - Restrições mantidas: trabalhar somente nos forks e branch work/windows-desktop; não tocar em main, upstream ou dados originais do Suwayomi. Manter os dois PROJECT_CONTEXT.md byte a byte idênticos.
+
+## 82. Regra obrigatória de base aprovada — Moku Test #28 (29/12/2026)
+
+**Decisão permanente do usuário:** a evolução de Moku e Tsunagu deve partir tecnicamente da versão que ele aprovou, Moku Test #28 (0.16.0 Windows x64), e não do HEAD mais recente do fork.
+
+- Base funcional Moku: `cf6d60f6fa3a2587f6b617ecace6433f65138837`.
+- Pin do Tsunagu integrado no #28: `2b49df858754d14a38e9929ca5cd04e9eaa09d40`.
+- Windows Test Installer #28: workflow run `50870716123`; workflow/build SHA `810df29f0a189afd58abb07eafbc1870f164a641`.
+
+### Política obrigatória de desenvolvimento
+
+1. Criar branches isoladas diretamente dos dois SHAs aprovados acima para cada linha de recuperação/evolução.
+2. Tratar a #28 como base de código, arquitetura e experiência aprovada — não apenas como referência comportamental.
+3. Não desenvolver normalmente sobre `work/windows-desktop` quando ela estiver baseada em versões posteriores. Essa branch permanece preservada como fonte de histórico e patches.
+4. Reaproveitar mudanças posteriores somente por seleção explícita, após verificar dependências, contrato com o backend #28, dados e compatibilidade. Não importar um HEAD inteiro, não fazer merge de uma linha mais nova e não assumir que um teste de uma versão mais recente prova compatibilidade com a #28.
+5. Toda melhoria precisa ser portada ou adaptada na branch derivada da #28, incluindo os testes relevantes. Mudanças incompatíveis devem permanecer documentadas como preservadas/deferidas, nunca ser descartadas silenciosamente.
+6. A Home e seu comportamento visual da #28 são protegidos. Não trazer HomeHighlights/rotação ou alterações de layout posteriores por acidente. A Home precisa ser aberta e validada visualmente no Windows antes de qualquer aceite.
+7. Não tocar em `main`, upstream, banco real, backups do usuário, dados originais do Suwayomi ou migrations de produção. Sync V2 e migrations de identidade composta continuam bloqueados pelos gates já documentados.
+8. Não fazer reset destrutivo, force-push ou apagar a branch histórica. A linha anterior deve permanecer disponível para recuperar cada avanço.
+
+### Correção de processo
+
+A documentação anterior chamou o #28 de “baseline comportamental” e permitiu, de forma demasiado ampla, preservar trabalho de snapshots posteriores. Essa formulação foi insuficiente para a decisão do usuário. A regra acima a substitui: **#28 é a base técnica obrigatória; snapshots posteriores são somente fontes de patches seletivos.**
+
+A execução e a lista de patches da branch de recuperação ficam em `docs/APPROVED_BASE_RECOVERY_2026-12-29.md` em ambos os repositórios.
