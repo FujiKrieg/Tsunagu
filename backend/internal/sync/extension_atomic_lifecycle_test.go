@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,7 +15,7 @@ import (
 	sandboxv1 "tsunagu/backend/internal/sandbox/gen/sandbox/v1"
 )
 
-func openAtomicExtensionFixture(t *testing.T) (*Syncer, *sqlcgen.Queries, context.Context, string) {
+func openAtomicExtensionFixture(t *testing.T) (*Syncer, *sql.DB, *sqlcgen.Queries, context.Context, string) {
 	t.Helper()
 	root := t.TempDir()
 	conn, err := db.Open(filepath.Join(root, "atomic-extension.db"))
@@ -36,7 +37,7 @@ func openAtomicExtensionFixture(t *testing.T) (*Syncer, *sqlcgen.Queries, contex
 	}
 	q := sqlcgen.New(conn)
 	s := New(conn, q, filepath.Join(root, "cache"), filepath.Join(root, "media"))
-	return s, q, ctx, root
+	return s, conn, q, ctx, root
 }
 
 func seedAtomicExtension(t *testing.T, q *sqlcgen.Queries, ctx context.Context, apkURL string) sqlcgen.Extension {
@@ -82,7 +83,7 @@ func TestPrepareAndCommitExtensionArtifactKeepsOldVersionUntilRuntimeValidation(
 	}))
 	defer server.Close()
 
-	s, q, ctx, root := openAtomicExtensionFixture(t)
+	s, conn, q, ctx, root := openAtomicExtensionFixture(t)
 	ext := seedAtomicExtension(t, q, ctx, server.URL+"/reader-v2.apk")
 
 	oldPath := filepath.Join(root, "last-known-good.apk")
@@ -95,10 +96,7 @@ func TestPrepareAndCommitExtensionArtifactKeepsOldVersionUntilRuntimeValidation(
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.UpdateExtensionVersion(ctx, sqlcgen.UpdateExtensionVersionParams{
-		Version: "2.0",
-		ID:      ext.ID,
-	}); err != nil {
+	if _, err := conn.ExecContext(ctx, "UPDATE extensions SET version = '2.0' WHERE id = ?", ext.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -180,10 +178,7 @@ func TestFailedAtomicExtensionCommitLeavesPreviousInstallAndVariantsUntouched(t 
 	if err := q.UpsertExtensionSourceVariant(ctx, oldVariant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.UpdateExtensionVersion(ctx, sqlcgen.UpdateExtensionVersionParams{
-		Version: "2.0",
-		ID:      installed.ID,
-	}); err != nil {
+	if _, err := conn.ExecContext(ctx, "UPDATE extensions SET version = '2.0' WHERE id = ?", installed.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -194,7 +189,7 @@ func TestFailedAtomicExtensionCommitLeavesPreviousInstallAndVariantsUntouched(t 
 	if _, err := q.GetExtension(ctx, installed.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Exec(ctx, "CREATE TRIGGER reject_atomic_variant BEFORE INSERT ON extension_source_variants WHEN NEW.source_id = 11001 BEGIN SELECT RAISE(ABORT, 'forced atomic lifecycle failure'); END"); err != nil {
+	if _, err := conn.ExecContext(ctx, "CREATE TRIGGER reject_atomic_variant BEFORE INSERT ON extension_source_variants WHEN NEW.source_id = 11001 BEGIN SELECT RAISE(ABORT, 'forced atomic lifecycle failure'); END"); err != nil {
 		t.Fatal(err)
 	}
 
