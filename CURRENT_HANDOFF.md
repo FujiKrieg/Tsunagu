@@ -2064,3 +2064,8 @@ Causas e evidências:
 Moku branch `work/windows-desktop` no SHA `b152a89332ad63249bd1e595606fadedb5649982`. Moku Desktop Validation run `52602129452` (#1335) e Windows Rust Validation run `52602129483` (#249) concluíram success; Svelte/TypeScript, i18n, unit tests, build estático e testes Rust Windows passaram. Nenhum instalador novo foi gerado ainda. Próximo passo: atualizar este handoff com o artefato depois do workflow integrado.
 
 Nenhum dado real de Library/usuário foi alterado, nenhuma source extension third-party foi tocada, nenhum branch main/upstream foi alterado, PR #1 não foi mesclada, nenhuma migration/schema foi adicionada e Sync V2 permanece desabilitado. Aceite manual Windows ainda pendente.
+
+
+## Gate de CI exato para novo Setup após sincronização documental (29/12/2026)
+
+O conteúdo de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` foi sincronizado byte a byte entre Moku e Tsunagu após o marco de regressões. Tsunagu app-code continua no SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; HEAD documental sincronizado atual `51f7121985bf8100a9551f01af30e7fcb23b5160`. As execuções CI documentais iniciais foram canceladas pela concorrência entre pushes sucessivos; será necessário um push final isolado em arquivo monitorado para obter CI success no HEAD exato antes do workflow de Setup. Nenhum novo instalador foi iniciado.
