@@ -1917,6 +1917,37 @@ Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_
 - Validação manual no Windows ainda precisa confirmar scroll contínuo estável, seleção N/T, modos Single/Double/Long Strip, cargas atrasadas, abrir/retomar capítulo e fonte exatos (incluindo PT-BR/EN/ALL e fonte detached). O teste automatizado não foi apresentado como prova visual de runtime.
 - P0 G1/F1, G2/F4 e G4 têm implementação e testes automatizados no código atual, mas o gate integrado depende da CI Tsunagu. G3/F3 tem proteção e testes existentes; validar a Biblioteca com as fontes reais. G5, F2/G6, migration/identidade composta e Sync V2 seguem em seus gates próprios; Sync V2 permanece desabilitado.
 
+---
+
+## Aditivo — correção G3 e validação final do código de leitura (29/12/2026)
+
+### G3/F3 — causa confirmada e correção
+- A lista leve da Biblioteca em `buildLibraryListFields()` omite intencionalmente `sources` para preservar o carregamento rápido. O fluxo anterior tentava decidir a fonte salva a partir de `librarySnapshot.sources`, que normalmente não existia; ao prosseguir com uma rota base, a resolução podia escolher a variante preferida da extensão (com frequência EN).
+- Corrigido no Moku: para entradas da Biblioteca, primeiro carrega o registro persistido da obra pelo media ID, cuja consulta de detalhe inclui as linhas `MediaSource`; somente depois determina a fonte salva/ativa e resolve a rota exata `extensionId@SourceID`. Para metadados ausentes, múltiplos proprietários sem exatamente uma fonte ativa, ou múltiplos ativos, falha fechada em vez de escolher uma variante por preferência global. Rotas explicitamente qualificadas continuam intactas.
+- Testes incluem source metadata ausente, múltiplas fontes ambíguas e múltiplas fontes marcadas ativas. O fluxo preserva PT-BR, EN e ALL como escopos próprios; não introduz fallback entre idiomas.
+
+### Código e CI por SHA
+- Moku código HEAD `db6f02335d573ef58133f9f364532f8369cb9a88`: Desktop Validation run `52529394217` e Windows Rust Validation run `52529394442`, ambos concluídos **success** no SHA exato. Incluem check Svelte/TypeScript, unit tests, build frontend e testes Rust Windows.
+- Tsunagu HEAD documental atual `363c94e04c94870520bb68a70d4d5fd1a1335f0d` (código de leitura `432afa17a2615903c6d4fafc904d14ff0e47a5ee`): PR CI run `52528577612` ainda em andamento na última consulta. Backend build/vet/test e sandbox Gradle passaram; cross-compile continua em execução. Não marcar gate Tsunagu verde antes da conclusão do job e do run.
+- Nenhum Setup integrado desta rodada foi produzido. O Setup só pode ser iniciado quando Moku Desktop/Rust e Tsunagu CI passarem nos SHAs exatos que serão fixados.
+- Aceite no Windows continua pendente: validar scroll contínuo real, seleção N/T e modos Single/Double/Long Strip; cargas atrasadas; abrir obra da Biblioteca e retomar capítulo a partir de Home/Recentes sem troca de source.
+
+### Limites
+- Biblioteca (inclusive scroll), Popular Right Now e Pesquisa Global não foram modificados; seus caminhos rápidos foram preservados.
+- Nenhuma migration, alteração de schema persistente, banco real, backup, dado Suwayomi ou extensão de terceiros foi tocado. Tsunagu PR #1 continua aberta/draft e não foi mesclada. Sync V2 continua desabilitado. 
+## Gate final de continuidade e candidato integrado — 29/12/2026
+
+- Correções de runtime Moku estão no código SHA `db6f02335d573ef58133f9f364532f8369cb9a88`; Desktop run `52529394217` e Windows Rust run `52529394442` passaram no SHA exato.
+- Correções de runtime Tsunagu estão no código SHA `432afa17a2615903c6d4fafc904d14ff0e47a5ee`; PR CI run `52528577612` passou backend build/vet/test, sandbox e cross-compile no SHA documental descendente `363c94e04c94870520bb68a70d4d5fd1a1335f0d`.
+- Head de continuidade Tsunagu atual `deab19ddbe751fb73a870a9cbf0f66d8abfc0c93` é somente documental; o CI PR exato deste HEAD foi enfileirado no run `52530760818` e deve terminar success antes de o instalador continuar.
+- Este commit Moku atualiza somente documentação e um comentário de acionamento do workflow; nenhuma lógica do instalador foi alterada. O workflow Windows Test Installer é iniciado pela alteração controlada do próprio YAML e verifica automaticamente CI Moku Desktop/Rust no SHA exato e CI Tsunagu no SHA exato resolvido da branch antes de compilar.
+- Validação manual no Windows continua pendente após receber o Setup. Não mesclar Tsunagu PR #1.
+## Correção adicional — identidade de variantes legadas ambíguas (29/12/2026)
+
+Quando uma linha persistida não tem `SourceID` e o runtime oferece mais de uma variante do mesmo package/idioma, o fluxo anterior recusava inferir uma variante, mas ainda mantinha a rota-base como destino remoto. Um refresh forçado poderia então chamar o resolver default da extensão. Agora, se há uma linha persistida mas não existe uma variante runtime única comprovável, o pedido preserva `mediaSourceId` para leitura local e deixa `extensionId` vazio; a sincronização explícita reporta origem ambígua/não resolvível em vez de escolher o default. Rotas explicitamente qualificadas e variantes únicas continuam funcionando. Regressões incluem base EN com duas variantes PT-BR, package ausente, outra package e ALL.
+
+---
+
 ## CI exata aprovada — consulta de capítulos da fonte persistida (29/12/2026)
 
 - Tsunagu branch HEAD `363c94e04c94870520bb68a70d4d5fd1a1335f0d` validado pelo PR CI run `52528577612` (#1721), evento `pull_request`, conclusão **success** no SHA exato.
@@ -1932,3 +1963,10 @@ Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_
 ## Correção adicional — identidade de variantes legadas ambíguas (29/12/2026)
 
 Quando uma linha persistida não tem `SourceID` e o runtime oferece mais de uma variante do mesmo package/idioma, o fluxo anterior recusava inferir uma variante, mas ainda mantinha a rota-base como destino remoto. Um refresh forçado poderia então chamar o resolver default da extensão. Agora, se há uma linha persistida mas não existe uma variante runtime única comprovável, o pedido preserva `mediaSourceId` para leitura local e deixa `extensionId` vazio; a sincronização explícita reporta origem ambígua/não resolvível em vez de escolher o default. Rotas explicitamente qualificadas e variantes únicas continuam funcionando. Regressões incluem base EN com duas variantes PT-BR, package ausente, outra package e ALL.
+
+## Estado da validação integrada — 29/12/2026
+
+- Moku código SHA `024d3240e43fea7740348fe32767183978022ee0`: Desktop Validation run `52532233601` e Windows Rust Validation run `52532233575` concluídos success; incluem a regressão para variantes legadas ambíguas.
+- Tsunagu código SHA `b4c69c987c9be3d8458602093dc3fd417200bffb`: PR CI run `52532320961` concluído success (backend build/vet/test, sandbox Gradle e cross-compile).
+- Setup integrado único: Windows Test Installer run `52532233615`, iniciado com Moku `024d3240e43fea7740348fe32767183978022ee0` e Tsunagu `b4c69c987c9be3d8458602093dc3fd417200bffb`; aguarda build/validação final do executável, manifesto e checksum. Não declarar o artefato pronto antes desses checks.
+- Depois da entrega, falta validação manual no Windows: Single/Double/Long Strip, estabilidade do scroll, seek N/T, carregamentos atrasados, abrir Biblioteca e retomar Home/Recentes preservando a fonte e o progresso.
