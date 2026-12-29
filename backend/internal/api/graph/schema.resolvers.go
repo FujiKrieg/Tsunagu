@@ -691,20 +691,15 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	if err != nil {
 		return nil, err
 	}
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
 	stageStarted := time.Now()
-	ext, err := r.Sy.InstallExtensionByID(ctx, target.ID)
-	logExtensionPerf("install", "download_and_register", stageStarted, err)
+	prepared, err := r.Sy.PrepareExtensionArtifactByID(ctx, target.ID)
+	logExtensionPerf("install", "artifact_prepare", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
-
-	stageStarted = time.Now()
-	c, err := r.Sc.Ensure(ctx)
-	logExtensionPerf("install", "sandbox_ensure", stageStarted, err)
-	if err != nil {
-		return nil, err
-	}
-
+	ext := prepared.Extension
 	stageStarted = time.Now()
 	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
 		ExtensionId: runtimeExtensionBaseID(ext),
@@ -712,22 +707,24 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
 		Lang:        ext.Lang,
 	}})
+	if err == nil && !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
+		err = fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
+	}
 	logExtensionPerf("install", "sandbox_load", stageStarted, err)
 	if err != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			err = errors.Join(err, rollbackErr)
+		}
 		return nil, err
 	}
-
-	if !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
-		return nil, fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
-	}
 	stageStarted = time.Now()
-	persisted, persistErr := r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
-	logExtensionPerf("install", "persist_variants", stageStarted, persistErr)
+	persisted, persistErr := r.Sy.CommitExtensionArtifact(ctx, prepared, loaded.GetExtensions())
+	logExtensionPerf("install", "atomic_install_commit", stageStarted, persistErr)
 	if persistErr != nil {
-		if invalidateErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); invalidateErr != nil {
-			persistErr = errors.Join(persistErr, fmt.Errorf("invalidate stale source variants: %w", invalidateErr))
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			persistErr = errors.Join(persistErr, rollbackErr)
 		}
-		return nil, fmt.Errorf("persist source variants for extension %q: %w", ext.PackageName, persistErr)
+		return nil, persistErr
 	}
 	ext = persisted
 	if r.Ms != nil {
@@ -791,17 +788,15 @@ func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName stri
 	if err != nil {
 		return nil, err
 	}
-	// Download first so a failure leaves the working version loaded.
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
 	stageStarted = time.Now()
-	ext, err := r.Sy.UpdateExtensionByID(ctx, target.ID)
-	logExtensionPerf("update", "download_and_register", stageStarted, err)
+	prepared, err := r.Sy.PrepareExtensionArtifactByID(ctx, target.ID)
+	logExtensionPerf("update", "artifact_prepare", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
-
-	// LoadExtensions replaces the cached JAR under the sandbox registry's
-	// exclusive per-extension lifecycle gate. A separate unload would open a
-	// window where the first-use loader could race between unload and reload.
+	ext := prepared.Extension
 	stageStarted = time.Now()
 	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
 		ExtensionId: runtimeExtensionBaseID(ext),
@@ -809,23 +804,64 @@ func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName stri
 		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
 		Lang:        ext.Lang,
 	}})
+	if err == nil && !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
+		err = fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
+	}
 	logExtensionPerf("update", "sandbox_load", stageStarted, err)
 	if err != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			err = errors.Join(err, rollbackErr)
+		}
 		return nil, err
 	}
-	if !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
-		return nil, fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
-	}
 	stageStarted = time.Now()
-	persisted, persistErr := r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
-	logExtensionPerf("update", "persist_variants", stageStarted, persistErr)
+	persisted, persistErr := r.Sy.CommitExtensionArtifact(ctx, prepared, loaded.GetExtensions())
+	logExtensionPerf("update", "atomic_update_commit", stageStarted, persistErr)
 	if persistErr != nil {
-		if invalidateErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); invalidateErr != nil {
-			persistErr = errors.Join(persistErr, fmt.Errorf("invalidate stale source variants: %w", invalidateErr))
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			persistErr = errors.Join(persistErr, rollbackErr)
 		}
-		return nil, fmt.Errorf("persist source variants for updated extension %q: %w", ext.PackageName, persistErr)
+		return nil, persistErr
 	}
 	return toExtension(persisted, r.MediaDir), nil
+}
+
+// restoreExtensionAfterFailedReplacement preserves the last known-good runtime
+// when a staged install/update fails sandbox validation or its atomic DB commit.
+func (r *mutationResolver) restoreExtensionAfterFailedReplacement(
+	ctx context.Context,
+	client *sandbox.Client,
+	prepared syncpkg.PreparedExtensionArtifact,
+) error {
+	runtimeID := runtimeExtensionBaseID(prepared.Extension)
+	previous := prepared.Previous
+	if previous.Installed && previous.JarPath.Valid && strings.TrimSpace(previous.JarPath.String) != "" {
+		loaded, err := client.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
+			ExtensionId: runtimeID,
+			JarPath:     previous.JarPath.String,
+			ContentType: sandbox.ContentTypeToProto(previous.ContentType),
+			Lang:        previous.Lang,
+		}})
+		if err == nil && sandbox.ContainsLoadedExtension(loaded, runtimeID) {
+			log.Printf("extension_lifecycle rollback=restored extension_id=%d package=%q", previous.ID, previous.PackageName)
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("sandbox returned no usable sources while restoring previous artifact")
+		}
+		_, unloadErr := client.UnloadExtension(ctx, runtimeID)
+		if unloadErr != nil {
+			err = errors.Join(err, fmt.Errorf("unload failed replacement runtime: %w", unloadErr))
+		}
+		if markErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, previous.ID); markErr != nil {
+			err = errors.Join(err, fmt.Errorf("mark unavailable after failed runtime rollback: %w", markErr))
+		}
+		return fmt.Errorf("restore previous artifact for extension %q: %w", previous.PackageName, err)
+	}
+	if _, err := client.UnloadExtension(ctx, runtimeID); err != nil {
+		return fmt.Errorf("remove uncommitted runtime for extension %q: %w", prepared.Extension.PackageName, err)
+	}
+	return nil
 }
 
 func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inLibrary bool) (*model.Media, error) {

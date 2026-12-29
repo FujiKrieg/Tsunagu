@@ -1228,9 +1228,122 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 	return nil
 }
 
+type PreparedExtensionArtifact struct {
+	Previous  sqlcgen.Extension
+	Extension sqlcgen.Extension
+}
+
+// LockExtensionLifecycle serializes an explicit install/update transaction with
+// other explicit lifecycle operations for the same local extension row.
+func (s *Syncer) LockExtensionLifecycle(extensionID int64) func() {
+	lock := s.lockFor(fmt.Sprintf("extension:%d", extensionID))
+	lock.Lock()
+	return lock.Unlock
+}
+
+// PrepareExtensionArtifactByID downloads or reuses the next artifact without
+// changing the installed flag, JarPath, InstalledVersion, or current artifact.
+// Callers must hold LockExtensionLifecycle until CommitExtensionArtifact or rollback.
+func (s *Syncer) PrepareExtensionArtifactByID(ctx context.Context, extensionID int64) (PreparedExtensionArtifact, error) {
+	ext, err := s.q.GetExtension(ctx, extensionID)
+	if err != nil {
+		return PreparedExtensionArtifact{}, fmt.Errorf("lookup extension %d: %w", extensionID, err)
+	}
+	downloadURL, fileExt, err := extensionDownloadTarget(ext, s.preferAPK)
+	if err != nil {
+		return PreparedExtensionArtifact{}, err
+	}
+	path, err := repository.DownloadExtensionFileContext(ctx, s.cacheDir, RuntimeExtensionIDForExtension(ext, 0), ext.Version, downloadURL, fileExt)
+	if err != nil {
+		return PreparedExtensionArtifact{}, fmt.Errorf("download extension %d artifact: %w", extensionID, err)
+	}
+	candidate := ext
+	candidate.JarPath = nullString(path)
+	return PreparedExtensionArtifact{Previous: ext, Extension: candidate}, nil
+}
+
+// CommitExtensionArtifact atomically updates the installed artifact record and
+// source-variant metadata. The previous artifact is deleted only after the DB
+// transaction commits successfully.
+func (s *Syncer) CommitExtensionArtifact(ctx context.Context, prepared PreparedExtensionArtifact, loaded []*sandboxv1.Extension) (sqlcgen.Extension, error) {
+	previous := prepared.Previous
+	candidate := prepared.Extension
+	if previous.ID <= 0 || candidate.ID != previous.ID || !candidate.JarPath.Valid || strings.TrimSpace(candidate.JarPath.String) == "" {
+		return sqlcgen.Extension{}, errors.New("invalid prepared extension artifact")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("begin extension lifecycle transaction: %w", err)
+	}
+	defer tx.Rollback()
+	qtx := s.q.WithTx(tx)
+	current, err := qtx.GetExtension(ctx, previous.ID)
+	if err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("reload extension %d before lifecycle commit: %w", previous.ID, err)
+	}
+	if current.Version != previous.Version || current.Installed != previous.Installed || current.JarPath != previous.JarPath {
+		return sqlcgen.Extension{}, fmt.Errorf("extension %d changed while artifact was being prepared; refusing stale commit", previous.ID)
+	}
+
+	var committed sqlcgen.Extension
+	if previous.Installed {
+		committed, err = qtx.MarkExtensionUpdated(ctx, sqlcgen.MarkExtensionUpdatedParams{
+			JarPath: nullString(candidate.JarPath.String),
+			ID:      previous.ID,
+		})
+	} else {
+		committed, err = qtx.MarkExtensionInstalled(ctx, sqlcgen.MarkExtensionInstalledParams{
+			JarPath: nullString(candidate.JarPath.String),
+			ID:      previous.ID,
+		})
+	}
+	if err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("record validated extension artifact %d: %w", previous.ID, err)
+	}
+	if err := persistExtensionVariantsTx(ctx, tx, qtx, committed, loaded); err != nil {
+		return sqlcgen.Extension{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("commit extension lifecycle for %d: %w", previous.ID, err)
+	}
+
+	updated, err := s.q.GetExtension(ctx, previous.ID)
+	if err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("reload extension %d after lifecycle commit: %w", previous.ID, err)
+	}
+	if previous.JarPath.Valid && previous.JarPath.String != "" && previous.JarPath.String != candidate.JarPath.String {
+		if removeErr := os.Remove(previous.JarPath.String); removeErr != nil && !os.IsNotExist(removeErr) {
+			log.Printf("extension lifecycle: committed update but could not remove previous artifact %s: %v",
+				previous.JarPath.String, removeErr)
+		}
+	}
+	return updated, nil
+}
+
 func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) (sqlcgen.Extension, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return ext, fmt.Errorf("begin source-variant transaction for %q: %w", ext.PackageName, err)
+	}
+	defer tx.Rollback()
+	qtx := s.q.WithTx(tx)
+	if err := persistExtensionVariantsTx(ctx, tx, qtx, ext, loaded); err != nil {
+		return ext, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ext, fmt.Errorf("commit source variants for %q: %w", ext.PackageName, err)
+	}
+	updated, err := s.q.GetExtension(ctx, ext.ID)
+	if err != nil {
+		return ext, fmt.Errorf("reload extension %d after source metadata commit: %w", ext.ID, err)
+	}
+	return updated, nil
+}
+
+func persistExtensionVariantsTx(ctx context.Context, tx *sql.Tx, qtx *sqlcgen.Queries, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) error {
 	if len(loaded) == 0 {
-		return ext, fmt.Errorf("extension %q returned no source metadata", ext.PackageName)
+		return fmt.Errorf("extension %q returned no source metadata", ext.PackageName)
 	}
 	preferredIndex := -1
 	for i, source := range loaded {
@@ -1246,12 +1359,10 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 		}
 	}
 	if preferredIndex < 0 {
-		// Novel JavaScript extensions do not expose Tachiyomi Source IDs.
-		// They are valid runtime extensions and intentionally have no source-variant rows.
 		if strings.EqualFold(ext.ContentType, "novel") {
-			return ext, nil
+			return nil
 		}
-		return ext, fmt.Errorf("extension %q exposed no positive Source IDs", ext.PackageName)
+		return fmt.Errorf("extension %q exposed no positive Source IDs", ext.PackageName)
 	}
 	preferredSourceID := loaded[preferredIndex].GetSourceId()
 	var mappings []string
@@ -1263,14 +1374,8 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 	}
 	log.Printf("extension_source_variants extension_id=%d package=%q preferred_source_id=%d mappings=[%s]",
 		ext.ID, ext.PackageName, preferredSourceID, strings.Join(mappings, ","))
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return ext, fmt.Errorf("begin source-variant transaction for %q: %w", ext.PackageName, err)
-	}
-	defer tx.Rollback()
-	qtx := s.q.WithTx(tx)
 	if err := qtx.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); err != nil {
-		return ext, fmt.Errorf("mark previous source variants unavailable for %q: %w", ext.PackageName, err)
+		return fmt.Errorf("mark previous source variants unavailable for %q: %w", ext.PackageName, err)
 	}
 	for i, source := range loaded {
 		if source == nil || source.GetSourceId() <= 0 {
@@ -1293,39 +1398,30 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 			IsPreferred:    i == preferredIndex,
 		}
 		if err := qtx.UpsertExtensionSourceVariant(ctx, variant); err != nil {
-			return ext, fmt.Errorf("save source variant %s/%d: %w", ext.PackageName, variant.SourceID, err)
+			return fmt.Errorf("save source variant %s/%d: %w", ext.PackageName, variant.SourceID, err)
 		}
 	}
 	preferred := loaded[preferredIndex]
 	if preferred != nil && preferred.GetSourceId() > 0 {
-		// The loaded Source object is authoritative for language; repository
-		// metadata describes the package and can disagree with its default source.
 		preferredLang := strings.ToLower(strings.TrimSpace(preferred.GetLang()))
 		if preferredLang != "" {
-			if _, err := tx.ExecContext(ctx, `UPDATE extensions SET lang = ? WHERE id = ?`, preferredLang, ext.ID); err != nil {
-				return ext, fmt.Errorf("set preferred language for %q: %w", ext.PackageName, err)
+			if _, err := tx.ExecContext(ctx, \`UPDATE extensions SET lang = ? WHERE id = ?\`, preferredLang, ext.ID); err != nil {
+				return fmt.Errorf("set preferred language for %q: %w", ext.PackageName, err)
 			}
 		}
 		if _, err := qtx.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{SourceID: preferred.GetSourceId(), ID: ext.ID}); err != nil {
-			return ext, fmt.Errorf("set preferred Source ID for %q: %w", ext.PackageName, err)
+			return fmt.Errorf("set preferred Source ID for %q: %w", ext.PackageName, err)
 		}
 		if _, err := qtx.UpdateExtensionSupportsLatest(ctx, sqlcgen.UpdateExtensionSupportsLatestParams{SupportsLatest: preferred.GetSupportsLatest(), ID: ext.ID}); err != nil {
-			return ext, fmt.Errorf("set latest-chapter capability for %q: %w", ext.PackageName, err)
+			return fmt.Errorf("set latest-chapter capability for %q: %w", ext.PackageName, err)
 		}
 		if preferred.GetBaseUrl() != "" {
 			if _, err := qtx.UpdateExtensionBaseURL(ctx, sqlcgen.UpdateExtensionBaseURLParams{BaseUrl: preferred.GetBaseUrl(), ID: ext.ID}); err != nil {
-				return ext, fmt.Errorf("set preferred base URL for %q: %w", ext.PackageName, err)
+				return fmt.Errorf("set preferred base URL for %q: %w", ext.PackageName, err)
 			}
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return ext, fmt.Errorf("commit source variants for %q: %w", ext.PackageName, err)
-	}
-	updated, err := s.q.GetExtension(ctx, ext.ID)
-	if err != nil {
-		return ext, fmt.Errorf("reload extension %d after source metadata commit: %w", ext.ID, err)
-	}
-	return updated, nil
+	return nil
 }
 
 // UpdateExtension is retained for callers that still identify a source by package name.
