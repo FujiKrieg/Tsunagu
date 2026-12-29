@@ -1282,7 +1282,11 @@ func (s *Syncer) CommitExtensionArtifact(ctx context.Context, prepared PreparedE
 	if err != nil {
 		return sqlcgen.Extension{}, fmt.Errorf("reload extension %d before lifecycle commit: %w", previous.ID, err)
 	}
-	if current.Version != previous.Version || current.Installed != previous.Installed || current.JarPath != previous.JarPath {
+	if current.RepositoryID != previous.RepositoryID ||
+		current.PackageName != previous.PackageName ||
+		current.Version != previous.Version ||
+		current.Installed != previous.Installed ||
+		current.JarPath != previous.JarPath {
 		return sqlcgen.Extension{}, fmt.Errorf("extension %d changed while artifact was being prepared; refusing stale commit", previous.ID)
 	}
 
@@ -1304,13 +1308,15 @@ func (s *Syncer) CommitExtensionArtifact(ctx context.Context, prepared PreparedE
 	if err := persistExtensionVariantsTx(ctx, tx, qtx, committed, loaded); err != nil {
 		return sqlcgen.Extension{}, err
 	}
+	// Read the fully updated record while still inside the transaction. Avoid a
+	// post-commit read failure that would make the caller roll back a runtime
+	// whose new database state has already committed.
+	updated, err := qtx.GetExtension(ctx, previous.ID)
+	if err != nil {
+		return sqlcgen.Extension{}, fmt.Errorf("read extension %d before lifecycle commit: %w", previous.ID, err)
+	}
 	if err := tx.Commit(); err != nil {
 		return sqlcgen.Extension{}, fmt.Errorf("commit extension lifecycle for %d: %w", previous.ID, err)
-	}
-
-	updated, err := s.q.GetExtension(ctx, previous.ID)
-	if err != nil {
-		return sqlcgen.Extension{}, fmt.Errorf("reload extension %d after lifecycle commit: %w", previous.ID, err)
 	}
 	if previous.JarPath.Valid && previous.JarPath.String != "" && previous.JarPath.String != candidate.JarPath.String {
 		if removeErr := os.Remove(previous.JarPath.String); removeErr != nil && !os.IsNotExist(removeErr) {

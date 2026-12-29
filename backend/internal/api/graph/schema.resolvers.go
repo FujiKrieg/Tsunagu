@@ -867,6 +867,9 @@ func (r *mutationResolver) restoreExtensionAfterFailedReplacement(
 	if _, err := client.UnloadExtension(ctx, runtimeID); err != nil {
 		return fmt.Errorf("remove uncommitted runtime for extension %q: %w", prepared.Extension.PackageName, err)
 	}
+	if markErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, previous.ID); markErr != nil {
+		return fmt.Errorf("mark source variants unavailable after failed first install: %w", markErr)
+	}
 	return nil
 }
 
