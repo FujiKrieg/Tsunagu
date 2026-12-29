@@ -40,8 +40,8 @@ object SourcePrefSerde {
             require(prior == null || prior == runtimeId) {
                 "source instance is already registered to another local runtime ID"
             }
-            runtimeOwners[source] = runtimeId
         }
+        sources.forEach { source -> runtimeOwners[source] = runtimeId }
     }
 
     @Synchronized

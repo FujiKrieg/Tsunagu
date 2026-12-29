@@ -84,6 +84,8 @@ class SourcePrefSerdeTest {
     @Test
     fun harvestReportsDefaultsThenReflectsWrites() {
         val src = FakeSource(42L)
+        val legacy = FileBackedSharedPreferences(File(tmp, "source_42.json"))
+        legacy.edit().putString("lang", "ja").apply()
         SourcePrefSerde.registerRuntimeSources("runtime-a", listOf(src))
 
         val before = SourcePrefSerde.harvest(src).associateBy { it.key }
@@ -110,6 +112,8 @@ class SourcePrefSerdeTest {
         assertEquals("ja", fresh.getString("lang", null))
         assertEquals(true, fresh.getBoolean("nsfw", false))
         assertTrue(fresh.getStringSet("ratings", emptySet())!!.contains("pornographic"))
+        assertEquals("ja", legacy.getString("lang", null), "legacy ownerless preferences should remain untouched")
+        SourcePrefSerde.unregisterRuntimeSources("runtime-a", listOf(src))
     }
 
 
@@ -157,5 +161,6 @@ class SourcePrefSerdeTest {
         SourcePrefSerde.registerRuntimeSources("runtime-b", listOf(src))
         val ex = runCatching { SourcePrefSerde.apply(src, "nope", "x") }.exceptionOrNull()
         assertTrue(ex is IllegalArgumentException)
+        SourcePrefSerde.unregisterRuntimeSources("runtime-b", listOf(src))
     }
 }
