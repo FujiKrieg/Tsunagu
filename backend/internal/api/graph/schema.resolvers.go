@@ -2041,29 +2041,65 @@ func (r *queryResolver) Chapter(ctx context.Context, id string) (*model.Chapter,
 	return toChapter(ch), nil
 }
 
+const storedSourceRoutePrefix = "media-source-id:"
+
+// parseStoredSourceRoute recognizes a local, row-ID based chapter lookup.
+// It deliberately bypasses extension resolution so a detached/unavailable
+// source's persisted chapter list remains readable without guessing its owner.
+func parseStoredSourceRoute(value string) (int64, bool, error) {
+	if !strings.HasPrefix(value, storedSourceRoutePrefix) {
+		return 0, false, nil
+	}
+	id, err := parseID(strings.TrimPrefix(value, storedSourceRoutePrefix))
+	if err != nil || id <= 0 {
+		return 0, true, fmt.Errorf("invalid stored media source ID in chapter route %q", value)
+	}
+	return id, true, nil
+}
+
 func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.Chapter, error) {
 	mid, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
 	}
 	var rows []sqlcgen.Chapter
-	if extensionID != nil && externalID != nil {
-		ext, err := r.resolveExtension(ctx, *extensionID)
+	storedSourceID := int64(0)
+	storedSourceRoute := false
+	if extensionID != nil {
+		storedSourceID, storedSourceRoute, err = parseStoredSourceRoute(*extensionID)
 		if err != nil {
 			return nil, err
 		}
-		src, err := r.Q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{ExtensionID: ext.ID, ExternalID: *externalID, LegacySourceID: ext.SourceID})
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && src.MediaID != mid) {
+	}
+	if storedSourceRoute {
+		source, sourceErr := r.Q.GetMediaSource(ctx, storedSourceID)
+		if errors.Is(sourceErr, sql.ErrNoRows) {
 			return []*model.Chapter{}, nil
 		}
-		if err != nil {
-			return nil, err
+		if sourceErr != nil {
+			return nil, sourceErr
 		}
-		if rows, err = r.Q.ListChaptersBySource(ctx, src.ID); err != nil {
-			return nil, err
+		if source.MediaID != mid {
+			return []*model.Chapter{}, nil
 		}
-		log.Printf("chapter_source_route extension_id=%d source_id=%d lang=%q media_source_row=%d media_id=%d chapters=%d",
-			ext.ID, ext.SourceID, ext.Lang, src.ID, src.MediaID, len(rows))
+		rows, err = r.Q.ListChaptersBySource(ctx, storedSourceID)
+	} else if extensionID != nil && externalID != nil {
+		ext, resolveErr := r.resolveExtension(ctx, *extensionID)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		src, sourceErr := r.Q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{ExtensionID: ext.ID, ExternalID: *externalID, LegacySourceID: ext.SourceID})
+		if errors.Is(sourceErr, sql.ErrNoRows) || (sourceErr == nil && src.MediaID != mid) {
+			return []*model.Chapter{}, nil
+		}
+		if sourceErr != nil {
+			return nil, sourceErr
+		}
+		rows, err = r.Q.ListChaptersBySource(ctx, src.ID)
+		if err == nil {
+			log.Printf("chapter_source_route extension_id=%d source_id=%d lang=%q media_source_row=%d media_id=%d chapters=%d",
+				ext.ID, ext.SourceID, ext.Lang, src.ID, src.MediaID, len(rows))
+		}
 	} else {
 		rows, err = r.Q.ListChaptersByMedia(ctx, mid)
 	}
