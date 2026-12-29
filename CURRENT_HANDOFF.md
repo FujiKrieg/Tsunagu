@@ -1886,3 +1886,33 @@ Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_
 - Protótipo de rebuild sintético ainda parte do schema 0040 e deve ser atualizado para o schema real atual antes de uma migration composta de produção.
 
 **Regra:** este bloco substitui a ordem reader-first escrita no handoff anterior. O Prompt 7 em docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md é o prompt ativo. O Prompt 6 fica como frente futura do leitor. Nenhuma migration deve ser testada no banco real do usuário.
+
+## Correção do leitor e confiabilidade de capítulos — marco em andamento (29/12/2026)
+
+### Referência e escopo preservado
+- Baseline comportamental escolhido pelo usuário: Moku Test #28, Moku funcional `cf6d60f6fa3a2587f6b617ecace6433f65138837`, Tsunagu `2b49df858754d14a38e9929ca5cd04e9eaa09d40`.
+- Branches atuais foram mantidas, sem reset: Moku evoluiu 661 commits após #28; Tsunagu, 697. Ambas também já continham commits posteriores aos snapshots das auditorias (17 e 24, respectivamente). Nenhum trabalho posterior útil foi descartado.
+- Biblioteca, Popular Right Now e Pesquisa Global não foram alterados nesta rodada. Nenhuma migration, alteração de extensão de terceiros, dado Suwayomi, `main`, upstream ou merge do Tsunagu PR #1 foi realizado.
+
+### Moku — correções e testes no HEAD atual
+- HEAD: `43a6e9d7d8390b59fccf40424ce1f4c1a04ca9dc`.
+- Long Strip: substituído o estado mutável compartilhado da âncora por coordenação que conserva a primeira âncora pendente até a restauração no próximo animation frame. Mudanças simultâneas de layout/imagem não substituem a âncora já capturada. Reset de capítulo e unmount cancelam o RAF e limpam o estado. Cache, lazy loading, ordem, janela de carregamento, prefetch, cancelamento e guardas stale existentes foram preservados.
+- Single/Double: viradas assíncronas agora conferem capítulo e página de origem depois da animação antes de confirmar a página ou cruzar a fronteira do capítulo. Uma seleção de página durante uma animação não pode ser sobrescrita pelo resultado atrasado.
+- Navegação temporizada: callbacks atrasados de fade/slide são invalidados quando o usuário seleciona uma página; callbacks antigos não podem aplicar uma transição após a seleção.
+- Seleção de página: contrato REST do Tsunagu confirmado como 1-based; Moku continua solicitando `i + 1`. Não houve inversão de arrays, offsets ou reordenação. Testes cobrem páginas 1, 7 e 10 em Single, slots de spreads em Double e índices locais/achatados em Long Strip.
+- G1/F1: refresh e retry explícitos usam `force`; fontes disponíveis executam `resolveMedia(..., syncChapters: true)` na variante exata. Falha, resposta vazia ou resolução para outra obra é reportada; capítulos persistidos ainda são mostrados quando a atualização remota falha.
+- G2/F4 + G4: retomada consulta o capítulo persistido por ID, confirma o media ID e carrega inventário pela linha exata de `MediaSource`, sem depender da variante ativa. Fonte detached continua apta a fornecer capítulos locais; identidade/língua persistidas são preservadas e origem ausente/ambígua falha fechada.
+- G3/F3: a rota da Biblioteca existente qualifica a fonte salva por `SourceID` e não deve usar preferências globais para trocar variante; testes existentes cobrem fonte ativa, variante explícita e ambiguidade sem adivinhação. A validação manual da abertura de itens reais continua pendente.
+
+### Tsunagu — mudança e prova pendente
+- HEAD: `432afa17a2615903c6d4fafc904d14ff0e47a5ee`.
+- GraphQL `Chapters` aceita o seletor interno `media-source-id:{rowID}`, lê somente capítulos da linha persistida indicada, verifica que ela pertence ao media ID solicitado e não resolve/consulta a extensão. Isso mantém o inventário local acessível quando a extensão está detached/removida.
+- Testes adicionados para parsing/validação do seletor e isolamento entre fontes/obras; o teste de integração usa fonte detached e exige apenas os capítulos daquela linha.
+- **CI exata ainda pendente:** PR workflow run `52527182932` (run #1715) está em `pending`, sem jobs atribuídos. O push duplicado `52527170272` foi cancelado pela concorrência do workflow. A execução anterior `52525406665` passou em SHA anterior, mas não contém o último teste de integração; portanto não é evidência suficiente para aprovar o HEAD atual.
+- Nenhum Setup integrado foi produzido. Moku Desktop Validation `52526981284` e Windows Rust Validation `52526981172` passaram no SHA exato Moku acima.
+
+### Limites e próximo gate
+- CI verde do Moku não substitui o CI exato do Tsunagu, a build integrada nem o teste manual no Windows.
+- Ainda é necessário obter CI Tsunagu verde no SHA exato, depois executar o workflow único do Setup integrado e verificar manifesto/SHAs/artefato. Somente então entregar um candidato para teste.
+- Validação manual no Windows ainda precisa confirmar scroll contínuo estável, seleção N/T, modos Single/Double/Long Strip, cargas atrasadas, abrir/retomar capítulo e fonte exatos (incluindo PT-BR/EN/ALL e fonte detached). O teste automatizado não foi apresentado como prova visual de runtime.
+- P0 G1/F1, G2/F4 e G4 têm implementação e testes automatizados no código atual, mas o gate integrado depende da CI Tsunagu. G3/F3 tem proteção e testes existentes; validar a Biblioteca com as fontes reais. G5, F2/G6, migration/identidade composta e Sync V2 seguem em seus gates próprios; Sync V2 permanece desabilitado.
