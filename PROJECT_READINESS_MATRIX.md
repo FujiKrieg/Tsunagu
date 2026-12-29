@@ -426,3 +426,20 @@ Nenhum Setup, merge ou migration aplicada a banco real; nenhum dado do usuário/
 **Diretriz desta rodada:** corrigir defeitos existentes e achados das auditorias, sem criar funcionalidades. Prioridade imediata é leitor; depois G1–G4. Não otimizar Biblioteca, Popular ou Pesquisa Global, pois o usuário acabou de confirmar que estão rápidos. Não solicitar logs/ZIPs ao usuário como pré-condição.
 
 Ver também docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md (handoff detalhado) e Prompt 6 em docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md. Os três relatórios de docs/audits/ devem ser lidos integralmente antes de alterar código.
+
+
+## Prioridade ativa corrigida — extensão e identidade primeiro (29/12/2026)
+
+| Área | Estado agora | Próxima ação |
+|---|---|---|
+| Repositórios / catálogo | Repository key e archive existem; adição/sync e colisões ainda exigem revisão de ponta a ponta | Verificar fluxo AddRepository/SyncRepository, erros de índice e colisão de package; não ocultar falhas |
+| Coexistência por repositório | Bloqueada pela UNIQUE global package_name em extensions e PK package_name/source_id em variantes | Atualizar protótipo SQLite para o schema de produção atual; depois desenhar migration composta com rollback |
+| Trigger package-only | Correção commitada no Tsunagu 6c37170137ff4badb597a5098ffc2f117d329e0f | Confirmar CI exata antes de marcar como validada |
+| Runtime identity | Registry usa runtime ID, mas a persistência precisa ser conferida no schema real | Não assumir runtime_id persistente sem migration/coluna aplicada |
+| Preferências / cookies | Source prefs ainda usam sourceId global; cookie store/User-Agent é compartilhado | Projetar namespace seguro por runtime/source com migração conservadora |
+| Idiomas / variantes | Rotas exatas por sourceId existem, mas há compatibilidade legacy/default EN a revisar | Garantir PT-BR/EN/ALL sem troca silenciosa; validar Manga Ball e Xcomic até páginas reais |
+| Backup / fontes ausentes | Proveniência e formatos têm limites conhecidos | Preservar obras e metadados; nunca religar origem ambígua por heurística |
+| Moku Sync V2 | Protocolo/capability plumbing existe, capability continua vazia | Não anunciar nem habilitar V2 antes de projeções/readers/writers completos |
+| Leitor / scroll / seleção de página | Bugs documentados e ainda abertos | Backlog posterior à fundação de extensões; só validar página real como parte da cadeia de fonte |
+
+**Diretriz ativa:** corrigir defeitos existentes de extensões, repositórios e fontes, sem acrescentar funcionalidades. A rapidez atual de Biblioteca, Popular Right Now e Pesquisa Global foi confirmada pelo usuário e não deve regredir. O scroll do leitor e da Biblioteca não são prioridade desta etapa. Ver Prompt 7 no documento de continuidade e a correção de precedência no CURRENT_HANDOFF.
