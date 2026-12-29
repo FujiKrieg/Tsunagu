@@ -1814,3 +1814,41 @@ Casos de regressão reais: Xcomic PT-BR e Manga Ball PT-BR (nome exato: Manga Ba
 Consulte docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md para os dois prompts atemporais de continuidade; consulte DOCUMENTATION_INDEX.md no repositório Moku para localizar todos os Markdown dos dois forks. O índice deve ser atualizado a cada criação/renomeação/remoção de Markdown. Os três prompts futuros de Cloud ficam planejados em sequência: auditoria completa do Suwayomi, leitura completa do código Moku/Tsunagu e correlação dos dois relatórios.
 
 Esta seção registra uma decisão estratégica duradoura, não o status momentâneo de uma build/CI. Sempre verificar commits, branches, artefatos, testes e código reais antes de declarar qualquer etapa concluída.
+
+
+## Retomada manual — Moku Test #28 como baseline comportamental (29/12/2026)
+
+O usuário reinstalou o **Moku Test #28 (0.16.0 Windows x64)**, importou o backup que já possuía e escolheu essa build como referência para a próxima rodada de correções.
+
+### Identificação histórica da build
+- Windows Test Installer run: \`50870716123\`; workflow SHA: \`810df29f0a189afd58abb07eafbc1870f164a641\`.
+- Moku funcional: \`cf6d60f6fa3a2587f6b617ecace6433f65138837\`.
+- Tsunagu pin: \`2b49df858754d14a38e9929ca5cd04e9eaa09d40\`.
+- Artifact ID: \`17469306566\`; ZIP SHA-256: \`7a7947c0d24f53d33cc763cdbfb7050f3970f77d73980f4060970b5e214cb54f\`.
+- Setup interno: \`Moku Test_0.16.0_x64-setup.exe\`; SHA-256: \`9c2572d57476598d488528533b874025986b1a64ff12faf1c02e652ff60f9837\`.
+
+### O que o usuário confirmou nesta instalação
+- Biblioteca, Popular Right Now e Pesquisa Global estão rápidas.
+- Capas podem demorar um pouco na primeira carga enquanto as extensões atualizam, mas aparecem depois.
+- Ficha/lista de capítulos apresenta uma pequena demora, sem ser o bloqueio principal.
+- O leitor ainda pode saltar inesperadamente para cima/baixo durante a leitura.
+- A seleção de uma página (exemplo: 7 de 10) às vezes abre outra página; acontece menos que o salto geral.
+- O scroll da Biblioteca continua com problema, mas o usuário pediu para adiar esse tema e priorizar a leitura.
+
+### Próxima frente autorizada
+Corrigir defeitos existentes, **sem adicionar funcionalidades**. Primeiro investigar os saltos do leitor e o mapeamento da página selecionada; depois corrigir os P0 das auditorias: G1/F1 (refresh de capítulos sem sync remoto), G2/F4 (retomada de variante não ativa), G3/F3 (resolução da fonte errada ao abrir pela Biblioteca) e G4 (capítulos locais indisponíveis quando a extensão falta). Manter G5/backup, F2/G6/trigger legado, ADR-0001 e Sync V2 nos gates posteriores definidos pelos relatórios.
+
+### Snapshots: build versus auditorias
+As auditorias de 28/12 examinaram Moku \`88aca502827c69aa66b9cee63e10be5029d90616\` e Tsunagu \`f802c12980a154e85db7d29f50b3def7905be10f\`, que são posteriores ao código da build #28. Antes de escolher o ponto de partida, comparar os diffs e preservar correções posteriores úteis. Não fazer checkout cego de #28 nem assumir que o HEAD atual foi instalado pelo usuário.
+
+O usuário removeu os diretórios AppData/Local AppData do Moku Test e reinstalou o Setup, mas informou que **não apagou os dados que identifica como Tsunagu**. Não declarar o banco totalmente novo nem pedir outra limpeza; identificar os caminhos e schema antes de qualquer operação. Nenhum arquivo/log deve ser solicitado como pré-condição: usar o que já está disponível e pedir somente relato manual simples quando indispensável.
+
+### Documentação que rege a continuação
+Ler integralmente os três relatórios:
+1. \`docs/audits/1 SUWAYOMI_FULL_ARCHITECTURE_AUDIT.md\`
+2. \`docs/audits/2 MOKU_TSUNAGU_FULL_ARCHITECTURE_AUDIT.md\`
+3. \`docs/audits/3 SUWAYOMI_MOKU_TSUNAGU_CORRELATION.md\`
+
+Ler também \`docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md\` e o Prompt 6 em \`docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md\`. O novo handoff detalha os sintomas, os critérios de aceite, a sequência e as proteções. Ele prevalece sobre notas antigas que consideravam seek/Chapter Picker encerrados em builds posteriores: reavaliar no runtime #28 efetivamente testado.
+
+Nenhuma implementação funcional foi feita nesta atualização; somente documentação e continuidade foram atualizadas.
