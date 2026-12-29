@@ -504,3 +504,10 @@ Não houve schema migration, alteração em banco real, dados Suwayomi, extensã
 O seletor media-source-id:{rowID} entrega apenas capítulos da linha MediaSource indicada, confirma ownership pelo mediaId e não exige a extensão instalada. Parser e teste de integração detached source passaram no PR CI run 52539659427, SHA 6d83d6b1c30607ceb390db14e76b296fea3b2e07; backend build/vet/test, sandbox Gradle e cross-compile concluíram success. Moku consumidor passou Desktop 52540849156 e Windows Rust 52540849173 no SHA a9fde5889210b186279dd56a206ec36b8db5012d.
 
 PR #1 continua draft/open, sem merge. Nenhuma migration/schema ou banco real foi tocado. Setup integrado e aceite manual Windows permanecem pendentes.
+
+
+## Atualização da continuidade — consulta da fonte persistida e Setup integrado (29/12/2026)
+
+O Tsunagu continua no SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`. PR CI `52541686335` passou no SHA exato. O caminho GraphQL `media-source-id:{rowID}` preserva acesso ao inventário de capítulos persistidos sem requerer extensão instalada, seleciona exclusivamente a MediaSource row indicada e valida que ela pertence ao mediaId solicitado. Não houve mudança de banco/schema ou migrations.
+
+O workflow Windows Test Installer #187 (`52564116409`) validou o Moku SHA `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` e o Tsunagu HEAD exato acima; compilou o backend Windows, sandbox JAR e runtime Java reduzido, e validou os recursos staged. A compilação Tauri/NSIS estava em andamento na última verificação; ainda não há Setup/manifeste/hash validado nem aceite manual no Windows. A PR #1 permanece sem merge.
