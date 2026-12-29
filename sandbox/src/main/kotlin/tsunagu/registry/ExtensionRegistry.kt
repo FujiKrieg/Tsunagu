@@ -2,6 +2,7 @@ package tsunagu.registry
 
 import tsunagu.loader.ExtensionLoader
 import tsunagu.loader.LoadedExtension
+import tsunagu.grpc.SourcePrefSerde
 import java.io.Closeable
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
@@ -354,8 +355,14 @@ class ExtensionRegistry(
 
     private fun load(file: File, runtimeId: String): LoadedExtension {
         val extension = extensionLoader(file).copy(runtimeId = runtimeId)
-        extensions[runtimeId] = extension
-        return extension
+        try {
+            SourcePrefSerde.registerRuntimeSources(runtimeId, extension.sources)
+            extensions[runtimeId] = extension
+            return extension
+        } catch (failure: Throwable) {
+            closeLoadedExtension(extension)
+            throw failure
+        }
     }
 
     private fun get(extensionId: String): LoadedExtension? {
@@ -427,7 +434,10 @@ class ExtensionRegistry(
     }
 
     private fun evict(extensionId: String) {
-        extensions.remove(extensionId)?.let(::closeLoadedExtension)
+        extensions.remove(extensionId)?.let { extension ->
+            SourcePrefSerde.unregisterRuntimeSources(extension.runtimeId, extension.sources)
+            closeLoadedExtension(extension)
+        }
         pendingFiles.remove(extensionId)
         // evict runs under the extension's exclusive lifecycle gate, so no
         // lazy get() can still be synchronizing on this per-ID load lock.

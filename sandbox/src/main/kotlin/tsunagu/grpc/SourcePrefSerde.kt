@@ -2,6 +2,7 @@ package tsunagu.grpc
 
 import android.app.Application
 import android.content.SharedPreferences
+import java.util.IdentityHashMap
 import androidx.preference.CheckBoxPreference
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
@@ -23,6 +24,42 @@ import sandbox.v1.Sandbox
 object SourcePrefSerde {
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val runtimeOwners = IdentityHashMap<Any, String>()
+
+    /**
+     * Bind source instances to the persistent local runtime ID that owns them.
+     * A numeric Mihon Source ID is not globally unique across installed APKs.
+     */
+    @Synchronized
+    internal fun registerRuntimeSources(runtimeId: String, sources: List<Any>) {
+        require(runtimeId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"))) {
+            "invalid local runtime ID for source preferences"
+        }
+        sources.forEach { source ->
+            val prior = runtimeOwners[source]
+            require(prior == null || prior == runtimeId) {
+                "source instance is already registered to another local runtime ID"
+            }
+            runtimeOwners[source] = runtimeId
+        }
+    }
+
+    @Synchronized
+    internal fun unregisterRuntimeSources(runtimeId: String, sources: List<Any>) {
+        sources.forEach { source ->
+            if (runtimeOwners[source] == runtimeId) runtimeOwners.remove(source)
+        }
+    }
+
+    internal fun preferenceFileName(runtimeId: String, sourceId: Long): String {
+        require(runtimeId.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"))) {
+            "invalid local runtime ID for source preferences"
+        }
+        return "source_${runtimeId}_${sourceId}"
+    }
+
+    @Synchronized
+    private fun runtimeIdFor(source: Any): String? = runtimeOwners[source]
 
     private fun sourceId(source: Any): Long? = when (source) {
         is Source -> source.id
@@ -32,8 +69,10 @@ object SourcePrefSerde {
 
     fun prefsFor(source: Any): SharedPreferences? {
         val id = sourceId(source) ?: return null
+        val runtimeId = runtimeIdFor(source)
+            ?: throw IllegalStateException("source $id has no registered local runtime identity")
         val app = GlobalContext.get().get<Application>()
-        return app.getSharedPreferences("source_$id", 0)
+        return app.getSharedPreferences(preferenceFileName(runtimeId, id), 0)
     }
 
     private fun collectScreen(source: Any): List<Preference> {

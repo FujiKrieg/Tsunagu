@@ -84,6 +84,7 @@ class SourcePrefSerdeTest {
     @Test
     fun harvestReportsDefaultsThenReflectsWrites() {
         val src = FakeSource(42L)
+        SourcePrefSerde.registerRuntimeSources("runtime-a", listOf(src))
 
         val before = SourcePrefSerde.harvest(src).associateBy { it.key }
         assertEquals(3, before.size)
@@ -105,15 +106,55 @@ class SourcePrefSerdeTest {
         assertEquals("true", after["nsfw"]!!.currentValue)
         assertTrue(after["ratings"]!!.currentValue.contains("pornographic"))
 
-        val fresh = FileBackedSharedPreferences(File(tmp, "source_42.json"))
+        val fresh = FileBackedSharedPreferences(File(tmp, SourcePrefSerde.preferenceFileName("runtime-a", 42L) + ".json"))
         assertEquals("ja", fresh.getString("lang", null))
         assertEquals(true, fresh.getBoolean("nsfw", false))
         assertTrue(fresh.getStringSet("ratings", emptySet())!!.contains("pornographic"))
     }
 
+
+    @Test
+    fun identicalSourceIdsUseDifferentRuntimePreferenceFiles() {
+        val first = FakeSource(41001L)
+        val second = FakeSource(41001L)
+        SourcePrefSerde.registerRuntimeSources("runtime-first", listOf(first))
+        SourcePrefSerde.registerRuntimeSources("runtime-second", listOf(second))
+
+        SourcePrefSerde.apply(first, "lang", "ja")
+        SourcePrefSerde.apply(second, "lang", "en")
+
+        val firstPrefs = FileBackedSharedPreferences(
+            File(tmp, SourcePrefSerde.preferenceFileName("runtime-first", 41001L) + ".json"),
+        )
+        val secondPrefs = FileBackedSharedPreferences(
+            File(tmp, SourcePrefSerde.preferenceFileName("runtime-second", 41001L) + ".json"),
+        )
+        assertEquals("ja", firstPrefs.getString("lang", null))
+        assertEquals("en", secondPrefs.getString("lang", null))
+        assertTrue(SourcePrefSerde.preferenceFileName("runtime-first", 41001L) !=
+            SourcePrefSerde.preferenceFileName("runtime-second", 41001L))
+
+        SourcePrefSerde.unregisterRuntimeSources("runtime-first", listOf(first))
+        SourcePrefSerde.unregisterRuntimeSources("runtime-second", listOf(second))
+    }
+
+    @Test
+    fun unloadingRuntimeRemovesOnlyItsSourcePreferenceIdentity() {
+        val first = FakeSource(41002L)
+        val second = FakeSource(41002L)
+        SourcePrefSerde.registerRuntimeSources("runtime-one", listOf(first))
+        SourcePrefSerde.registerRuntimeSources("runtime-two", listOf(second))
+
+        SourcePrefSerde.unregisterRuntimeSources("runtime-one", listOf(first))
+        val failure = runCatching { SourcePrefSerde.harvest(first) }.exceptionOrNull()
+        assertTrue(failure is IllegalStateException)
+        assertEquals(3, SourcePrefSerde.harvest(second).size)
+    }
+
     @Test
     fun applyRejectsUnknownKey() {
         val src = FakeSource(7L)
+        SourcePrefSerde.registerRuntimeSources("runtime-b", listOf(src))
         val ex = runCatching { SourcePrefSerde.apply(src, "nope", "x") }.exceptionOrNull()
         assertTrue(ex is IllegalArgumentException)
     }
