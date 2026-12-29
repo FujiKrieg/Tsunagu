@@ -2090,3 +2090,49 @@ Integrated Windows Test Installer #189, run \`52605758404\`, está em andamento 
 Hipótese de identidade histórica em Manga Ball/XCOMIC continua aberta: migration Tsunagu \`0034_extension_source_variants.sql\` pode ter preenchido \`legacy_source_id\` ausente com o source ID preferencial EN em registros antigos. Não confirmado para as rows concretas; nenhuma migration corretiva, bulk relink, escrita no DB, re-salvamento ou mutação do perfil do usuário foi feita. A busca global foi restaurada ao baseline #28; resultados lentos de fontes externas ainda precisam de validação manual comparativa. Home e comportamento visual também precisam de teste no novo Setup.
 
 Aceite manual Windows permanece pendente. Não instalar Moku normal junto do Moku Test/Tsunagu; não remover/alterar perfis ou dados.
+
+## Continuidade técnica — rodada de confiabilidade do leitor (29/12/2026)
+
+**Estado desta rodada:** correções locais de leitor e retomada implementadas; CI verde nos SHAs registrados abaixo. Ainda não é aceite manual no Windows e não foi gerado Setup integrado.
+
+### Estado exato dos repositórios
+- Moku work/windows-desktop: 02c6b37205137f16f8fc3e79e6faa9d857f9345c.
+- Tsunagu work/windows-desktop: 1accbeaf4f958d57e091e884427ebd0afb483c2f (sem alterações de código nesta rodada).
+- A base comportamental #28 continua como referência; não houve checkout/reset para #28 nem descarte das correções posteriores às auditorias.
+
+### Mudanças implementadas no Moku
+- Virada de página por peel: fallback só pode ser executado se a mesma identidade de capítulo e página continuar ativa e não houver outra virada em andamento. Isso fecha a corrida em que um peel do capítulo A falhava tardiamente e avançava por engano o capítulo B, que também estava na página 1.
+- Double + flip: uma tentativa de boundary flip não começa depois que a tentativa de spread flip se tornou obsoleta por mudança de capítulo/página.
+- Long Strip: a razão real da imagem é lida no decode antes de trocar o placeholder pela imagem renderizada; o slot recebe essa razão antes da renderização, evitando a alteração tardia de altura que podia deslocar o conteúdo. Não foi aumentado o prefetch nem a concorrência.
+- Seleção de página: a conversão de página física 1-based para a posição visível foi centralizada em resolvePagedSeekTarget e é usada pelo caminho de navegação. Testes cobrem primeira, intermediária e última página em Single/Double; os testes existentes de Long Strip cobrem página 1, intermediária e última mantendo a ordem dos chunks.
+- Retomada entre variantes: pickResume não escolhe outro capítulo quando o ID salvo não existe na lista da variante ativa. O ponto de retomada conserva o ID e a página originais mesmo quando o capítulo não está no inventário carregado; Home encaminha diretamente para a rota desse capítulo e não mostra capítulos de outra variante como “Próximos”.
+- Refresh da ficha: o retorno cancelado de loadChapters não pode produzir mensagem de sucesso. O caminho source-scoped existente usa resolução remota forçada e consulta novamente os capítulos pela identidade persistida da fonte; falhas de sync são expostas como erro/estado parcial.
+
+### Validação automatizada
+- Moku Desktop Validation, run 52618876754, no SHA exato do Moku acima: sucesso.
+  - svelte-check: 0 erros, 41 warnings.
+  - verificação de traduções: sucesso.
+  - testes unitários: 581/581 passaram.
+  - build frontend de produção: sucesso.
+- Windows Rust Validation, run 52618876733, no mesmo SHA: sucesso; testes da biblioteca Tauri para Windows passaram.
+- Tsunagu CI, run 52608213405, no SHA exato do Tsunagu acima: sucesso; jobs backend e sandbox passaram.
+- Nenhuma migration foi adicionada/executada e nenhum dado, banco, backup ou extensão do usuário foi alterado.
+
+### Leitura exata da origem e capítulos persistidos
+- A rota de capítulo consulta o capítulo persistido pelo ID e verifica que pertence à obra solicitada.
+- O carregamento source-scoped de capítulos usa o ID da linha MediaSource via media-source-id:{id}, evitando resolver a extensão/variante preferida quando a intenção é ler inventário persistido.
+- A Biblioteca resolve a origem salva antes de construir as solicitações de capítulos; PT-BR, EN e ALL continuam escopos distintos.
+- Estes caminhos foram inspecionados no código, mas a cadeia completa ainda precisa de confirmação manual no Windows com fontes/variantes reais.
+
+### Ainda não encerrado
+- Não declarar scroll estável nem seleção visual de página aprovada antes de validar no Windows Single, Double e Long Strip, inclusive enquanto imagens carregam e durante troca rápida de capítulo.
+- G1: validar manualmente refresh com novos capítulos e com falha remota; CI não substitui a confirmação do comportamento da fonte.
+- G2: validar Home/Recentes retomando capítulo de variante não ativa e comparar fonte/capítulo/página/progresso.
+- G3/G4: validar abertura da Biblioteca com variante exata e leitura de capítulos persistidos quando a extensão estiver indisponível.
+- F2/G6 e G5 continuam pendentes de gate próprio; nenhuma migration de identidade foi aplicada. Sync V2 permanece incompleto/desabilitado.
+- Biblioteca (scroll), Popular e Pesquisa Global não foram alterados nesta rodada.
+
+### Próxima etapa
+1. Fazer validação manual do leitor na build integrada somente depois dos gates exatos de CI.
+2. Se o comportamento visual ainda falhar, usar os casos específicos e os diagnósticos do leitor para localizar a causa restante; não mexer na ordenação/offset das páginas sem uma reprodução que prove a divergência.
+3. Só depois do aceite visual, avançar nos bloqueios restantes G1–G4 e nos gates separados de F2/G6/G5, sem tocar no banco real sem backup, testes sintéticos, integridade e rollback demonstrável.
