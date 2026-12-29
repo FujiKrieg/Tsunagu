@@ -225,22 +225,16 @@ WHERE s.kind = 'extension'
   AND s.external_id = ?
   AND s.package_name = ?
   AND (? = 0 OR s.legacy_source_id = ? OR s.legacy_source_id IS NULL)
-  AND (SELECT COUNT(*) FROM extensions candidate WHERE candidate.package_name = s.package_name) = 1
-  AND (
-      s.repository_key IS NULL
-      OR s.repository_key = (
-          SELECT r.repository_key
-          FROM extensions candidate
-          JOIN repositories r ON r.id = candidate.repository_id
-          WHERE candidate.package_name = s.package_name
-      )
-  )
   AND EXISTS (
       SELECT 1
       FROM extensions candidate
       JOIN repositories r ON r.id = candidate.repository_id
       WHERE candidate.package_name = s.package_name
         AND (r.index_url != 'local:sideload' OR candidate.apk_url = '')
+        AND (
+            (s.repository_key IS NOT NULL AND s.repository_key = r.repository_key)
+            OR (s.repository_key IS NULL AND s.extension_id = candidate.id)
+        )
   )
 ORDER BY CASE WHEN s.legacy_source_id = ? THEN 0
               WHEN s.legacy_source_id IS NULL THEN 1
