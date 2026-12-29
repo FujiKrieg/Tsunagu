@@ -5521,3 +5521,24 @@ Identidades reportadas pelo backend: Manga Ball package `all.mangaball`, source 
 Risco de dados sem correção automática: a migration antiga `0034_extension_source_variants.sql` preenche `legacy_source_id` nulo com o source ID preferido. Para mídia importada antes de source variants, isso pode ter atribuído EN a registros de pacotes multilíngues. É hipótese compatível com os sintomas, ainda não provada para cada obra. Não fazer migração corretiva, bulk relink ou pedir para o usuário salvar tudo novamente sem inspecionar exatamente cada `media_sources` row e sua proveniência.
 
 Moku branch `work/windows-desktop` SHA `b152a89332ad63249bd1e595606fadedb5649982`: Desktop Validation `52602129452` e Windows Rust Validation `52602129483` success; todos os diagnósticos, testes frontend e build estático passaram; testes Rust Windows passaram. Novo instalador ainda não gerado e aceite manual continua pendente. Nenhuma alteração em banco do usuário, terceiros, main/upstream; PR #1 sem merge; Sync V2 desabilitado.
+
+
+## Correção do cabeçalho do leitor e validação do candidato #30 (29/12/2026)
+
+A auditoria dos logs do Moku Test #29 confirmou que \`ReaderControls.svelte\` selecionava a source row ativa/preferida, em vez da source que originou o capítulo realmente exibido. Isso podia rotular um capítulo PT-BR como EN quando a obra também tinha uma variante EN ativa.
+
+Correção:
+- Novo helper \`selectReaderMediaSource\` prioriza \`Chapter.sourceId\` como ID exato de \`MediaSource\`; no backend antigo sem esse campo, usa somente uma source request única e inequívoca ou uma única source row. Ambiguidades não caem na variante ativa/preferida.
+- \`SeriesStore.chapterSourceRequestsFor(mediaId)\` disponibiliza o source-scoped request usado para obter aquele inventário.
+- Cabeçalho do \`ReaderControls\` recebe nome/ícone/idioma da source row do capítulo visível, e esconde o rótulo genérico quando isso evitar mostrar EN indevidamente.
+- Testes novos cobrem PT-BR com EN ativa, compatibilidade do backend antigo e ambiguidades.
+
+Moku branch \`work/windows-desktop\` trigger SHA \`7b294e961b4744422c355df67ea9d972c1ba4751\`; app-code foi validado no SHA \`e4eb68f306ba1a62e06ec74513803b0a0bb86988\`. Desktop Validation \`52605759096\` e Windows Rust Validation \`52605758303\` success. Frontend Svelte/TS, i18n, testes unitários, build produção e testes Rust passaram.
+
+Tsunagu código permanece \`cae1e0ca4f2d5d488892571e201fe3ca642ce997\`; branch docs HEAD \`537310c5180ed72d0b4b633edb087c19f8ba948d\). CI exato do Tsunagu PR event run \`52603302101\` passou backend e sandbox.
+
+Installer workflow #189 / run \`52605758404\` está ativo com Moku SHA \`7b294e9...\` e Tsunagu SHA \`537310c...\`. Backend Go, sandbox JAR, Java runtime e staged validation passaram; Tauri desktop build ainda não concluiu na última checagem. Nenhum Setup #30 foi validado ainda. Installer workflow #188 não continha o fix final do cabeçalho e fica supersedido.
+
+Investigação de dados antigos Manga Ball/XCOMIC permanece inconclusiva. Migration \`0034_extension_source_variants.sql\` pode ter preenchido \`legacy_source_id\` nulo com source ID preferido EN; é apenas hipótese até inspecionar as rows da obra. Nenhuma escrita em banco, migração, relink em massa, alteração de extensões terceiras, perfil normal ou dados Suwayomi. Nenhum pedido para re-salvar obras.
+
+Home e Global Search/Popular foram restaurados ao baseline #28. A busca do JSON indicou fontes externas com latência e falhas elevadas; o retorno à lógica aprovada não promete corrigir indisponibilidade externa. Aceite manual do novo Setup continua pendente. Moku Test deve ser executado sem Moku normal/Tsunagu concorrentes.
