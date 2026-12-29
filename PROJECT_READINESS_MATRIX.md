@@ -502,3 +502,19 @@ Setup integrado e validação manual Windows ainda pendentes.
 | Moku consumidor | Desktop/Rust success | Moku code SHA a9fde5889210b186279dd56a206ec36b8db5012d, runs 52540849156 e 52540849173. |
 | PR #1 / migration | Sem alteração | PR permanece draft/open; nenhuma migration ou banco real alterado. |
 | Setup / aceite manual | Pendente | Build integrado único e validação do WebView/Windows ainda precisam acontecer. |
+
+
+## Reader source delivery — integrated Windows candidate (29/12/2026)
+
+| Item | Estado | Evidência / limite |
+|---|---|---|
+| Backend Windows | Compilado no build integrado | Backend construído a partir do Tsunagu pinado `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; ação Installer #187 prosseguiu com sucesso além do build Go. |
+| Detached-source chapters | Implementado e CI aprovado | GraphQL route `media-source-id:{rowID}` lê apenas chapters da MediaSource row indicada, valida ownership mediaId e não resolve extensão; PR CI 52541686335 success no HEAD exato. |
+| P0 G1/F1–G4 | Código consumidor/back-end validado em CI | Moku source-scoped refresh, exact chapter/source resume, Library saved-source route e local chapter inventory; runtime manual Windows ainda pendente. |
+| Page contract | Preservado | REST pages endpoint aceita número 1-based; Moku usa i+1 e indexa URLs com pageNumber-1. Sem mudança de contrato ou reordenação. |
+| Sandbox JAR | Construído | Run integrado 52564116409 concluiu o Build sandbox JAR com o checkout Tsunagu exato. |
+| Runtime Java | Construído e validado | JRE reduzido via jlink, módulos requeridos conferidos e java.exe iniciado com sucesso no workflow #187. |
+| Setup x64 / manifesto | Pendente | Tauri Windows build estava in_progress no último checkpoint; checksum, manifesto e payload ainda precisam terminar antes de entrega. |
+| PR #1 / schema | Sem alteração | PR #1 não mesclada; nenhuma migration/schema/banco real foi tocado. Sync V2 permanece desabilitado. |
+
+Aceite visual no WebView Windows (N/T, Single/Double/Long Strip, late image loads, Home/Recent resume e fontes exatas PT-BR/EN/ALL) continua pendente.
