@@ -5462,3 +5462,9 @@ Quando uma linha persistida não tem `SourceID` e o runtime oferece mais de uma 
 ## Estado da validação integrada — 29/12/2026
 
 Moku código `024d3240e43fea7740348fe32767183978022ee0` passou Desktop Validation `52532233601` e Windows Rust Validation `52532233575`. Tsunagu código `b4c69c987c9be3d8458602093dc3fd417200bffb` passou PR CI `52532320961` (backend build/vet/test, Gradle sandbox e cross-compile). O workflow único do Setup está no run `52532233615`, fixando esses dois SHAs e executando a validação final do instalador, manifesto e checksum. O aceite manual no Windows ainda não foi executado.
+
+## Complemento G1/F1 — refresh conserva a seleção exata da ficha (29/12/2026)
+
+Os botões de refresh/retry agora repassam a mesma lista `ChapterSourceRequest` selecionada para a ficha, em vez de chamar a rota genérica de sincronização. A ficha conserva a seleção para os handlers, mas cada execução de `open()` usa sua cópia local ao carregar capítulos e atualizar trackers, isolando navegações concorrentes. PT-BR e EN continuam escopos independentes; ALL usa apenas as fontes reais selecionadas.
+
+Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop Validation passou diagnostics Svelte/TypeScript, translation checks, unit tests e production frontend build; Windows Rust Validation estava em etapa final de cache/limpeza após concluir os testes. Tsunagu HEAD documental `3508e317a0bb138e153e1a67bf6a2d22c0254472` passou PR CI completo no run `52533606128`, incluindo backend, sandbox e cross-compile. Aguardar o resultado final Rust antes do Setup.
