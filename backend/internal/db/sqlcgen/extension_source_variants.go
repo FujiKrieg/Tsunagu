@@ -265,7 +265,14 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 				extension_source_variants.extension_id IS NULL
 				AND (
 					excluded.extension_id IS NULL
-					OR (SELECT COUNT(*) FROM extensions candidate WHERE candidate.package_name = excluded.package_name) = 1
+					OR EXISTS (
+						SELECT 1
+						FROM extensions exact_owner
+						JOIN repositories exact_repo ON exact_repo.id = exact_owner.repository_id
+						WHERE exact_owner.id = excluded.extension_id
+						  AND exact_owner.package_name = excluded.package_name
+						  AND exact_repo.repository_key = excluded.repository_key
+					)
 				)
 			)
 		)
