@@ -635,7 +635,7 @@ func TestRepositoryIdentityV2ProductionMigrationPreservesCurrentSchema(t *testin
 	VALUES
 		(100, 1, 'extension', 'Shared A', 'org.example.shared', '/same-title', 'Shared A title', 0, 101, ?, 'Repository A'),
 		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title-b', 'Shared B title', 0, 101, ?, 'Repository B'),
-		(300, 3, 'extension', NULL, 'org.example.detached', '/unknown-source', 'Unknown provenance', 1, 999, NULL, NULL)`, repoAKey, repoBKey)
+		(300, 3, 'extension', 'Detached', 'org.example.detached', '/unknown-source', 'Unknown provenance', 1, 999, NULL, NULL)`, repoAKey, repoBKey)
 	mustExec(t, conn, `INSERT INTO chapters (id, media_id, source_id, external_id, title, number)
 		VALUES (1000, 1, 100, '/chapter-1', 'Chapter A', 1),
 		       (2000, 2, 200, '/chapter-1', 'Chapter B', 1)`)
