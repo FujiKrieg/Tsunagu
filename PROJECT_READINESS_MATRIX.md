@@ -469,3 +469,12 @@ Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`. PR CI run `52527182932`
 | PR / banco | Sem alterações perigosas | PR #1 segue draft/open; não foi mesclada; nenhuma migration aplicada a banco real. |
 
 O gate automatizado Tsunagu desta rodada está aprovado. A integração final depende do Setup Moku que fixe este SHA; o aceite manual ainda será feito no Windows.
+
+## Estado após a CI do código e documentação posterior (29/12/2026)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Código de capítulos por MediaSource / fonte detached | CI completa success | Run PR `52533606128`, SHA `3508e317a0bb138e153e1a67bf6a2d22c0254472`: backend build/vet/test, sandbox Gradle e cross-compile. |
+| HEAD documental mais recente | Pendente de CI exata | Tsunagu branch avançou depois para `908ac081e0e33748ff15fb1d888293d18e9e4c6d` apenas para sincronizar handoff/contexto compartilhados; o instalador espera CI no SHA atual que fixar. |
+| PR #1 | Draft/open, sem merge | Nenhuma ação de merge. |
+| Migration / banco | Sem alteração | Nenhuma migration nem banco real tocado. |
