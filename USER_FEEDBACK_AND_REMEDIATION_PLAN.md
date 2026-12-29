@@ -511,3 +511,10 @@ PR #1 continua draft/open, sem merge. Nenhuma migration/schema ou banco real foi
 O Tsunagu continua no SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`. PR CI `52541686335` passou no SHA exato. O caminho GraphQL `media-source-id:{rowID}` preserva acesso ao inventário de capítulos persistidos sem requerer extensão instalada, seleciona exclusivamente a MediaSource row indicada e valida que ela pertence ao mediaId solicitado. Não houve mudança de banco/schema ou migrations.
 
 O workflow Windows Test Installer #187 (`52564116409`) validou o Moku SHA `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` e o Tsunagu HEAD exato acima; compilou o backend Windows, sandbox JAR e runtime Java reduzido, e validou os recursos staged. A compilação Tauri/NSIS estava em andamento na última verificação; ainda não há Setup/manifeste/hash validado nem aceite manual no Windows. A PR #1 permanece sem merge.
+
+
+## Setup integrado Moku Test #29 — distribuição final (29/12/2026)
+
+Tsunagu SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`, PR CI `52541686335` success no exato commit. Workflow Moku Windows Test Installer `52564116409` concluiu success usando esse pin. Backend Windows, shadow JAR, runtime Java reduzido, staged validation e Tauri/NSIS x64 passaram. Artifact 18163692451; Setup x64 SHA-256 d03f788b83315de7f09bc66d95ebb993a640edb1db8141d183ce68c2ab019acc; ZIP SHA-256 997bc6b70be469de2d8f0d7c8c5116243a8f115d2149e89d21db094304ad362b. Payload contém somente Setup, manifesto e sidecar.
+
+A publicação comprova build e integridade, não runtime manual. A validação do usuário no Windows continua pendente. PR #1 segue sem merge, nenhuma migration/schema/banco real foi alterado, e Sync V2 continua desabilitado.
