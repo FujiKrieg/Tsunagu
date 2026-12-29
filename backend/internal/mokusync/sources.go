@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"tsunagu/backend/internal/titles"
 )
@@ -40,30 +41,143 @@ func resolveMedia(ctx context.Context, q querier, key string) (int64, bool, erro
 	return 0, false, nil
 }
 
-// mediaBySource finds the title that has the source a key names.
+// ErrAmbiguousLegacySourceIdentity means a protocol-v1 key cannot identify
+// one repository-owned source without guessing. The operation stays pending until
+// both peers can exchange repository-aware identities.
+var ErrAmbiguousLegacySourceIdentity = errors.New("legacy Moku Sync source identity is ambiguous; paired devices need repository-aware sync")
+
+// resolveSourceIdentityV2 resolves a source by the complete repository/package/
+// SourceID/entry tuple. A retained repository snapshot remains valid after the
+// extension is uninstalled; a NULL snapshot may use only its exact live owner.
+func resolveSourceIdentityV2(ctx context.Context, q querier, key string) (sourceRowID, mediaID int64, ok bool, err error) {
+	identity, err := decodeSourceIdentityV2(key)
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("decode repository-aware source key: %w", err)
+	}
+	query := "SELECT s.id, s.media_id FROM media_sources s " +
+		"WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ? " +
+		"AND (s.legacy_source_id = ? OR (s.legacy_source_id IS NULL AND EXISTS (" +
+		"SELECT 1 FROM extensions e WHERE e.id = s.extension_id AND e.package_name = s.package_name AND e.source_id = ?))) " +
+		"AND (s.repository_key = ? OR (s.repository_key IS NULL AND EXISTS (" +
+		"SELECT 1 FROM extensions e JOIN repositories r ON r.id = e.repository_id " +
+		"WHERE e.id = s.extension_id AND e.package_name = s.package_name AND r.repository_key = ?))) " +
+		"ORDER BY s.id LIMIT 2"
+	rows, err := q.QueryContext(ctx, query,
+		identity.PackageName, identity.ExternalID, identity.SourceID, identity.SourceID,
+		identity.RepositoryKey, identity.RepositoryKey)
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("look up repository-aware source: %w", err)
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		if err := rows.Scan(&sourceRowID, &mediaID); err != nil {
+			return 0, 0, false, err
+		}
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, false, err
+	}
+	switch count {
+	case 0:
+		return 0, 0, false, nil
+	case 1:
+		return sourceRowID, mediaID, true, nil
+	default:
+		return 0, 0, false, fmt.Errorf("%w: V2 source tuple matched multiple local rows", ErrAmbiguousLegacySourceIdentity)
+	}
+}
+
+// resolveLegacySourceRow keeps protocol-v1 readable only while the package and
+// source entry identify exactly one installed extension and one retained row.
+// It never picks the first candidate after repository/source variants diverge.
+func resolveLegacySourceRow(ctx context.Context, q querier, packageName, externalID string) (sourceRowID, mediaID int64, ok bool, err error) {
+	var packageOwners int
+	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM extensions WHERE package_name = ?", packageName).Scan(&packageOwners); err != nil {
+		return 0, 0, false, err
+	}
+	if packageOwners > 1 {
+		return 0, 0, false, fmt.Errorf("%w: package %q is published by %d repositories", ErrAmbiguousLegacySourceIdentity, packageName, packageOwners)
+	}
+	if packageOwners == 0 {
+		// Without a live exact owner, a V1 key contains insufficient provenance
+		// to relink a detached row safely.
+		return 0, 0, false, nil
+	}
+	query := "SELECT s.id, s.media_id FROM media_sources s " +
+		"JOIN extensions e ON e.id = s.extension_id AND e.package_name = s.package_name " +
+		"JOIN repositories r ON r.id = e.repository_id " +
+		"WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ? " +
+		"AND (s.repository_key IS NULL OR s.repository_key = r.repository_key) " +
+		"ORDER BY s.id LIMIT 2"
+	rows, err := q.QueryContext(ctx, query, packageName, externalID)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	defer rows.Close()
+	count := 0
+	for rows.Next() {
+		if err := rows.Scan(&sourceRowID, &mediaID); err != nil {
+			return 0, 0, false, err
+		}
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		return 0, 0, false, err
+	}
+	switch count {
+	case 0:
+		return 0, 0, false, nil
+	case 1:
+		return sourceRowID, mediaID, true, nil
+	default:
+		return 0, 0, false, fmt.Errorf("%w: package %q entry %q matches multiple source variants", ErrAmbiguousLegacySourceIdentity, packageName, externalID)
+	}
+}
+
+// mediaBySource finds the title that has the exact source identity named by a key.
 func mediaBySource(ctx context.Context, q querier, key string) (int64, bool, error) {
+	if strings.HasPrefix(key, sourceIdentityV2Prefix) {
+		_, mediaID, ok, err := resolveSourceIdentityV2(ctx, q, key)
+		return mediaID, ok, err
+	}
 	p, ok := splitKey(key, 2)
 	if !ok {
 		return 0, false, nil
 	}
-	var id int64
-	err := q.QueryRowContext(ctx, `SELECT media_id FROM media_sources
-		WHERE kind = 'extension' AND package_name = ? AND external_id = ?`, p[0], p[1]).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, false, nil
-	}
-	return id, err == nil, err
+	_, mediaID, found, err := resolveLegacySourceRow(ctx, q, p[0], p[1])
+	return mediaID, found, err
 }
 
-// resolveChapter finds a chapter by its key: its source's key and the chapter's ID on that source.
+// resolveChapter resolves V2 chapter keys through the complete source tuple;
+// V1 remains readable only when its package/entry still names one local source.
 func resolveChapter(ctx context.Context, q querier, key string) (chapterID, mediaID int64, ok bool, err error) {
-	p, ok := splitKey(key, 3)
-	if !ok {
-		return 0, 0, false, nil
+	var sourceRowID int64
+	var chapterExternalID string
+	if strings.HasPrefix(key, chapterIdentityV2Prefix) {
+		var sourceKey string
+		sourceKey, chapterExternalID, err = decodeChapterIdentityV2(key)
+		if err != nil {
+			return 0, 0, false, fmt.Errorf("decode repository-aware chapter key: %w", err)
+		}
+		sourceRowID, mediaID, ok, err = resolveSourceIdentityV2(ctx, q, sourceKey)
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
+	} else {
+		p, valid := splitKey(key, 3)
+		if !valid {
+			return 0, 0, false, nil
+		}
+		chapterExternalID = p[2]
+		sourceRowID, mediaID, ok, err = resolveLegacySourceRow(ctx, q, p[0], p[1])
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
 	}
-	err = q.QueryRowContext(ctx, `SELECT c.id, c.media_id FROM media_sources s JOIN chapters c ON c.source_id = s.id
-		WHERE s.kind = 'extension' AND s.package_name = ? AND s.external_id = ? AND c.external_id = ?`,
-		p[0], p[1], p[2]).Scan(&chapterID, &mediaID)
+	err = q.QueryRowContext(ctx, "SELECT id FROM chapters WHERE source_id = ? AND external_id = ?",
+		sourceRowID, chapterExternalID).Scan(&chapterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, false, nil
 	}
