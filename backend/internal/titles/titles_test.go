@@ -33,8 +33,9 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t, ctx: context.Background(), db: conn, q: sqlcgen.New(conn), store: titles.New(conn), exts: map[string]sqlcgen.Extension{}}
 	f.exec(`INSERT INTO repositories (id, index_url) VALUES (1, 'https://r/index.min.json')`)
 	for i, pkg := range []string{"src.a", "src.b", "src.c"} {
-		f.exec(`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
-			VALUES (?, 1, ?, ?, '1', 'manga', 'en', 'x.apk', 1)`, i+1, pkg, "Source "+pkg[4:])
+		runtimeID := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+		f.exec(`INSERT INTO extensions (id, runtime_id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+			VALUES (?, ?, 1, ?, ?, '1', 'manga', 'en', 'x.apk', 1)`, i+1, runtimeID, pkg, "Source "+pkg[4:])
 		ext, err := f.q.GetExtensionByPackageName(f.ctx, pkg)
 		if err != nil {
 			t.Fatal(err)
