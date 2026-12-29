@@ -573,16 +573,28 @@ if got := scalar[string](t, conn, "SELECT repository_key FROM media_sources WHER
 
 
 func syntheticRepositoryIdentityV2Script(repoKeys map[int64]string) string {
+	return syntheticRepositoryIdentityV2ScriptForSchema(repoKeys, false)
+}
+
+// syntheticRepositoryIdentityV2ScriptForSchema keeps the legacy 0040 fixture
+// useful while also exercising the rebuild against the real schema after 0046.
+// The current-schema path must not add columns or indexes that production
+// migrations already created.
+func syntheticRepositoryIdentityV2ScriptForSchema(repoKeys map[int64]string, repositoryProvenanceExists bool) string {
 	var script []string
-	script = append(script,
-		"ALTER TABLE repositories ADD COLUMN repository_key TEXT;",
-		"ALTER TABLE repositories ADD COLUMN archived_at TIMESTAMP;",
-	)
+	if !repositoryProvenanceExists {
+		script = append(script,
+			"ALTER TABLE repositories ADD COLUMN repository_key TEXT;",
+			"ALTER TABLE repositories ADD COLUMN archived_at TIMESTAMP;",
+		)
+	}
 	for id, key := range repoKeys {
 		script = append(script, fmt.Sprintf("UPDATE repositories SET repository_key = %s WHERE id = %d;", sqlString(key), id))
 	}
+	if !repositoryProvenanceExists {
+		script = append(script, "CREATE UNIQUE INDEX idx_repositories_repository_key ON repositories(repository_key);")
+	}
 	script = append(script,
-		"CREATE UNIQUE INDEX idx_repositories_repository_key ON repositories(repository_key);",
 		"DROP TRIGGER IF EXISTS extension_source_variant_relink;",
 		"DROP TRIGGER IF EXISTS extension_source_variant_removed;",
 		"DROP TRIGGER IF EXISTS extension_source_default_insert;",
@@ -658,7 +670,8 @@ func syntheticRepositoryIdentityV2Script(repoKeys map[int64]string) string {
 			content_type, supports_latest, base_url, is_preferred, updated_at, available
 		)
 		SELECT v.rowid,
-			CASE WHEN r.index_url = 'local:sideload' AND e.apk_url != '' THEN NULL ELSE r.repository_key END,
+			COALESCE(v.repository_key,
+				CASE WHEN r.index_url = 'local:sideload' AND e.apk_url != '' THEN NULL ELSE r.repository_key END),
 			v.package_name, v.source_id, v.extension_id, v.name, v.lang, v.icon_url,
 			v.content_type, v.supports_latest, v.base_url, v.is_preferred, v.updated_at, v.available
 		FROM extension_source_variants v
@@ -671,18 +684,24 @@ func syntheticRepositoryIdentityV2Script(repoKeys map[int64]string) string {
 		`CREATE UNIQUE INDEX idx_extension_source_variants_unknown_identity
 			ON extension_source_variants(package_name, source_id)
 			WHERE repository_key IS NULL;`,
-		"ALTER TABLE media_sources ADD COLUMN repository_key TEXT;",
-		"ALTER TABLE media_sources ADD COLUMN repository_name TEXT;",
+	)
+	if !repositoryProvenanceExists {
+		script = append(script,
+			"ALTER TABLE media_sources ADD COLUMN repository_key TEXT;",
+			"ALTER TABLE media_sources ADD COLUMN repository_name TEXT;",
+		)
+	}
+	script = append(script,
 		`UPDATE media_sources
-		SET repository_key = (
+		SET repository_key = COALESCE(repository_key, (
 			SELECT CASE WHEN r.index_url = 'local:sideload' AND e.apk_url != '' THEN NULL ELSE r.repository_key END
 			FROM extensions e JOIN repositories r ON r.id = e.repository_id
 			WHERE e.id = media_sources.extension_id
 			  AND media_sources.kind = 'extension'
 			  AND media_sources.package_name != ''
 			  AND media_sources.package_name = e.package_name
-		),
-		repository_name = (
+		)),
+		repository_name = COALESCE(repository_name, (
 			SELECT CASE
 				WHEN r.index_url = 'local:sideload' AND e.apk_url != '' THEN NULL
 				WHEN r.index_url = 'local:sideload' THEN 'Sideloaded'
@@ -693,9 +712,10 @@ func syntheticRepositoryIdentityV2Script(repoKeys map[int64]string) string {
 			  AND media_sources.kind = 'extension'
 			  AND media_sources.package_name != ''
 			  AND media_sources.package_name = e.package_name
-		)
+		))
 		WHERE extension_id IS NOT NULL;`,
 		"DROP INDEX IF EXISTS idx_media_sources_identity;",
+		"DROP INDEX IF EXISTS idx_media_sources_repository_identity;",
 		`CREATE UNIQUE INDEX idx_media_sources_repository_identity
 			ON media_sources(repository_key, package_name, COALESCE(legacy_source_id, 0), external_id)
 			WHERE kind = 'extension' AND repository_key IS NOT NULL AND package_name != '';`,
@@ -960,6 +980,99 @@ func repositoryIdentityFixtureCounts(t *testing.T, conn *sql.DB) [9]int {
 
 func sqlString(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "''") + "'"
+}
+
+func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T) {
+	conn := openAt(t, filepath.Join(t.TempDir(), "repository-identity-v2-current.db"), "0046_drop_legacy_package_only_title_relink.sql")
+
+	repoAURL := "https://repo-a-current.example/index.min.json"
+	repoBURL := "https://repo-b-current.example/index.min.json"
+	repoAKey, err := repository.RepositoryIdentityKey(repoAURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repoBKey, err := repository.RepositoryIdentityKey(repoBURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, conn, `INSERT INTO repositories (id, index_url, name, repository_key) VALUES
+		(1, ?, 'Repository A', ?),
+		(2, ?, 'Repository B', ?)`, repoAURL, repoAKey, repoBURL, repoBKey)
+
+	// These saved sources already carry known ownership snapshots. The rebuild
+	// must preserve them rather than replacing them with a package-only guess.
+	mustExec(t, conn, `INSERT INTO media (id, extension_name, external_id, content_type, title) VALUES
+		(1, 'Shared A', '/same-title', 'manga', 'Shared A title'),
+		(2, 'Shared B', '/same-title', 'manga', 'Shared B title')`)
+	mustExec(t, conn, `INSERT INTO media_sources
+		(id, media_id, kind, extension_name, package_name, external_id, title, priority, legacy_source_id, repository_key, repository_name)
+	VALUES
+		(100, 1, 'extension', 'Shared A', 'org.example.shared', '/same-title', 'Shared A title', 0, 101, ?, 'Repository A'),
+		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title', 'Shared B title', 0, 101, ?, 'Repository B')`, repoAKey, repoBKey)
+	mustExec(t, conn, `INSERT INTO chapters (id, media_id, source_id, external_id, title, number)
+		VALUES (1000, 1, 100, '/chapter-1', 'Chapter A', 1),
+		       (2000, 2, 200, '/chapter-1', 'Chapter B', 1)`)
+	mustExec(t, conn, `INSERT INTO reading_progress (id, media_id, chapter_id, progress, completed)
+		VALUES (3000, 1, 1000, 0.75, FALSE),
+		       (4000, 2, 2000, 0.25, FALSE)`)
+
+	before := repositoryIdentityFixtureCounts(t, conn)
+	repoKeys := map[int64]string{1: repoAKey, 2: repoBKey}
+	script := syntheticRepositoryIdentityV2ScriptForSchema(repoKeys, true)
+	if err := migrateRebuild(conn, "synthetic_repository_identity_v2_current.sql", script); err != nil {
+		t.Fatalf("rebuild from current schema 0046 failed: %v", err)
+	}
+	if after := repositoryIdentityFixtureCounts(t, conn); before != after {
+		t.Fatalf("row counts changed across current-schema rebuild: before=%v after=%v", before, after)
+	}
+
+	// The rebuilt schema must now allow the same package and Source ID in both
+	// repositories. The old production unique keys reject this pair.
+	mustExec(t, conn, `INSERT INTO extensions
+		(id, runtime_id, repository_id, package_name, name, version, content_type, lang, apk_url, source_id)
+	VALUES
+		(10, '00000000-0000-4000-8000-000000000010', 1, 'org.example.shared', 'Shared A', '1', 'manga', 'en', 'https://repo-a-current.example/shared.apk', 101),
+		(20, '00000000-0000-4000-8000-000000000020', 2, 'org.example.shared', 'Shared B', '1', 'manga', 'pt-br', 'https://repo-b-current.example/shared.apk', 101)`)
+
+	if got := scalar[int](t, conn, `SELECT COUNT(*) FROM extensions WHERE package_name = 'org.example.shared'`); got != 2 {
+		t.Fatalf("duplicate package rows after composite rebuild = %d, want 2", got)
+	}
+	if got := scalar[int](t, conn, `SELECT COUNT(*) FROM extension_source_variants
+		WHERE package_name = 'org.example.shared' AND source_id = 101`); got != 2 {
+		t.Fatalf("same package/source variant across repositories = %d, want 2", got)
+	}
+	for _, want := range []struct {
+		mediaSourceID int64
+		extensionID   int64
+		repositoryKey string
+	}{
+		{mediaSourceID: 100, extensionID: 10, repositoryKey: repoAKey},
+		{mediaSourceID: 200, extensionID: 20, repositoryKey: repoBKey},
+	} {
+		var extensionID sql.NullInt64
+		var repositoryKey string
+		if err := conn.QueryRow("SELECT extension_id, repository_key FROM media_sources WHERE id = ?", want.mediaSourceID).
+			Scan(&extensionID, &repositoryKey); err != nil {
+			t.Fatal(err)
+		}
+		if !extensionID.Valid || extensionID.Int64 != want.extensionID || repositoryKey != want.repositoryKey {
+			t.Fatalf("media source %d owner = (%+v, %q), want extension %d / %q",
+				want.mediaSourceID, extensionID, repositoryKey, want.extensionID, want.repositoryKey)
+		}
+	}
+
+	if got := scalar[string](t, conn, "SELECT runtime_id FROM extensions WHERE id = 10"); got != "00000000-0000-4000-8000-000000000010" {
+		t.Fatalf("runtime ID changed after insertion: %q", got)
+	}
+	if violations := scalar[int](t, conn, "SELECT COUNT(*) FROM pragma_foreign_key_check"); violations != 0 {
+		t.Fatalf("current-schema rebuild left %d foreign-key violations", violations)
+	}
+	if got := scalar[float64](t, conn, "SELECT progress FROM reading_progress WHERE chapter_id = 1000"); got != 0.75 {
+		t.Fatalf("A reading progress changed: %v", got)
+	}
+	if got := scalar[float64](t, conn, "SELECT progress FROM reading_progress WHERE chapter_id = 2000"); got != 0.25 {
+		t.Fatalf("B reading progress changed: %v", got)
+	}
 }
 
 func TestRepositoryIdentitySyntheticRebuildRollsBackForeignKeyViolation(t *testing.T) {
