@@ -1151,7 +1151,7 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 			return err
 		}
 		if strings.EqualFold(ext.ContentType, "novel") {
-			skipped++
+			// Novel runtimes legitimately do not expose Tachiyomi Source IDs.
 			continue
 		}
 		runtimeID := RuntimeExtensionBaseID(ext)
