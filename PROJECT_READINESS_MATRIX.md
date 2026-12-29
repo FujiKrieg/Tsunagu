@@ -404,3 +404,25 @@ Sem Setup, sem merge, sem migration aplicada a banco real e sem alterações aos
 Persistir repository_key em extension_source_variants e media_sources e adaptar relink/update/remove/preferência, títulos/aliases v1+v2, restore e runtime_id. Só depois criar o rebuild 0042 em banco SQLite sintético e validar colisões, rollback, row counts, FKs, install/update/uninstall, restore e archive/re-add.
 
 Nenhum Setup, merge ou migration aplicada a banco real; nenhum dado do usuário/Suwayomi foi alterado.
+
+## Baseline manual atualizado — Moku Test #28 / confiabilidade da leitura (29/12/2026)
+
+| Área | Estado em 29/12 | Evidência / limite |
+|---|---|---|
+| Moku Test de referência | #28 (0.16.0 Windows x64) selecionado pelo usuário como baseline comportamental | Run 50870716123; Moku cf6d60f6fa3a2587f6b617ecace6433f65138837; Tsunagu pin 2b49df858754d14a38e9929ca5cd04e9eaa09d40. Comparar com os snapshots posteriores das auditorias antes de escolher a base de desenvolvimento. |
+| Biblioteca | Funcionando rapidamente no teste manual | Resultado qualitativo do usuário; o problema de scroll continua, mas foi adiado por decisão explícita. |
+| Popular Right Now | Funcionando rapidamente no teste manual | Resultado qualitativo; preservar o comportamento atual. |
+| Pesquisa Global | Funcionando rapidamente no teste manual | Resultado qualitativo; preservar o comportamento atual. |
+| Capas | Pequena demora inicial enquanto extensões atualizam; capas aparecem | Não é bloqueio atual; não iniciar prefetch pesado para otimizar sem medição. |
+| Ficha / lista de capítulos | Pequena demora ao abrir | Registrar para análise posterior; prioridade abaixo da correção do leitor. |
+| Leitor — scroll/jump inesperado | **P0 aberto / bloqueador** | O usuário relata saltos para cima/baixo durante leitura. Causa e sequência de reprodução ainda não confirmadas. |
+| Leitor — seleção de página incorreta | **P0 aberto / bloqueador** | Seleção como página 7 de 10 às vezes abre outra; menos frequente que os saltos. |
+| G1/F1 — refresh de capítulos | **P0 de auditoria aberto** | O fluxo com source selecionada não dispara sync remoto segundo experimento documentado. |
+| G2/F4 — retomar variante não ativa | **P0 de auditoria aberto** | Rota de retomada pode carregar apenas a source ativa; confirmar e corrigir com testes. |
+| G3/F3 — abrir item da Biblioteca na variante errada | **P0 de auditoria aberto** | Resolver source exata da obra; nunca aplicar fallback global PT-BR → EN. |
+| G4 — capítulos locais com extensão ausente | **P0 de auditoria aberto** | Ficha/leitura deve aproveitar dados persistidos, separando-os das operações remotas. |
+| G5/F2/G6/ADR-0001/Sync V2 | Planejados para fases posteriores com gates | Backup, trigger legado, identidade composta e Sync exigem testes de integridade/compatibilidade; não fazer migration insegura nem habilitar V2 parcialmente. |
+
+**Diretriz desta rodada:** corrigir defeitos existentes e achados das auditorias, sem criar funcionalidades. Prioridade imediata é leitor; depois G1–G4. Não otimizar Biblioteca, Popular ou Pesquisa Global, pois o usuário acabou de confirmar que estão rápidos. Não solicitar logs/ZIPs ao usuário como pré-condição.
+
+Ver também docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md (handoff detalhado) e Prompt 6 em docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md. Os três relatórios de docs/audits/ devem ser lidos integralmente antes de alterar código.
