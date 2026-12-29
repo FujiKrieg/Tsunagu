@@ -586,6 +586,7 @@ func syntheticRepositoryIdentityV2ScriptForSchema(repoKeys map[int64]string, rep
 		script = append(script,
 			"ALTER TABLE repositories ADD COLUMN repository_key TEXT;",
 			"ALTER TABLE repositories ADD COLUMN archived_at TIMESTAMP;",
+			"ALTER TABLE extension_source_variants ADD COLUMN repository_key TEXT;",
 		)
 	}
 	for id, key := range repoKeys {
