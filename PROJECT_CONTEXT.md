@@ -5425,3 +5425,9 @@ G5 (.tachibk), F2/G6 (trigger legado), identidade composta e Sync V2 permanecem 
 Tsunagu SHA `363c94e04c94870520bb68a70d4d5fd1a1335f0d`, PR CI run `52528577612` (#1721), evento pull_request, concluiu success no SHA exato. Backend build/vet/test e cross-compile passaram; sandbox Gradle passou. Teste de integração cobre inventário de capítulos quando a extensão não está instalada, usando a identidade row ID de MediaSource e impedindo vazamento entre media IDs.
 
 Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` também passou Desktop run `52529394217` e Windows Rust run `52529394442`. Os gates automatizados dos dois forks estão aprovados e permitem iniciar o workflow único do Setup integrado, mas a validação manual no Windows continua pendente. Nenhum merge de PR #1 foi feito.
+## Confirmação de CI do código e gate do HEAD documental (29/12/2026)
+
+- Código funcional Tsunagu `432afa17a2615903c6d4fafc904d14ff0e47a5ee` foi validado como descendente documental `363c94e04c94870520bb68a70d4d5fd1a1335f0d` pelo PR CI run `52528577612` (#1721), concluído success: backend build/vet/test, sandbox Gradle e cross-compile.
+- A documentação de continuidade foi sincronizada sem alterar código de runtime; o HEAD de documentação atual antes deste aditivo é `254b5c5ae67d5c5d87127d71c2986138e0b6203b`. Este aditivo também é documental. A execução PR CI exata para o novo HEAD fica registrada pelo workflow e será exigida pelo workflow do Setup integrado; o instalador não deve prosseguir com SHA pendente ou falho.
+- Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` passou Desktop run `52529394217` e Windows Rust run `52529394442`.
+- Nenhum merge da PR #1; validação manual Windows ainda pendente.

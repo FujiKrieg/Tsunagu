@@ -1923,3 +1923,9 @@ Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_
 - Backend passou build, vet, testes e cross-compile; sandbox Gradle passou seus testes. O teste de integração cobre capítulos de fonte detached consultados pelo ID persistido da linha `MediaSource`, com validação do media ID e sem misturar capítulos de outra fonte.
 - Em combinação com Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` (Desktop `52529394217` e Windows Rust `52529394442`, ambos success), os gates de CI de ambos os forks estão aprovados.
 - Isso autoriza produzir um único Setup integrado. Não substitui instalação/execução e aceite manual no Windows. PR #1 continua aberta/draft, sem merge.
+## Confirmação de CI do código e gate do HEAD documental (29/12/2026)
+
+- Código funcional Tsunagu `432afa17a2615903c6d4fafc904d14ff0e47a5ee` foi validado como descendente documental `363c94e04c94870520bb68a70d4d5fd1a1335f0d` pelo PR CI run `52528577612` (#1721), concluído success: backend build/vet/test, sandbox Gradle e cross-compile.
+- A documentação de continuidade foi sincronizada sem alterar código de runtime; o HEAD de documentação atual antes deste aditivo é `254b5c5ae67d5c5d87127d71c2986138e0b6203b`. Este aditivo também é documental. A execução PR CI exata para o novo HEAD fica registrada pelo workflow e será exigida pelo workflow do Setup integrado; o instalador não deve prosseguir com SHA pendente ou falho.
+- Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` passou Desktop run `52529394217` e Windows Rust run `52529394442`.
+- Nenhum merge da PR #1; validação manual Windows ainda pendente.
