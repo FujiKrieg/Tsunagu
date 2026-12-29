@@ -477,3 +477,10 @@ A hero stage usa altura fixa (374 px) e a coluna de capa largura fixa (256 px), 
 - CI Tsunagu para o commit funcional `7fad76d8fcae86f6c3f8751b9e037febb340bae7`: push #50157087754 concluiu **success** em backend build/vet/test, cross-compile e sandbox Gradle. No PR #50157096536, backend build/vet/test e sandbox Gradle também concluíram **success**; o cross-compile ainda estava em execução na última verificação, sem falhas reportadas.
 - A validação manual no Windows 10 continua pendente: instalação gerenciada, início automático, uso real por extensão, fechamento completo do processo e filhos, modo External e conflito da porta 8191. Não declarar a integração totalmente validada até esse teste.
 - Branches atuais: Tsunagu `7fad76d8fcae86f6c3f8751b9e037febb340bae7`; Moku `c5d2d43f74701d3c93ae6d719b8f1b1321091d14`. PR Tsunagu #1 segue aberto como draft, base `main`, sem merge. Nenhum instalador foi gerado; nenhum banco ou dado de biblioteca foi alterado.
+ 
+## Atualização — capítulo local por identidade persistida (29/12/2026)
+
+- Implementado seletor GraphQL interno `media-source-id:{rowID}` para buscar capítulos da linha MediaSource exata, validando o media ID e evitando resolver extensões detached.
+- Adicionados testes unitários do parser e teste de integração com duas fontes na mesma obra; a fonte não ativa é detached e a consulta precisa devolver somente seus capítulos, sem vazamento para outro media ID.
+- HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`; PR CI `52527182932` (#1715) ainda `pending` sem jobs. Push duplicado `52527170272` cancelado. Não declarar aprovação até CI exata terminar com sucesso.
+- Nenhuma migration/schema change, dados Suwayomi, extensão de terceiros ou merge da PR #1. Setup integrado fica bloqueado no gate CI.
