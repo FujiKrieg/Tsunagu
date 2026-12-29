@@ -443,3 +443,15 @@ Ver também docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md (handoff detalhado)
 | Leitor / scroll / seleção de página | Bugs documentados e ainda abertos | Backlog posterior à fundação de extensões; só validar página real como parte da cadeia de fonte |
 
 **Diretriz ativa:** corrigir defeitos existentes de extensões, repositórios e fontes, sem acrescentar funcionalidades. A rapidez atual de Biblioteca, Popular Right Now e Pesquisa Global foi confirmada pelo usuário e não deve regredir. O scroll do leitor e da Biblioteca não são prioridade desta etapa. Ver Prompt 7 no documento de continuidade e a correção de precedência no CURRENT_HANDOFF.
+ 
+## Leitor — resultado do bloco de correções de 29/12/2026
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| REST page-number contract | Verificado estaticamente | Content handler espera página 1-based e acessa a URL/lista pelo índice `pageNumber - 1`; nenhuma alteração de ordenação/offset foi necessária. |
+| Capítulos de fonte detached | Implementado; CI exata pendente | GraphQL `Chapters` aceita seletor interno `media-source-id:{rowID}`, valida que a linha pertence ao media ID e consulta somente seus capítulos sem resolver extensão. |
+| Parser do seletor local | Testes adicionados; CI exata pendente | Testa ID positivo, rota legacy não reinterpretada e valores vazios/não numéricos/não positivos rejeitados. |
+| Isolamento da fonte e da obra | Teste de integração adicionado; CI exata pendente | Fixture cria duas fontes da mesma obra, remove a extensão da segunda, verifica somente os capítulos da segunda e rejeita leak para outro media ID. |
+| PR #1 / merge | Aberta, draft, sem merge | Nenhuma autorização de merge foi dada nem ação de merge executada. |
+
+Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`. PR CI run `52527182932` (#1715) continua `pending`, sem jobs atribuídos; push duplicado `52527170272` foi cancelado por concorrência. CI de SHA anterior não valida este HEAD. Não preparar Setup integrado antes do CI exato passar.
