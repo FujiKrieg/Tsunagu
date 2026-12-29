@@ -82,6 +82,12 @@ func New(db *sql.DB, q *sqlcgen.Queries, cacheDir, mediaDir string) *Syncer {
 
 var ErrAmbiguousExtensionPackageName = errors.New("extension package name matches multiple repositories; use extension ID")
 
+// ErrExtensionPackageOwnedByAnotherRepository reports a catalog entry that cannot
+// be represented safely by a legacy schema with global UNIQUE(package_name).
+// Once the repository-scoped composite schema is active, the same package can
+// be inserted independently and this error is no longer produced.
+var ErrExtensionPackageOwnedByAnotherRepository = errors.New("extension package is already owned by another repository")
+
 // uniqueExtensionIDForPackageName is deliberately strict: packageName is APK metadata,
 // not a globally unique extension identity once repositories can publish duplicates.
 func uniqueExtensionIDForPackageName(packageName string, ids []int64) (int64, error) {
@@ -467,6 +473,7 @@ func (s *Syncer) applyRepoIndexForSnapshot(ctx context.Context, repoID int64, ex
 	started := time.Now()
 	var upsertTotal, upsertMax, touchDuration time.Duration
 	slowUpserts := 0
+	var packageConflicts []string
 	status := "success"
 	defer func() {
 		total := time.Since(started)
@@ -504,10 +511,24 @@ func (s *Syncer) applyRepoIndexForSnapshot(ctx context.Context, repoID int64, ex
 		if elapsed >= 100*time.Millisecond {
 			slowUpserts++
 		}
-		if err != nil && !errors.Is(err, sql.ErrNoRows) { // ErrNoRows: another repo owns this package
+		if errors.Is(err, sql.ErrNoRows) {
+			// In the legacy schema, ON CONFLICT(package_name) deliberately refuses
+			// to transfer an extension row from another remote repository. Do not
+			// present that skipped package as a successful repository sync.
+			packageConflicts = append(packageConflicts, ext.PackageName)
+			continue
+		}
+		if err != nil {
 			status = "upsert_error"
 			return fmt.Errorf("upsert extension %s: %w", ext.PackageName, err)
 		}
+	}
+	if len(packageConflicts) > 0 {
+		sort.Strings(packageConflicts)
+		packageConflicts = compactStrings(packageConflicts)
+		status = "package_conflict"
+		return fmt.Errorf("%w: repository %d could not publish package(s): %s",
+			ErrExtensionPackageOwnedByAnotherRepository, repoID, strings.Join(packageConflicts, ", "))
 	}
 	touchStarted := time.Now()
 	if err := s.q.TouchRepositorySync(ctx, repoID); err != nil {
@@ -517,6 +538,19 @@ func (s *Syncer) applyRepoIndexForSnapshot(ctx context.Context, repoID int64, ex
 	}
 	touchDuration = time.Since(touchStarted)
 	return nil
+}
+
+func compactStrings(values []string) []string {
+	if len(values) < 2 {
+		return values
+	}
+	out := values[:1]
+	for _, value := range values[1:] {
+		if value != out[len(out)-1] {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func (s *Syncer) ListRepositories(ctx context.Context) ([]sqlcgen.Repository, error) {
@@ -624,12 +658,14 @@ func (s *Syncer) SyncAllRepositories(ctx context.Context) ([]sqlcgen.Repository,
 
 	fetchFailures := 0
 	fetchedCount := 0
+	var syncFailures []error
 	for index, repo := range repos {
 		if strings.HasPrefix(repo.IndexUrl, "local:") {
 			continue
 		}
 		if fetches[index].err != nil {
 			fetchFailures++
+			syncFailures = append(syncFailures, fmt.Errorf("repository %d (%s): fetch index: %w", repo.ID, repo.IndexUrl, fetches[index].err))
 			continue
 		}
 		fetchedCount++
@@ -656,6 +692,7 @@ func (s *Syncer) SyncAllRepositories(ctx context.Context) ([]sqlcgen.Repository,
 		updated, err := s.syncFetchedRepository(ctx, repo, fetches[index].extensions)
 		if err != nil {
 			applyFailures++
+			syncFailures = append(syncFailures, fmt.Errorf("repository %d (%s): apply index: %w", repo.ID, repo.IndexUrl, err))
 			log.Printf("sync repository %d (%s): %v", repo.ID, repo.IndexUrl, err)
 			out[index] = repo
 			continue
@@ -674,6 +711,9 @@ func (s *Syncer) SyncAllRepositories(ctx context.Context) ([]sqlcgen.Repository,
 		totalStatus = "partial"
 	}
 	logRepositorySyncPerf("total", totalStarted, len(repos), totalFailures, totalStatus)
+	if len(syncFailures) > 0 {
+		return out, fmt.Errorf("repository sync completed partially: %w", errors.Join(syncFailures...))
+	}
 	return out, nil
 }
 
