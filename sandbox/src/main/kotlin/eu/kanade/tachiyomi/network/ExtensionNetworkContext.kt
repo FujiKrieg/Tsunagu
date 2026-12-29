@@ -22,13 +22,22 @@ internal object ExtensionNetworkContext {
 
     fun currentIdentity(): ExtensionNetworkIdentity? = current.get()
 
-    fun <T> withIdentity(identity: ExtensionNetworkIdentity, block: () -> T): T {
+    fun enter(identity: ExtensionNetworkIdentity): ExtensionNetworkIdentity? {
         val previous = current.get()
         current.set(identity)
+        return previous
+    }
+
+    fun restore(previous: ExtensionNetworkIdentity?) {
+        if (previous == null) current.remove() else current.set(previous)
+    }
+
+    fun <T> withIdentity(identity: ExtensionNetworkIdentity, block: () -> T): T {
+        val previous = enter(identity)
         return try {
             block()
         } finally {
-            if (previous == null) current.remove() else current.set(previous)
+            restore(previous)
         }
     }
 

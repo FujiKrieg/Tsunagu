@@ -95,8 +95,13 @@ class ExtensionServiceImpl(
                 runtimeId = lease.extension.runtimeId,
                 sourceId = SourcePrefSerde.sourceIdFor(lease.extension.source),
             )
-            ExtensionNetworkContext.withIdentity(identity) {
+            val previousIdentity = ExtensionNetworkContext.enter(identity)
+            try {
+                // Call the inline parameter directly: wrapping it in another lambda
+                // would require crossinline and break existing non-local returns.
                 block(lease.extension)
+            } finally {
+                ExtensionNetworkContext.restore(previousIdentity)
             }
         } finally {
             lease.close()
