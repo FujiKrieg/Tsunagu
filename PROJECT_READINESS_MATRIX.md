@@ -405,6 +405,133 @@ Persistir repository_key em extension_source_variants e media_sources e adaptar 
 
 Nenhum Setup, merge ou migration aplicada a banco real; nenhum dado do usuário/Suwayomi foi alterado.
 
+
+## Atualização — proveniência inicial por repositório (23/12/2026)
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Migration aditiva 0042 | Implementada no Tsunagu; CI backend pendente no snapshot atual | Persiste `repository_key` em variants/media_sources e `repository_name` nas fontes; backfill somente por owner verificável. |
+| Relink e remoção | Implementado, aguardando CI completo | Triggers preservam a origem conhecida e bloqueiam associação quando a chave armazenada diverge. |
+| Lookups e projeção da Biblioteca | Implementados, aguardando CI completo | Lookups e metadados de variante respeitam repository_key; fonte legada sem chave só usa fallback com package único. |
+| Hot path de atualização de fonte | Implementado | Triggers de snapshot executam apenas quando a fonte ainda não tem repository_key, evitando escrita adicional em updates comuns. |
+| Fixtures/teste de migration | Implementados | Teste usa SQLite sintético a partir de 0040; cobre backfill seguro, Sideload, detached, conflito de owner, restore de fonte legada e idempotência. |
+| Tsunagu Actions no HEAD d0387d5 | Parcial, não declarar verde | Push 51420172078 e PR 51420188130: sandbox success em ambos; backend build/vet/test in progress; cross-compile ainda pendente. |
+| Moku código | Sem alteração funcional neste marco | HEAD d07971d; Action 51407290180 success. |
+| Identidade composta | Pendente | `UNIQUE(package_name)` e PK global de variants permanecem; nenhuma duplicata de package habilitada. |
+| Backup portátil V1/V2/V3 | V3 implementado e validado no Tsunagu | O manifest V3 transporta repository_key, variantes e snapshots de fontes; o leitor continua aceitando V1/V2. Unicidade composta ainda pendente. |
+| runtime_id / Sync V2 | Pendente/desabilitado | runtime_id não é end-to-end; `supportedSyncCapabilities()` continua vazio. |
+
+### Próximo bloco
+
+1. Concluir runtime_id end-to-end em artefatos/cache/locks/RPC/ExtensionRegistry e projeção da Biblioteca.
+2. Preparar a migration de unicidade composta em SQLite sintético, cobrindo colisões/FKs/rollback/restart/archive/re-add/install/restore.
+3. Integrar capture/serve/project V2 somente depois desses gates; manter Sync V2 desabilitado.
+4. Continuar os P0 de prontidão do Moku: leitor, Biblioteca e medição de desempenho no Windows.
+
+Nenhum Setup foi gerado, nenhuma migration foi aplicada a banco real e nenhum dado original do Suwayomi foi alterado.
+
+
+## Atualização — helper V2 preserva proveniência após remoção (23/12/2026)
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Migration 0042: repository provenance | Implementada e validada | Push 51436820415 e PR 51436829881 verdes no commit d1fd702; snapshot de origem sobrevive à remoção da extensão. |
+| Helper `sourceIdentityForMediaSourceV2` | Implementado como infraestrutura experimental | Prefere `media_sources.repository_key`; só usa fallback V1 com extensão ativa e package exato; recusa detached sem snapshot/ID histórico. |
+| Teste de identidade após uninstall | Passou em CI | `TestSourceIdentityV2UsesPersistedRepositorySnapshotAfterExtensionRemoval`; usa SQLite sintético e `legacy_source_id` persistido antes do detach. |
+| CI do Tsunagu HEAD b03a720 | Verde completo em push e PR | Actions 51439450579 e 51439459180 success: backend build/vet/test, Gradle e cross-compile Windows/macOS/Linux (amd64/arm64). |
+| Moku código funcional | Sem alteração neste marco | HEAD funcional d07971d; handoff documental em 86bfff7; Action 51421023635 success. |
+| Backup portátil V3 com identidade de repositório | Implementado e validado no Tsunagu | Push 51455146331 e PR 51455157681 verdes no SHA 8a619d3; export/import/restore testados com proveniência exata. |
+| Backup Mihon legado | Conservador por desenho | Sem repository/package, mantém fonte órfã e não infere pela coincidência de Source ID. |
+| Composite extension identity / runtime_id | Pendente | UNIQUE(package_name), PK global de variants e runtime_id end-to-end permanecem inalterados. |
+| Sync V2 | Desabilitado | Helper V2 não está integrado a capture/serve/project; `supportedSyncCapabilities()` permanece vazio. |
+
+### Próximo bloco
+
+1. Atualizar o manifest portátil para transportar `repository_key` de repositórios e extensões, mantendo leitores V1/V2.
+2. Adaptar export/import/restore sem inventar origem para backups antigos.
+3. Completar identidade composta + runtime_id em todos os caminhos de runtime.
+4. Só então integrar e habilitar Sync V2.
+
+Nenhum instalador foi criado, nenhum banco real foi migrado e nenhum dado original do Suwayomi foi alterado.
+
+
+## Atualização — backup portátil V3 validado no Tsunagu (23/12/2026)
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Manifesto portátil V3 | Implementado e CI verde | Push 51455146331 e PR 51455157681 success no SHA 8a619d3. |
+| Leitores de backup legado | Preservados | O leitor aceita V1/V2/V3; a nova exportação usa V3. Aplicativos antigos não leem o novo V3. |
+| Proveniência de repositórios/extensões | Implementada | repository_key é incluída e validada contra a URL canônica; restore resolve por chave e reativa repositórios arquivados. |
+| Variantes e fontes da Biblioteca | Implementadas com conflito seguro | Snapshots viajam no backup; owner estrangeiro não é reatribuído, e snapshots históricos detached ficam sem vínculo ativo/indisponíveis. |
+| Mihon sem origem demonstrável | Conservador por desenho | Source ID isolado, nome coincidente ou package de terceiro não são usados para inventar repository_key. |
+| Testes REST/SQLite V3 | Passaram | Canonicalização/reativação, exportação verificável, detach de owner e conflitos de variant; todos em DB temporário. |
+| Backend / sandbox / cross-compile | Verde em push e PR | go build, go vet, go test, Gradle e Windows/macOS/Linux amd64/arm64. |
+| Composite package identity / runtime_id | Pendente | UNIQUE(package_name), PK global de variants e runtime_id end-to-end continuam inalterados. |
+| Sync V2 | Desabilitado | Helper V2 experimental não está integrado aos fluxos capture/serve/project; supportedSyncCapabilities() permanece vazio. |
+
+### Próximo bloco
+
+1. Integrar runtime_id e identidade composta nos caminhos de runtime sem regressão de performance.
+2. Preparar a migration composta e executar testes abrangentes em bancos SQLite sintéticos.
+3. Só depois concluir integração capture/serve/project e considerar Sync V2.
+4. Manter os P0 do Moku (leitor/Biblioteca/desempenho Windows) como gates separados de prontidão do aplicativo.
+
+Nenhum Setup foi gerado, nenhum banco real foi migrado e nenhum dado do Suwayomi foi alterado.
+
+## Atualização — runtime ID do sandbox e migração segura de plugins legados (23/12/2026)
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Backend/GraphQL runtime IDs | Parcial implementado | IDs locais ext-<rowID> e sufixo @sourceID; caminhos por Extension ID no Syncer e GraphQL. Não são UUIDs globais. |
+| ExtensionRegistry | Runtime-ID keyed e testado | Maps de extensões/arquivos/locks/gates usam runtime ID; packageName fica como metadado do artefato. |
+| Isolamento de classloader/cache | Testado | Duas instalações com packageName igual têm instâncias/classloaders independentes; storage do plugin usa o basename do artefato como namespace. |
+| Colisão de sideload legado | Corrigida no Tsunagu | Commit f80ba84 preserva sideload-*.js quando o nome declarado colide com um arquivo runtime; sem apagar/substituir. |
+| Reconciliação de arquivos legados | Pendente | Arquivo preservado pelo nome antigo ainda precisa de vínculo explícito com Extension ID; não inferir por packageName em conflito. |
+| Preflight Sync V2 | Implementado/testado, desabilitado | Hello/capabilities, compatibilidade com Hello legado e guards antes de enviar/aplicar V2; supportedSyncCapabilities() continua vazio. |
+| Identidade composta no SQLite | Pendente | UNIQUE(package_name) e PK global de variants continuam; duplicatas de package ainda não são permitidas. |
+
+### Evidência de CI
+
+Push Action 51467217727 e PR Action 51467228436, ambos success no commit f80ba843: backend build/vet/test, Gradle e seis cross-compiles Windows/macOS/Linux (amd64/arm64).
+
+### Próximo bloco
+
+1. Projetar a reconciliação segura de arquivos sideload-*.js antigos com linhas locais do banco, preservando os casos ambíguos.
+2. Preparar e testar a migration composta em SQLite sintético, mantendo IDs/FKs e cobrindo duplicatas, archive/re-add, restore e rollback.
+3. Integrar repository_key/identidade composta em capture/serve/project; só então considerar Sync V2.
+4. Continuar os gates P0 separados do Moku: leitor, Biblioteca e medição de desempenho no Windows.
+
+Nenhum Setup foi gerado, nenhuma migration real foi aplicada e nenhum dado original do Suwayomi foi alterado.
+
+
+## Atualização — identidade de recarga no startup (24/12/2026)
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Startup reloader | Corrigido no Tsunagu | Commit `6f6050b`: solicita `ext-<rowID>` e agrupa respostas por `Extension.id`, sem usar packageName como chave. |
+| Regressão para packages iguais | Testada | `TestStartupExtensionLoadBatchUsesLocalRuntimeIDs` mantém duas linhas e seus caminhos separados; teste adicional impede mistura de resposta legada por package. |
+| CI da PR #1 | Verde completo | Action `51505872955` success: backend build/vet/test, Gradle e cross-compile no commit `6f6050b`. PR permanece draft/aberta. |
+| CI de push | Em andamento na última verificação | Action `51505865424`; ainda não contar como sucesso. |
+| Artefatos legados sem JarPath | Pendente | O startup continua sem vínculo explícito entre arquivos antigos do sandbox e a linha de extensão. Exige mapeamento inequívoco e preservação de colisões. |
+| Prontidão funcional/performance do Moku | Sem alteração demonstrada | Correção não mede nem promete reduzir tempo da Biblioteca, leitor, busca ou abertura do sandbox; os P0 continuam dependentes do perfil isolado do Windows. |
+
+Nenhum Setup foi criado, nenhum banco real foi alterado e Sync V2 permanece desabilitado.
+
+
+## 24/12/2026 — reconciliação segura de artefatos legados
+
+| Área | Estado | Evidência / limite |
+|---|---|---|
+| Mapa package → runtime ID para sideload legado | Concluído de forma conservadora | Apenas `local:sideload`, instalado, habilitado, sem JarPath e package globalmente único em toda `extensions`. |
+| Ambiguidade entre sideload e remoto | Fail-closed | A contagem é global; package existente em qualquer outro repo impede a associação. |
+| Sidecar e permissões | Testado | Arquivo temporário no sandbox storage, conteúdo determinístico, modo 0600, removido no shutdown; variável herdada filtrada. |
+| Reconciliação no sandbox | Testada | Metadata deve confirmar package; um único candidato físico; destino livre em APK/JAR/JS. Colisões/órfãos permanecem intactos. |
+| SQLite sintético | Passou | Migrations reais; local sideload elegível, remoto sem JarPath, cache, disabled e not-installed excluídos. |
+| CI Tsunagu | Verde completo | Push Action `51510223903` e PR Action `51510232428` success no commit `60f1871`: backend, Gradle e cross-compile Windows/macOS/Linux amd64/arm64. |
+| Identidade composta no banco | Pendente | O mapa não remove `UNIQUE(package_name)` nem substitui a migration composta; protótipo existente permanece somente em teste. |
+
+A PR #1 continua draft/aberta, sem merge. Nenhum Setup, banco real ou perfil do usuário foi usado. Sync V2 continua desabilitado.
+
 ## Baseline manual atualizado — Moku Test #28 / confiabilidade da leitura (29/12/2026)
 
 | Área | Estado em 29/12 | Evidência / limite |
@@ -448,103 +575,154 @@ Ver também docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md (handoff detalhado)
 
 | Área | Estado | Evidência / limite |
 |---|---|---|
-| REST page-number contract | Verificado estaticamente | Content handler espera página 1-based e acessa a URL/lista pelo índice `pageNumber - 1`; nenhuma alteração de ordenação/offset foi necessária. |
-| Capítulos de fonte detached | Implementado; CI exata pendente | GraphQL `Chapters` aceita seletor interno `media-source-id:{rowID}`, valida que a linha pertence ao media ID e consulta somente seus capítulos sem resolver extensão. |
-| Parser do seletor local | Testes adicionados; CI exata pendente | Testa ID positivo, rota legacy não reinterpretada e valores vazios/não numéricos/não positivos rejeitados. |
-| Isolamento da fonte e da obra | Teste de integração adicionado; CI exata pendente | Fixture cria duas fontes da mesma obra, remove a extensão da segunda, verifica somente os capítulos da segunda e rejeita leak para outro media ID. |
-| PR #1 / merge | Aberta, draft, sem merge | Nenhuma autorização de merge foi dada nem ação de merge executada. |
+| Long Strip — saltos por âncora concorrente | Corrigido no código; Moku CI verde | Coordenador mantém a primeira âncora até o RAF de restauração; testes determinísticos de concorrência/geometria passaram no Desktop Validation do Moku HEAD `43a6e9d7d8390b59fccf40424ce1f4c1a04ca9dc`. Falta teste manual no WebView/Windows. |
+| Single/Double — transição atrasada | Corrigido no código; Moku CI verde | Commit de transição verifica capítulo e página antes do commit; callbacks temporizados são invalidados por seek. Testes de epoch/guarda passaram no mesmo CI. |
+| Seleção de página 1/T | Contrato validado; mapping preservado | REST Tsunagu é 1-based; Moku usa `i + 1`. Testes cobrem 1/7/10 em Single, spreads em Double e índice local/achatado em Long Strip. Sem inversão de array ou alteração de offset. Ainda falta confirmação manual do sintoma original. |
+| G1/F1 — refresh de capítulos | Implementado; Moku CI verde | Refresh/retry usam `force` por fonte selecionada; erro de sync, fonte indisponível, resposta vazia ou mídia diferente é apresentado como falha. Capítulos locais permanecem visíveis. |
+| G2/F4 — retomada de variante | Implementado; Moku CI verde | Rota obtém o capítulo persistido pelo ID, confirma media ID e carrega inventário por MediaSource row ID exato. Sem preferência pela variante ativa. Teste real no Home/Recentes ainda pendente. |
+| G3/F3 — abertura pela Biblioteca | Proteção existente no HEAD; Moku CI verde | `routeForSavedLibrarySource` qualifica a fonte ativa/singular antes de consultar metadados; testes cobrem variante ativa, explícita e ambiguidade sem adivinhação. Testar obras reais/legadas manualmente. |
+| G4 — capítulos locais com extensão ausente | Implementado no caminho do leitor; Moku CI verde, backend Tsunagu pendente | Leitura por MediaSource persistida não exige extensão instalada. O teste de integração Tsunagu para detached source está no HEAD atual, aguardando CI exata. |
+| Artefato integrado / Windows | Pendente | Não foi produzido Setup desta rodada. Exige CI exata Tsunagu aprovada, workflow de Setup único e inspeção do manifesto/artefato; aceitação manual continua posterior. |
 
-Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`. PR CI run `52527182932` (#1715) continua `pending`, sem jobs atribuídos; push duplicado `52527170272` foi cancelado por concorrência. CI de SHA anterior não valida este HEAD. Não preparar Setup integrado antes do CI exato passar.
-
-## CI integral aprovado para a consulta de capítulos por fonte persistida (29/12/2026)
-
-| Item | Estado | Evidência |
-|---|---|---|
-| Seletor `media-source-id:{rowID}` | Implementado | Consulta pela linha MediaSource exata, sem resolver extensão detached. |
-| Ownership / isolamento | Implementado e testado | Parser e integração verificam ID positivo, vínculo ao media ID e exclusividade dos capítulos da fonte. |
-| Backend | Success | CI run `52528577612`: build / vet / test success. |
-| Sandbox | Success | Mesmo run: Gradle tests success. |
-| Cross-compile | Success | Mesmo run: alvos Windows/macOS/Linux e arquiteturas configuradas passaram. |
-| SHA validado | Exato | `363c94e04c94870520bb68a70d4d5fd1a1335f0d`, evento pull_request, run #1721 concluído success. |
-| PR / banco | Sem alterações perigosas | PR #1 segue draft/open; não foi mesclada; nenhuma migration aplicada a banco real. |
-
-O gate automatizado Tsunagu desta rodada está aprovado. A integração final depende do Setup Moku que fixe este SHA; o aceite manual ainda será feito no Windows.
-
-## Estado após a CI do código e documentação posterior (29/12/2026)
-
-| Item | Estado | Evidência |
-|---|---|---|
-| Código de capítulos por MediaSource / fonte detached | CI completa success | Run PR `52533606128`, SHA `3508e317a0bb138e153e1a67bf6a2d22c0254472`: backend build/vet/test, sandbox Gradle e cross-compile. |
-| HEAD documental mais recente | Pendente de CI exata | Tsunagu branch avançou depois para `908ac081e0e33748ff15fb1d888293d18e9e4c6d` apenas para sincronizar handoff/contexto compartilhados; o instalador espera CI no SHA atual que fixar. |
-| PR #1 | Draft/open, sem merge | Nenhuma ação de merge. |
-| Migration / banco | Sem alteração | Nenhuma migration nem banco real tocado. |
-
-## Capítulos por fonte persistida — CI aprovada (29/12/2026)
-
-| Item | Estado | Evidência |
-|---|---|---|
-| Query Chapters por row ID | Implementado | Seletor interno media-source-id:{rowID}; evita resolver extensão indisponível. |
-| Ownership da fonte | Implementado e testado | Valida MediaSource row pertence ao mediaId; não vaza capítulos entre obras/fontes. |
-| Fonte detached | Integração aprovada | Fixture detached e inventário local consultado pela row ID; parser rejeita ID inválido. |
-| Backend / sandbox / cross-compile | Success | PR CI run 52535662728, SHA c8430c6d71618e7be49523044e8847a049344797. |
-| Moku consumidor | CI verde | Moku Desktop 52538693660, Windows Rust 52538693642 no código SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49. |
-| PR #1 / migration | Sem alteração | PR permanece open/draft; nenhuma migration/banco real tocado. |
-
-Setup integrado e validação manual Windows ainda pendentes.
-
-## Consulta local e CI final do consumidor — 29/12/2026
-
-| Item | Estado | Evidência |
-|---|---|---|
-| Chapters por MediaSource row ID | Implementado | Seletor interno media-source-id:{rowID}; não resolve extensão. |
-| Ownership / detached source | Integrado e testado | Vínculo com mediaId verificado; capítulos de outras fontes/obras não vazam. |
-| Backend / sandbox / cross-compile | Success no HEAD exato | PR CI 52539659427, SHA 6d83d6b1c30607ceb390db14e76b296fea3b2e07. |
-| Moku consumidor | Desktop/Rust success | Moku code SHA a9fde5889210b186279dd56a206ec36b8db5012d, runs 52540849156 e 52540849173. |
-| PR #1 / migration | Sem alteração | PR permanece draft/open; nenhuma migration ou banco real alterado. |
-| Setup / aceite manual | Pendente | Build integrado único e validação do WebView/Windows ainda precisam acontecer. |
-
-
-## Reader source delivery — integrated Windows candidate (29/12/2026)
+Moku HEAD `43a6e9d7d8390b59fccf40424ce1f4c1a04ca9dc`: Desktop Validation `52526981284` e Windows Rust Validation `52526981172` success. Nenhuma alteração de Library, Popular, Pesquisa Global, database migration, ou dados do usuário.
+## G3/F3 — correção da origem persistida na Biblioteca (29/12/2026)
 
 | Item | Estado | Evidência / limite |
 |---|---|---|
-| Backend Windows | Compilado no build integrado | Backend construído a partir do Tsunagu pinado `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; ação Installer #187 prosseguiu com sucesso além do build Go. |
-| Detached-source chapters | Implementado e CI aprovado | GraphQL route `media-source-id:{rowID}` lê apenas chapters da MediaSource row indicada, valida ownership mediaId e não resolve extensão; PR CI 52541686335 success no HEAD exato. |
-| P0 G1/F1–G4 | Código consumidor/back-end validado em CI | Moku source-scoped refresh, exact chapter/source resume, Library saved-source route e local chapter inventory; runtime manual Windows ainda pendente. |
-| Page contract | Preservado | REST pages endpoint aceita número 1-based; Moku usa i+1 e indexa URLs com pageNumber-1. Sem mudança de contrato ou reordenação. |
-| Sandbox JAR | Construído | Run integrado 52564116409 concluiu o Build sandbox JAR com o checkout Tsunagu exato. |
-| Runtime Java | Construído e validado | JRE reduzido via jlink, módulos requeridos conferidos e java.exe iniciado com sucesso no workflow #187. |
-| Setup x64 / manifesto | Pendente | Tauri Windows build estava in_progress no último checkpoint; checksum, manifesto e payload ainda precisam terminar antes de entrega. |
-| PR #1 / schema | Sem alteração | PR #1 não mesclada; nenhuma migration/schema/banco real foi tocado. Sync V2 permanece desabilitado. |
+| Causa | Confirmada | O query compacto da Biblioteca não retorna `sources`; a lógica anterior tentava decidir a variante salva a partir desse campo ausente e podia manter uma rota base. |
+| Resolução | Implementada | Para rota da Biblioteca, carrega primeiro `media(id)`/registro persistido com `sources`, então qualifica a origem exata por owner/sourceId antes de chamar resolução de extensão. |
+| Ambiguidade | Fail-closed | Metadados ausentes, múltiplas fontes sem único ativo ou mais de uma fonte ativa não escolhem idioma nem variante preferida. |
+| Regressão | Testes adicionados | Ausência de metadados, fontes ambíguas e fontes múltiplas marcadas ativas. |
+| CI | Verde no código SHA exato | Moku `db6f02335d573ef58133f9f364532f8369cb9a88`: Desktop run `52529394217` e Windows Rust run `52529394442` success. |
+| Aceite manual | Pendente | Abrir itens reais da Biblioteca no Windows e confirmar PT-BR/EN/ALL e preservação de progresso. |
 
-Aceite visual no WebView Windows (N/T, Single/Double/Long Strip, late image loads, Home/Recent resume e fontes exatas PT-BR/EN/ALL) continua pendente.
+Sem alteração de Library list fields/performance, Popular, Pesquisa Global, schema ou dados do usuário.
 
+## Leitor e candidato integrado — gate atualizado (29/12/2026)
 
-## Integrated Moku Test #29 — Tsunagu pinned consumer delivery (29/12/2026)
+- **Moku código:** `db6f02335d573ef58133f9f364532f8369cb9a88`; Desktop `52529394217` e Windows Rust `52529394442` passaram.
+- **Tsunagu código:** `432afa17a2615903c6d4fafc904d14ff0e47a5ee`; CI completo `52528577612` passou no descendente documental `363c94e04c94870520bb68a70d4d5fd1a1335f0d`.
+- **G3/F3:** a lista compacta omite sources; a ficha agora carrega `media(id)` primeiro, decide a fonte salva pelo row exato e falha fechada quando o registro não identifica owner único. Testes adicionados para source metadata ausente, ambiguidade e múltiplos owners ativos.
+- **CI de documentação Tsunagu:** HEAD `deab19ddbe751fb73a870a9cbf0f66d8abfc0c93`, PR run `52530760818`, pendente no momento da atualização. Installer deve exigir success no HEAD exato antes de build.
+- **Setup integrado:** workflow Windows Test Installer acionado por comentário-only change no YAML; aguarda automaticamente os gates exatos de ambos os forks.
+- **Manual Windows:** ainda não executado. Confirmar reader Single/Double/Long Strip, scroll/seek, page N/T, retomada por Home/Recentes e fonte PT-BR/EN/ALL.
+ 
+## Variante legada sem identidade runtime inequívoca — 29/12/2026
+
+- Com `SourceID` persistido, leitura/refresh usam `extensionId@SourceID`.
+- Sem `SourceID`, a inferência aceita apenas um runtime variant único por package + idioma.
+- Quando a variante não é única/provável, o leitor mantém o inventário local pelo `mediaSourceId`, mas não usa a rota-base para sincronização remota. Refresh explícito reporta erro em vez de trocar idioma.
+- Regressões cobrem base EN com múltiplas variantes PT-BR, package ausente, package diferente e agregação ALL.
+- Este commit deve passar novamente por Moku Desktop/Rust e pelo Setup integrado; a execução anterior não valida esta correção nova.
+
+## G1/F1 — seleção exata preservada também em refresh/retry; CI fechado (29/12/2026)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Refresh/retry de variante | Implementado | Os handlers repassam `ChapterSourceRequest[]` da ficha; a execução de abertura mantém sua própria cópia para evitar cross-talk. |
+| PT-BR / EN / ALL | Preservado | PT-BR e EN ficam isolados; ALL inclui apenas as fontes reais selecionadas. |
+| Moku Desktop Validation | Success | Run `52534993995` no código SHA `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: diagnostics Svelte/TypeScript, translation checks, unit tests e build frontend. |
+| Moku Windows Rust Validation | Success | Run `52534994000` no mesmo SHA; testes Tauri/Rust Windows concluídos. |
+| Tsunagu CI | Success | Run `52533606128` no SHA `3508e317a0bb138e153e1a67bf6a2d22c0254472`: backend, Gradle sandbox e cross-compile. |
+| Setup integrado | Pendente | Documentação foi atualizada depois dos SHAs de código; o workflow precisa fixar as pontas atuais e aguardar CI exata nelas. |
+| Aceite manual | Pendente | Ainda requer teste Windows em leitor e ficha com fontes reais. |
+
+## Leitor e P0 G1–G4 — status após correções (29/12/2026)
 
 | Item | Estado | Evidência / limite |
 |---|---|---|
-| Tsunagu source/backend HEAD | Validado | `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; PR CI 52541686335 success no SHA exato. |
-| Persisted source chapter inventory | Validado em CI | GraphQL `media-source-id:{rowID}` valida mediaId e retorna somente chapters da linha MediaSource exata, inclusive detached source, sem resolver extensão. |
-| Windows backend | Compilado no Setup integrado | Build Go Windows dentro do run 52564116409 success. |
-| Sandbox JAR / Java runtime | Construídos e validados | Shadow JAR e runtime Java reduzido passam no workflow #187; java.exe/módulos verificados. |
-| Moku consumer | Validado | Moku workflow SHA 8f9d3407... (código funcional f4a5acc...). Desktop 52564116209 e Rust 52564116368 success. |
-| Setup x64 | Integrado/publicado | Artifact 18163692451; Tauri target x86_64-pc-windows-msvc; manifesto/sidecar/payload verificados. |
-| PR #1 / schema | Sem alteração | Sem merge, migration ou alteração de banco real; Sync V2 continua desabilitado. |
-| Runtime manual | Pendente | O usuário ainda precisa instalar no perfil Moku Test e validar leitor, páginas N/T e source-exact PT-BR/EN/ALL/detached. |
+| Long Strip — âncora concorrente | Implementado, CI verde | Coordenador conserva primeira âncora até o RAF; testes geométricos/unitários no Desktop Validation 52538693660. |
+| Long Strip — seek ultrapassado | Implementado, CI verde | Epoch/token descarta alinhamento atrasado após tick; invalidado em troca de capítulo/unmount; teste no mesmo Desktop Validation. |
+| Single/Double — transição obsoleta | Implementado, CI verde | Guardas chapter/page e invalidação de callbacks temporizados; testes no Desktop Validation. |
+| Seleção N/T | Contrato verificado, testes verdes | API 1-based e Moku pageUrls[page - 1]; teste first/middle/last e spreads; nenhuma reordenação/offset alterado. Aceite manual pendente. |
+| G1/F1 — refresh | Implementado, CI verde | Refresh/retry force com requests da source exata; falha remota/sem retorno/mídia errada reportada sem perder capítulos locais. |
+| G2/F4 — retomar variante | Implementado, CI verde | Busca capítulo persistido por ID, valida mediaId, carrega inventário por MediaSource row ID. Aceite Home/Recentes pendente. |
+| G3/F3 — abrir Biblioteca | Implementado, CI verde | Busca media detail com sources antes de resolver rota; ambiguous/missing source fail-closed, sem preferência global. Aceite manual pendente. |
+| G4 — source indisponível | Implementado, CI verde | Seleciona somente uma source extension-backed indisponível ativa ou uma única indisponível total; lê chapters por row ID, sem fallback de idioma. Ambiguidade falha fechada. |
+| CI funcional Moku | Success | Desktop 52538693660 e Windows Rust 52538693642, ambos no código SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49. |
+| CI funcional Tsunagu | Success | PR CI 52535662728, SHA c8430c6d71618e7be49523044e8847a049344797. |
+| Setup / aceite Windows | Pendente | Próximo passo: build único com SHAs documentais exatos; depois instalar/testar em perfil Moku Test. |
 
-Nenhuma alteração em extensões de terceiros ou dados do Suwayomi. A PR #1 continua sem merge.
+Não alterar Biblioteca, Popular Right Now ou Pesquisa Global nesta rodada. Sem migrations, dados reais, backup ou merge.
+
+## Retry offline e cancelamento de fade — confirmação final (29/12/2026)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Fonte com extensionRemovedAt | Implementado | Considerada indisponível para seleção local; teste cobre leitura persistida. |
+| Retry de fonte offline | Implementado | Usa never se todas as requests estão offline; force somente quando ao menos uma fonte selecionada está online. Testes cobrem local-only, online e ALL misto. |
+| Fade de fronteira cancelado | Implementado | Seek limpa turning e boundaryFading; teste determinístico de estado visual. |
+| Moku Desktop / Rust | Success | Runs 52540849156 e 52540849173, SHA a9fde5889210b186279dd56a206ec36b8db5012d. |
+| Tsunagu CI | Success | PR run 52539659427, SHA 6d83d6b1c30607ceb390db14e76b296fea3b2e07. |
+| Setup / Windows manual | Pendente | Próximo gate é o Setup integrado único e depois aceite visual no perfil Moku Test. |
+
+Sem alteração de Library, Popular, Pesquisa Global, schema/migration ou dados do usuário.
 
 
-## Post-Test #29 regression repair — Moku consumer gate (29/12/2026)
+## Reader reliability — Long Strip stale restoration fix (29/12/2026)
 
 | Item | Estado | Evidência / limite |
 |---|---|---|
-| Home rendering / Global Search | Moku corrigido em branch consumidor, CI verde | Home e busca/popular restaurados ao baseline #28; nenhum backend Tsunagu alterado neste marco. |
-| Source variant identity | Investigação de dados ainda aberta | Backend fornece IDs separados EN/PT-BR/ALL para XCOMIC e EN/PT-BR para Manga Ball. Migration 0034 pode ter preenchido source ID antigo nulo com preferred EN; ainda é hipótese até inspecionar rows da obra. |
-| Tsunagu backend/sandbox | Sem alteração de código | App-code SHA continua \`cae1e0ca4f2d5d488892571e201fe3ca642ce997\`; o HEAD documental atual foi atualizado para exigir CI no SHA exato. |
-| Moku consumer CI | Success | Moku app-code SHA \`b152a89332ad63249bd1e595606fadedb5649982\`; Desktop 52602129452 e Windows Rust 52602129483 success. |
-| Integrated Windows Setup | Ainda não gerado | Requer CI exato no HEAD documental Tsunagu e Moku, depois workflow x64 integrado. |
-| Manual runtime | Pendente | Novo Setup deverá validar Home, Global Search, Source PT-BR/EN/ALL, Library grouping e leitor. |
+| Long Strip — anchor after user takeover | Corrigido no código; CI verde | Wheel/drag/pointer/teclado invalida âncora e RAF pendentes; captura de reflow é suprimida durante controle manual. |
+| Long Strip — stale seek/hold | Corrigido no código; CI verde | Epoch do viewer invalida alinhamento aguardando DOM tick; epoch do PageView impede hold de seek antigo após novo seek. |
+| Long Strip — stale chapter resume | Corrigido no código; CI verde | Timer de restauração é cancelado em troca de capítulo/unmount/interação; hold de offset só quando existe offset não-zero salvo. |
+| Regressoes determinísticas | Passaram | Testes novos em scrollHandler.test.ts e readerTransitionGuard.test.ts; Desktop Validation inclui toda a suíte unitária. |
+| Page N/T | Contrato preservado | REST Tsunagu continua 1-based; Moku pede i+1 e indexa pageUrls[pageNumber-1]. Testes first/middle/last 1/7/10 já existentes permanecem. Sem array inversion/offset change. |
+| Single / Double | Preservados | Guards contra transição assíncrona obsoleta permanecem; nenhum ajuste de agrupamento ou ordenação neste bloco. |
+| G1/F1, G2/F4, G3/F3, G4 | Implementados nos SHAs atuais; CI verde | Refresh source-scoped, retomada por chapter ID e MediaSource row ID, Library source-exact/fail-closed e leitura persistida offline; aceite real em Windows ainda pendente. |
+| Moku Desktop | Success | Run 52564116209 no workflow-only SHA 8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1; código funcional f4a5acc087ea0e8721eb016cbd28afe82ec66124 também passou run 52563825565. |
+| Windows Rust | Success | Run 52564116368 no SHA 8f9d3407...; 13 testes passaram, 0 falhas. Código funcional run 52563823631 também success. |
+| Tsunagu | Success | HEAD cae1e0ca4f2d5d488892571e201fe3ca642ce997, PR CI run 52541686335 success. |
+| Setup / validação manual | Pendente | Windows Test Installer #187 (52564116409) em build Tauri no último checkpoint; ainda sem manifesto/payload publicado. Após Setup, validar WebView Windows e fontes PT-BR/EN/ALL reais. |
 
-Nenhuma migration/schema/DB real foi alterada. PR #1 continua sem merge; Sync V2 permanece desabilitado; nenhuma extensão third-party ou dado Suwayomi foi modificado.
+Biblioteca, scroll da Biblioteca, Popular Right Now e Pesquisa Global foram mantidos fora do diff. Sem schema/migration/banco real/dados Suwayomi/extensões de terceiros; PR #1 não foi mesclada; Sync V2 continua desabilitado.
+
+
+## Integrated Windows candidate — Moku Test #29 (29/12/2026)
+
+| Item | Estado | Evidência / limite |
+|---|---|---|
+| Long Strip — stale anchor / seek / resume | Implementado, Moku CI verde | Manual takeover invalida anchor RAF e seek pendente; stale hold/timer não sobrescreve seek/capítulo novo. Testes determinísticos adicionados. |
+| Page N/T | Contrato preservado, testes automatizados | REST 1-based, Moku i+1, `pageUrls[pageNumber-1]`; first/middle/last e páginas 1/7/10 existentes passaram. Manual WebView pendente. |
+| G1/F1–G4 | Implementação existente nos SHAs integrados; CI verde | Refresh source-scoped, exact chapter resume, Library exact-source routing e detached-source local chapters. Manual Home/Recentes/fonte real pendente. |
+| Moku Desktop / Rust | Success | Runs 52564116209 / 52564116368 no workflow SHA 8f9d3407...; código funcional f4a5acc... também passou 52563825565 / 52563823631. |
+| Tsunagu CI | Success | PR run 52541686335 no SHA exato cae1e0ca... |
+| Windows x64 Setup | <badge color="success">Artifact published</badge> | Installer run 52564116409 success; target x86_64-pc-windows-msvc; Artifact 18163692451. |
+| Setup SHA-256 / payload | Verificado | Setup d03f788b...; ZIP 997bc6b...; exatamente Setup + BUILD-MANIFEST + sidecar. |
+| Aceite manual / runtime Windows | Pendente | Não houve instalação/execução no PC do usuário. Validar Long Strip late-load/manual takeover, N/T, Single/Double/Long Strip, capítulo/fronteira e Home/Recentes com fontes PT-BR/EN/ALL/detached. |
+
+Perfil normal, Biblioteca, Popular e Pesquisa Global não foram alterados. Instalar somente com Moku normal/Tsunagu fechados; não executar Moku e Moku Test simultaneamente. Sem migrations/schema/banco real/dados Suwayomi/extensões terceiros; PR #1 sem merge; Sync V2 desabilitado.
+
+
+## Post-Test #29 regression repair — pre-installer gate (29/12/2026)
+
+| Item | Estado | Evidência / limite |
+|---|---|---|
+| Home rendering | Código corrigido, CI verde | Erro \`effect_update_depth_exceeded\` correlacionado ao \`$effect\` de rotação. Componentes Home e shared state restaurados ao #28. WebView manual ainda pendente. |
+| Global Search / Popular | Baseline #28 restaurado, CI verde | Search, KeywordTab, Popular pagination helper e teste restaurados; request policy/source selection permanecem intactos. Primeiro resultado útil observado ~4,8s; pool observado cancelado ~69,8s, com fontes lentas/externas. Validar no novo Setup. |
+| Source variant label in Preview | Implementado, unit/CI verde | Rótulo usa MediaSource/installed variant selecionada, não idioma genérico da obra; stale async labels guardados. Manual PT-BR/EN/ALL pendente. |
+| Extension Library grouping | Implementado, unit/CI verde | Agrupa usando source rows exatas; escolhe único active ou única row e recusa ambiguidade. Contagem deduplica por obra/extensão. |
+| Legacy data source identity | Investigação aberta | Migration 0034 pode ter preenchido \`legacy_source_id\` nulo com source ID preferencial EN. Hipótese, não confirmada por linha de mídia; sem remapeamento automático ou migration corretiva. |
+| Moku Desktop / Rust | Success | Runs 52602129452 / 52602129483 no SHA \`b152a89332ad63249bd1e595606fadedb5649982\`. |
+| Integrated Windows Setup | Ainda não gerado | Próximo gate é exact-SHA Tsunagu CI e workflow integrado Windows x64. |
+| Manual Windows acceptance | Pendente | Instalar somente novo Setup e validar Home, Global Search, header PT-BR/EN/ALL, Biblioteca por extensão, busca/salvo Manga Ball/XCOMIC, Long Strip e modos de página. |
+
+Nenhuma alteração ao DB real ou migration; perfil normal, dados Suwayomi e extensões de terceiros intocados. Moku normal e Tsunagu devem estar fechados durante teste do Moku Test.
+
+## Aceite pós-Test #29 / candidato Test #30 (29/12/2026)
+
+| Área | Resultado atual | Evidência / próximo gate |
+|---|---|---|
+| Home | Regressão corrigida em código | O efeito que causava effect_update_depth_exceeded foi removido ao restaurar Home/state/components ao baseline #28; testar no Setup #30. |
+| Pesquisa Global / Popular | Baseline #28 restaurado | Search, KeywordTab e paginação Popular retornados ao código conhecido; validar velocidade e primeiro resultado no novo Setup. Latência externa permanece variável. |
+| Biblioteca de extensões | Correção de UI aplicada | Agrupamento usa a MediaSource ativa exata e recusa fallback ambíguo; contagem por pacote deduplica uma obra. Testar Manga Ball/XCOMIC. |
+| Preview de obra | Correção de UI aplicada | Nome/idioma deriva da variante selecionada, com proteção contra resposta assíncrona obsoleta. |
+| Cabeçalho do leitor | Correção de UI aplicada | Resolve pelo Chapter.sourceId; fallback só para uma source request/linha inequívoca. Testes passam. |
+| Identidade histórica das obras | Em investigação | Migration 0034 pode ter atribuído preferred EN a rows antigas sem legacy_source_id; hipótese ainda sem confirmação por obra. Sem remapeamento ou DB write. |
+| Moku Desktop Validation | Success | SHA 7b294e961b4744422c355df67ea9d972c1ba4751, run 52605759096. |
+| Windows Rust Validation | Success | SHA 7b294e961b4744422c355df67ea9d972c1ba4751, run 52605758303. |
+| Tsunagu backend / sandbox CI | Success | SHA 537310c5180ed72d0b4b633edb087c19f8ba948d, PR-event run 52603302101. |
+| Integrated Windows Setup #30 | In progress | Workflow #189 / run 52605758404; backend Go, sandbox JAR, trimmed JRE e staged validation success; Tauri desktop build ainda em execução na última checagem. |
+| Manual Windows acceptance | Pendente | Só depois de validar e entregar Setup #30: Home, Global Search, Manga Ball/XCOMIC PT-BR/EN/ALL, preview/header, Long Strip e Single/Double. |
+
+O workflow integrado #188 / run 52603439271 não inclui a correção final do cabeçalho e está supersedido. Não distribuir esse artefato. Nenhum perfil/DB do usuário, dado Suwayomi, fonte third-party, main/upstream ou PR #1 foi alterado/mesclado. Moku Test deve rodar sem Moku normal/Tsunagu simultâneos.
