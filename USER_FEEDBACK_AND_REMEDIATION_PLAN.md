@@ -3132,3 +3132,30 @@ Moku HEAD \`b152a89332ad63249bd1e595606fadedb5649982\`; Moku Desktop run \`52602
 | Manual Windows acceptance | Pendente | Só depois de validar e entregar Setup #30: Home, Global Search, Manga Ball/XCOMIC PT-BR/EN/ALL, preview/header, Long Strip e Single/Double. |
 
 O workflow integrado #188 / run 52603439271 não inclui a correção final do cabeçalho e está supersedido. Não distribuir esse artefato. Nenhum perfil/DB do usuário, dado Suwayomi, fonte third-party, main/upstream ou PR #1 foi alterado/mesclado. Moku Test deve rodar sem Moku normal/Tsunagu simultâneos.
+
+## Atualização do plano — confiabilidade do leitor (29/12/2026)
+
+### Fechado em código e CI (aguardando validação manual)
+- Fallback de peel condicionado à mesma identidade de capítulo/página; protege contra avanço tardio no capítulo seguinte.
+- Double flip não tenta uma segunda animação de boundary quando a primeira tentativa já ficou obsoleta.
+- Long Strip recebe a proporção da imagem após decode e antes de substituir o placeholder, reduzindo deslocamento tardio de layout.
+- Mapeamento da seleção paginada centralizado e testado para páginas inicial/intermediária/final.
+- Retomada Home não troca para um capítulo qualquer da lista ativa quando o ponto salvo pertence a outra variante; encaminha para o ID persistido exato.
+- Refresh cancelado não pode ser reportado como sucesso.
+
+### Inspeção de código concluída, validação de ponta a ponta pendente
+- G1/F1: refresh force source-scoped consulta a origem remota; em seguida lê capítulos pela fonte persistida e expõe falha/estado parcial. Testar fonte real com capítulos novos e erro remoto.
+- G2/F4: leitura do capítulo persistido por ID e retomada por variante exata estão no caminho; testar Home/Recentes com variante não ativa.
+- G3/F3: Biblioteca carrega metadados e seleciona a origem salva antes de montar requests; testar PT-BR, EN e ALL sem troca.
+- G4: capítulos persistidos podem ser lidos pela linha MediaSource sem resolver extensão; testar ficha e conteúdo local quando extensão ausente.
+
+### Gates que continuam separados
+- F2/G6: trigger legado e reassociação por packageName — não mexidos.
+- G5: preservação de progresso/histórico em backup .tachibk — não mexida.
+- ADR-0001: não aplicar migration arriscada; exigir backup, schema sintético, IDs/FKs, compatibilidade e rollback.
+- Sync V2: continuar desabilitado/incompleto.
+
+### Resultado automatizado exato
+- Moku 02c6b37205137f16f8fc3e79e6faa9d857f9345c: 581 testes frontend passaram, build de produção passou, 0 erros Svelte/TypeScript e testes Rust Windows passaram (runs 52618876754 e 52618876733).
+- Tsunagu 1accbeaf4f958d57e091e884427ebd0afb483c2f: backend e sandbox passaram na run 52608213405.
+- A validação manual do usuário no Windows continua obrigatória antes de marcar o leitor estável ou produzir Setup integrado.
