@@ -484,3 +484,7 @@ A hero stage usa altura fixa (374 px) e a coluna de capa largura fixa (256 px), 
 - Adicionados testes unitários do parser e teste de integração com duas fontes na mesma obra; a fonte não ativa é detached e a consulta precisa devolver somente seus capítulos, sem vazamento para outro media ID.
 - HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`; PR CI `52527182932` (#1715) ainda `pending` sem jobs. Push duplicado `52527170272` cancelado. Não declarar aprovação até CI exata terminar com sucesso.
 - Nenhuma migration/schema change, dados Suwayomi, extensão de terceiros ou merge da PR #1. Setup integrado fica bloqueado no gate CI.
+
+## CI exata aprovada — capítulo persistido em source detached (29/12/2026)
+
+Tsunagu branch SHA `363c94e04c94870520bb68a70d4d5fd1a1335f0d`: PR CI run `52528577612` (#1721) concluiu success. Backend build/vet/test, sandbox Gradle e cross-compile passaram. O teste de integração garante que capítulos persisted de uma fonte detached continuam consultáveis apenas por seu MediaSource row ID e pelo media ID proprietário. PR #1 permanece aberta/draft, sem merge. O teste integrado no Windows permanece pendente.

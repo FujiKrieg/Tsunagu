@@ -5419,3 +5419,9 @@ Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee` adiciona seletor interno
 Moku HEAD `43a6e9d7d8390b59fccf40424ce1f4c1a04ca9dc`: Desktop Validation `52526981284` e Windows Rust Validation `52526981172` passaram no SHA exato. Tsunagu PR CI `52527182932` (#1715) ainda está pendente e sem jobs atribuídos; push duplicado `52527170272` foi cancelado pela concorrência. Não considerar Tsunagu aprovado com base em CI de SHA anterior. Nenhum Setup integrado foi produzido. A validação manual Windows continua obrigatória.
 
 G5 (.tachibk), F2/G6 (trigger legado), identidade composta e Sync V2 permanecem nos gates posteriores; nenhuma migration ou alteração de banco real foi feita e Sync V2 segue desabilitado.
+
+## CI exata aprovada — consulta de capítulos por MediaSource (29/12/2026)
+
+Tsunagu SHA `363c94e04c94870520bb68a70d4d5fd1a1335f0d`, PR CI run `52528577612` (#1721), evento pull_request, concluiu success no SHA exato. Backend build/vet/test e cross-compile passaram; sandbox Gradle passou. Teste de integração cobre inventário de capítulos quando a extensão não está instalada, usando a identidade row ID de MediaSource e impedindo vazamento entre media IDs.
+
+Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` também passou Desktop run `52529394217` e Windows Rust run `52529394442`. Os gates automatizados dos dois forks estão aprovados e permitem iniciar o workflow único do Setup integrado, mas a validação manual no Windows continua pendente. Nenhum merge de PR #1 foi feito.

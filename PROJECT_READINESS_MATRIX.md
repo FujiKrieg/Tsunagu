@@ -455,3 +455,17 @@ Ver também docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md (handoff detalhado)
 | PR #1 / merge | Aberta, draft, sem merge | Nenhuma autorização de merge foi dada nem ação de merge executada. |
 
 Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee`. PR CI run `52527182932` (#1715) continua `pending`, sem jobs atribuídos; push duplicado `52527170272` foi cancelado por concorrência. CI de SHA anterior não valida este HEAD. Não preparar Setup integrado antes do CI exato passar.
+
+## CI integral aprovado para a consulta de capítulos por fonte persistida (29/12/2026)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Seletor `media-source-id:{rowID}` | Implementado | Consulta pela linha MediaSource exata, sem resolver extensão detached. |
+| Ownership / isolamento | Implementado e testado | Parser e integração verificam ID positivo, vínculo ao media ID e exclusividade dos capítulos da fonte. |
+| Backend | Success | CI run `52528577612`: build / vet / test success. |
+| Sandbox | Success | Mesmo run: Gradle tests success. |
+| Cross-compile | Success | Mesmo run: alvos Windows/macOS/Linux e arquiteturas configuradas passaram. |
+| SHA validado | Exato | `363c94e04c94870520bb68a70d4d5fd1a1335f0d`, evento pull_request, run #1721 concluído success. |
+| PR / banco | Sem alterações perigosas | PR #1 segue draft/open; não foi mesclada; nenhuma migration aplicada a banco real. |
+
+O gate automatizado Tsunagu desta rodada está aprovado. A integração final depende do Setup Moku que fixe este SHA; o aceite manual ainda será feito no Windows.

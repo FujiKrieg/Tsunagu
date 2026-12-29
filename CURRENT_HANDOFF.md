@@ -1916,3 +1916,10 @@ Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_
 - Ainda é necessário obter CI Tsunagu verde no SHA exato, depois executar o workflow único do Setup integrado e verificar manifesto/SHAs/artefato. Somente então entregar um candidato para teste.
 - Validação manual no Windows ainda precisa confirmar scroll contínuo estável, seleção N/T, modos Single/Double/Long Strip, cargas atrasadas, abrir/retomar capítulo e fonte exatos (incluindo PT-BR/EN/ALL e fonte detached). O teste automatizado não foi apresentado como prova visual de runtime.
 - P0 G1/F1, G2/F4 e G4 têm implementação e testes automatizados no código atual, mas o gate integrado depende da CI Tsunagu. G3/F3 tem proteção e testes existentes; validar a Biblioteca com as fontes reais. G5, F2/G6, migration/identidade composta e Sync V2 seguem em seus gates próprios; Sync V2 permanece desabilitado.
+
+## CI exata aprovada — consulta de capítulos da fonte persistida (29/12/2026)
+
+- Tsunagu branch HEAD `363c94e04c94870520bb68a70d4d5fd1a1335f0d` validado pelo PR CI run `52528577612` (#1721), evento `pull_request`, conclusão **success** no SHA exato.
+- Backend passou build, vet, testes e cross-compile; sandbox Gradle passou seus testes. O teste de integração cobre capítulos de fonte detached consultados pelo ID persistido da linha `MediaSource`, com validação do media ID e sem misturar capítulos de outra fonte.
+- Em combinação com Moku código SHA `db6f02335d573ef58133f9f364532f8369cb9a88` (Desktop `52529394217` e Windows Rust `52529394442`, ambos success), os gates de CI de ambos os forks estão aprovados.
+- Isso autoriza produzir um único Setup integrado. Não substitui instalação/execução e aceite manual no Windows. PR #1 continua aberta/draft, sem merge.
