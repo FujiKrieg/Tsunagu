@@ -518,3 +518,19 @@ Setup integrado e validação manual Windows ainda pendentes.
 | PR #1 / schema | Sem alteração | PR #1 não mesclada; nenhuma migration/schema/banco real foi tocado. Sync V2 permanece desabilitado. |
 
 Aceite visual no WebView Windows (N/T, Single/Double/Long Strip, late image loads, Home/Recent resume e fontes exatas PT-BR/EN/ALL) continua pendente.
+
+
+## Integrated Moku Test #29 — Tsunagu pinned consumer delivery (29/12/2026)
+
+| Item | Estado | Evidência / limite |
+|---|---|---|
+| Tsunagu source/backend HEAD | Validado | `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; PR CI 52541686335 success no SHA exato. |
+| Persisted source chapter inventory | Validado em CI | GraphQL `media-source-id:{rowID}` valida mediaId e retorna somente chapters da linha MediaSource exata, inclusive detached source, sem resolver extensão. |
+| Windows backend | Compilado no Setup integrado | Build Go Windows dentro do run 52564116409 success. |
+| Sandbox JAR / Java runtime | Construídos e validados | Shadow JAR e runtime Java reduzido passam no workflow #187; java.exe/módulos verificados. |
+| Moku consumer | Validado | Moku workflow SHA 8f9d3407... (código funcional f4a5acc...). Desktop 52564116209 e Rust 52564116368 success. |
+| Setup x64 | Integrado/publicado | Artifact 18163692451; Tauri target x86_64-pc-windows-msvc; manifesto/sidecar/payload verificados. |
+| PR #1 / schema | Sem alteração | Sem merge, migration ou alteração de banco real; Sync V2 continua desabilitado. |
+| Runtime manual | Pendente | O usuário ainda precisa instalar no perfil Moku Test e validar leitor, páginas N/T e source-exact PT-BR/EN/ALL/detached. |
+
+Nenhuma alteração em extensões de terceiros ou dados do Suwayomi. A PR #1 continua sem merge.
