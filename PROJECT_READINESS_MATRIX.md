@@ -726,3 +726,25 @@ Nenhuma alteração ao DB real ou migration; perfil normal, dados Suwayomi e ext
 | Manual Windows acceptance | Pendente | Só depois de validar e entregar Setup #30: Home, Global Search, Manga Ball/XCOMIC PT-BR/EN/ALL, preview/header, Long Strip e Single/Double. |
 
 O workflow integrado #188 / run 52603439271 não inclui a correção final do cabeçalho e está supersedido. Não distribuir esse artefato. Nenhum perfil/DB do usuário, dado Suwayomi, fonte third-party, main/upstream ou PR #1 foi alterado/mesclado. Moku Test deve rodar sem Moku normal/Tsunagu simultâneos.
+
+## Atualização — leitor e retomada (29/12/2026)
+
+| Área | Estado comprovado nesta rodada | Limite / próximo gate |
+|---|---|---|
+| Single/Double peel fallback | Correção implementada; testes unitários e CI Moku verdes | Falta validação visual e de interação rápida no Windows |
+| Double boundary retry | Retry obsoleto impedido por identidade capítulo/página; CI verde | Validar troca de capítulo enquanto imagens do spread carregam |
+| Long Strip layout/scroll | Proporção decodificada reservada antes de renderizar imagem; CI verde | Falta teste manual de rolagem contínua com imagens carregando, incluindo scroll manual |
+| Página 1-based / seek | Helper integrado ao caminho de navegação; testes cobrem primeira/intermediária/última em Single/Double; Long Strip tem cobertura de índice local | Confirmar visualmente N/T no Windows em todos os modos |
+| Retomada G2/F4 | ID exato do capítulo preservado quando não consta na variante atualmente listada; Home abre a rota do capítulo persistido | Validar Home e Recentes com PT-BR/EN/ALL reais |
+| G1/F1 refresh | Caminho force/source-scoped e erro de cancelamento/falha inspecionados; CI verde | Confirmar sync remoto, falha verdadeira e mensagem na ficha no Windows |
+| G3/F3 fonte da Biblioteca | Resolução do source salvo e request source-scoped inspecionados | Validar que a fonte/idioma do item da Biblioteca é exatamente o aberto |
+| G4 capítulos persistidos/offline | Leitura por MediaSource row ID e rota de capítulo persistido inspecionadas | Validar capítulos locais/downloads quando extensão/variante está ausente |
+| F2/G6 trigger legado | Não alterado nesta rodada | Migration/testes sintéticos e revisão de vínculos ambíguos ainda necessários |
+| G5 backup .tachibk | Não alterado nesta rodada | Auditoria/round-trip de progresso e histórico ainda necessários |
+| ADR-0001 identidade composta | Sem migration nova; identidade continua parcialmente aplicada conforme auditoria | Gate de backup, schema sintético, IDs/FKs, compatibilidade e rollback |
+| Moku Sync V2 | Continua incompleto/desabilitado | Não habilitar parcialmente |
+
+### CI por SHA
+- Moku 02c6b37205137f16f8fc3e79e6faa9d857f9345c: Desktop Validation run 52618876754 e Windows Rust Validation run 52618876733, ambos sucesso; frontend 581/581 testes, build de produção e Rust Windows passaram.
+- Tsunagu 1accbeaf4f958d57e091e884427ebd0afb483c2f: CI run 52608213405, backend e sandbox sucesso.
+- CI não representa aceite manual do leitor. Nenhum Setup integrado foi produzido nesta rodada.
