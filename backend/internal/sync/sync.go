@@ -814,7 +814,17 @@ func (s *Syncer) InstallExtensionFile(ctx context.Context, c *sandbox.Client, pa
 	if len(loaded.GetExtensions()) == 0 {
 		return installed, fmt.Errorf("sandbox did not return a loaded extension for %s", installed.PackageName)
 	}
-	return s.PersistExtensionVariants(ctx, installed, loaded.GetExtensions()), nil
+	persisted, persistErr := s.PersistExtensionVariants(ctx, installed, loaded.GetExtensions())
+	if persistErr != nil {
+		if invalidateErr := s.q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, installed.ID); invalidateErr != nil {
+			return installed, errors.Join(
+				fmt.Errorf("persist sideloaded extension variants: %w", persistErr),
+				fmt.Errorf("invalidate stale source variants: %w", invalidateErr),
+			)
+		}
+		return installed, fmt.Errorf("persist sideloaded extension variants: %w", persistErr)
+	}
+	return persisted, nil
 }
 
 func (s *Syncer) RenameRepository(ctx context.Context, id int64, name string) (sqlcgen.Repository, error) {
@@ -1110,7 +1120,12 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 			markUnavailable(ext, "no-runtime-sources")
 			return false
 		}
-		s.PersistExtensionVariants(ctx, ext, variants)
+		if _, persistErr := s.PersistExtensionVariants(ctx, ext, variants); persistErr != nil {
+			markUnavailable(ext, "runtime-source-persistence-failed")
+			log.Printf("extension_source_variants_startup status=persist-error extension_id=%d package=%q error=%v",
+				ext.ID, ext.PackageName, persistErr)
+			return false
+		}
 		for _, source := range variants {
 			if source == nil || source.GetSourceId() <= 0 {
 				continue
@@ -1134,6 +1149,10 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 	for _, ext := range exts {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if strings.EqualFold(ext.ContentType, "novel") {
+			skipped++
+			continue
 		}
 		runtimeID := RuntimeExtensionBaseID(ext)
 		if runtimeID == "" {
@@ -1209,13 +1228,13 @@ func (s *Syncer) HydrateInstalledExtensionVariants(ctx context.Context, client *
 	return nil
 }
 
-func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) sqlcgen.Extension {
+func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Extension, loaded []*sandboxv1.Extension) (sqlcgen.Extension, error) {
 	if len(loaded) == 0 {
-		return ext
+		return ext, fmt.Errorf("extension %q returned no source metadata", ext.PackageName)
 	}
 	preferredIndex := -1
 	for i, source := range loaded {
-		if source == nil || source.GetSourceId() == 0 {
+		if source == nil || source.GetSourceId() <= 0 {
 			continue
 		}
 		if preferredIndex == -1 {
@@ -1227,12 +1246,17 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 		}
 	}
 	if preferredIndex < 0 {
-		return ext
+		// Novel JavaScript extensions do not expose Tachiyomi Source IDs.
+		// They are valid runtime extensions and intentionally have no source-variant rows.
+		if strings.EqualFold(ext.ContentType, "novel") {
+			return ext, nil
+		}
+		return ext, fmt.Errorf("extension %q exposed no positive Source IDs", ext.PackageName)
 	}
 	preferredSourceID := loaded[preferredIndex].GetSourceId()
 	var mappings []string
 	for _, source := range loaded {
-		if source == nil || source.GetSourceId() == 0 {
+		if source == nil || source.GetSourceId() <= 0 {
 			continue
 		}
 		mappings = append(mappings, fmt.Sprintf("%d:%q", source.GetSourceId(), strings.TrimSpace(source.GetLang())))
@@ -1241,17 +1265,15 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 		ext.ID, ext.PackageName, preferredSourceID, strings.Join(mappings, ","))
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		log.Printf("sync: begin source-variant transaction for %s failed: %v", ext.PackageName, err)
-		return ext
+		return ext, fmt.Errorf("begin source-variant transaction for %q: %w", ext.PackageName, err)
 	}
 	defer tx.Rollback()
 	qtx := s.q.WithTx(tx)
 	if err := qtx.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); err != nil {
-		log.Printf("sync: marking previous source variants unavailable for %s failed: %v", ext.PackageName, err)
-		return ext
+		return ext, fmt.Errorf("mark previous source variants unavailable for %q: %w", ext.PackageName, err)
 	}
 	for i, source := range loaded {
-		if source == nil || source.GetSourceId() == 0 {
+		if source == nil || source.GetSourceId() <= 0 {
 			continue
 		}
 		name := strings.TrimSpace(source.GetName())
@@ -1271,44 +1293,39 @@ func (s *Syncer) PersistExtensionVariants(ctx context.Context, ext sqlcgen.Exten
 			IsPreferred:    i == preferredIndex,
 		}
 		if err := qtx.UpsertExtensionSourceVariant(ctx, variant); err != nil {
-			log.Printf("sync: saving source variant %s/%d failed: %v", ext.PackageName, variant.SourceID, err)
-			return ext
+			return ext, fmt.Errorf("save source variant %s/%d: %w", ext.PackageName, variant.SourceID, err)
 		}
 	}
 	preferred := loaded[preferredIndex]
-	if preferred != nil && preferred.GetSourceId() != 0 {
+	if preferred != nil && preferred.GetSourceId() > 0 {
 		// The loaded Source object is authoritative for language; repository
 		// metadata describes the package and can disagree with its default source.
 		preferredLang := strings.ToLower(strings.TrimSpace(preferred.GetLang()))
 		if preferredLang != "" {
 			if _, err := tx.ExecContext(ctx, `UPDATE extensions SET lang = ? WHERE id = ?`, preferredLang, ext.ID); err != nil {
-				log.Printf("sync: setting preferred language for %s failed: %v", ext.PackageName, err)
-				return ext
+				return ext, fmt.Errorf("set preferred language for %q: %w", ext.PackageName, err)
 			}
 		}
 		if _, err := qtx.UpdateExtensionSourceID(ctx, sqlcgen.UpdateExtensionSourceIDParams{SourceID: preferred.GetSourceId(), ID: ext.ID}); err != nil {
-			log.Printf("sync: setting preferred source for %s failed: %v", ext.PackageName, err)
-			return ext
+			return ext, fmt.Errorf("set preferred Source ID for %q: %w", ext.PackageName, err)
 		}
 		if _, err := qtx.UpdateExtensionSupportsLatest(ctx, sqlcgen.UpdateExtensionSupportsLatestParams{SupportsLatest: preferred.GetSupportsLatest(), ID: ext.ID}); err != nil {
-			log.Printf("sync: setting preferred latest support for %s failed: %v", ext.PackageName, err)
-			return ext
+			return ext, fmt.Errorf("set latest-chapter capability for %q: %w", ext.PackageName, err)
 		}
 		if preferred.GetBaseUrl() != "" {
 			if _, err := qtx.UpdateExtensionBaseURL(ctx, sqlcgen.UpdateExtensionBaseURLParams{BaseUrl: preferred.GetBaseUrl(), ID: ext.ID}); err != nil {
-				log.Printf("sync: setting preferred base URL for %s failed: %v", ext.PackageName, err)
-				return ext
+				return ext, fmt.Errorf("set preferred base URL for %q: %w", ext.PackageName, err)
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		log.Printf("sync: committing source variants for %s failed: %v", ext.PackageName, err)
-		return ext
+		return ext, fmt.Errorf("commit source variants for %q: %w", ext.PackageName, err)
 	}
-	if updated, err := s.q.GetExtension(ctx, ext.ID); err == nil {
-		return updated
+	updated, err := s.q.GetExtension(ctx, ext.ID)
+	if err != nil {
+		return ext, fmt.Errorf("reload extension %d after source metadata commit: %w", ext.ID, err)
 	}
-	return ext
+	return updated, nil
 }
 
 // UpdateExtension is retained for callers that still identify a source by package name.

@@ -721,8 +721,15 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 		return nil, fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
 	}
 	stageStarted = time.Now()
-	ext = r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
-	logExtensionPerf("install", "persist_variants", stageStarted, nil)
+	persisted, persistErr := r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
+	logExtensionPerf("install", "persist_variants", stageStarted, persistErr)
+	if persistErr != nil {
+		if invalidateErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); invalidateErr != nil {
+			persistErr = errors.Join(persistErr, fmt.Errorf("invalidate stale source variants: %w", invalidateErr))
+		}
+		return nil, fmt.Errorf("persist source variants for extension %q: %w", ext.PackageName, persistErr)
+	}
+	ext = persisted
 	if r.Ms != nil {
 		stageStarted = time.Now()
 		r.Ms.ExtensionsChanged()
@@ -810,9 +817,15 @@ func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName stri
 		return nil, fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
 	}
 	stageStarted = time.Now()
-	ext = r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
-	logExtensionPerf("update", "persist_variants", stageStarted, nil)
-	return toExtension(ext, r.MediaDir), nil
+	persisted, persistErr := r.Sy.PersistExtensionVariants(ctx, ext, loaded.GetExtensions())
+	logExtensionPerf("update", "persist_variants", stageStarted, persistErr)
+	if persistErr != nil {
+		if invalidateErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, ext.ID); invalidateErr != nil {
+			persistErr = errors.Join(persistErr, fmt.Errorf("invalidate stale source variants: %w", invalidateErr))
+		}
+		return nil, fmt.Errorf("persist source variants for updated extension %q: %w", ext.PackageName, persistErr)
+	}
+	return toExtension(persisted, r.MediaDir), nil
 }
 
 func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inLibrary bool) (*model.Media, error) {
