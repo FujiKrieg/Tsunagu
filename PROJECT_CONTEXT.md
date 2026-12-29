@@ -5497,3 +5497,12 @@ Uma âncora capturada por reflow de imagem não pode sobrescrever a posição de
 Moku funcional `f4a5acc087ea0e8721eb016cbd28afe82ec66124`; validações Moku Desktop/Rust nos SHAs funcionais e workflow SHA documental `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` passaram. Testes nativos Rust: 13/13. Tsunagu HEAD `cae1e0ca4f2d5d488892571e201fe3ca642ce997` PR CI `52541686335` success. Setup integrado run `52564116409` permaneceu em compilação Tauri no último checkpoint, sem manifesto/artefato ainda aprovado. Aceite visual Windows continua pendente.
 
 O contrato 1-based Tsunagu REST/Moku `i + 1` e o mapeamento `pageUrls[pageNumber - 1]` permanecem intactos. Não reordenar arrays ou alterar offsets sem nova evidência de violação do contrato.
+
+
+## Marco de distribuição — Setup integrado Moku Test #29 (29/12/2026)
+
+Windows Test Installer run `52564116409` concluiu success e publicou Artifact `18163692451`. O Tauri/NSIS usou target `x86_64-pc-windows-msvc`; backend Tsunagu, sandbox JAR, runtime Java reduzido e staged validation passaram. Manifesto: Moku `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` (código funcional `f4a5acc087ea0e8721eb016cbd28afe82ec66124`), Tsunagu `cae1e0ca4f2d5d488892571e201fe3ca642ce997`. CI exata: Moku Desktop 52564116209, Moku Rust 52564116368 e Tsunagu PR CI 52541686335, todos success.
+
+O ZIP é `124821036` bytes, SHA-256 `997bc6b70be469de2d8f0d7c8c5116243a8f115d2149e89d21db094304ad362b`; contém somente o Setup, manifesto e sidecar SHA-256. Setup `Moku-Test_0.16.0_x64-setup.exe`, 125084351 bytes, SHA-256 verificado `d03f788b83315de7f09bc66d95ebb993a640edb1db8141d183ce68c2ab019acc`. Artifact expira 12/01/2027 16:45:49 UTC.
+
+Este marco comprova build/empacotamento/manifesto/integridade do arquivo, **não** instalação nem runtime no PC do usuário. A validação manual Windows ainda precisa confirmar as regressões de Long Strip, N/T e modos Single/Double/Long Strip, carregamentos atrasados, retomada e fontes exatas PT-BR/EN/ALL/detached. Antes de instalar, Moku normal e Tsunagu devem estar fechados; builds normal/Test compartilham IPC/portas e não devem coexistir. Perfil normal e dados Suwayomi permanecem intocados.
