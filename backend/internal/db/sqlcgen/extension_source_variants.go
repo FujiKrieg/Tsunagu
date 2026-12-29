@@ -166,8 +166,9 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 	if v.PackageName == "" || v.SourceID <= 0 {
 		return errors.New("source variant requires a package name and positive source ID")
 	}
-	repositoryKey := sql.NullString{}
+	repositoryKey := v.RepositoryKey
 	if v.ExtensionID.Valid {
+		var currentOwnerKey sql.NullString
 		err := q.db.QueryRowContext(ctx, `
 			SELECT CASE
 				WHEN r.index_url = 'local:sideload' AND owner.apk_url != '' THEN NULL
@@ -176,24 +177,30 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 			FROM extensions owner
 			JOIN repositories r ON r.id = owner.repository_id
 			WHERE owner.id = ? AND owner.package_name = ?
-		`, v.ExtensionID.Int64, v.PackageName).Scan(&repositoryKey)
+		`, v.ExtensionID.Int64, v.PackageName).Scan(&currentOwnerKey)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrExtensionSourceVariantOwnerMismatch
 		}
 		if err != nil {
 			return fmt.Errorf("resolve source variant owner: %w", err)
 		}
-		// Preserve a previously known origin if this same local row was moved.
-		var retained sql.NullString
-		err = q.db.QueryRowContext(ctx, `
-			SELECT DISTINCT repository_key FROM extension_source_variants
-			WHERE extension_id = ? AND package_name = ? AND source_id = ?
-			  AND repository_key IS NOT NULL LIMIT 1
-		`, v.ExtensionID.Int64, v.PackageName, v.SourceID).Scan(&retained)
-		if err == nil {
-			repositoryKey = retained
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("read retained source variant provenance: %w", err)
+		if repositoryKey.Valid && currentOwnerKey.Valid && repositoryKey.String != currentOwnerKey.String {
+			return ErrExtensionSourceVariantProvenanceMismatch
+		}
+		if !repositoryKey.Valid {
+			repositoryKey = currentOwnerKey
+			// Preserve a previously known origin if this same local row was moved.
+			var retained sql.NullString
+			err = q.db.QueryRowContext(ctx, `
+				SELECT DISTINCT repository_key FROM extension_source_variants
+				WHERE extension_id = ? AND package_name = ? AND source_id = ?
+				  AND repository_key IS NOT NULL LIMIT 1
+			`, v.ExtensionID.Int64, v.PackageName, v.SourceID).Scan(&retained)
+			if err == nil {
+				repositoryKey = retained
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("read retained source variant provenance: %w", err)
+			}
 		}
 	}
 
@@ -205,7 +212,9 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 	if mode == extensionSourceVariantRepositoryIdentity {
 		if repositoryKey.Valid {
 			// Claim a NULL-provenance row only when its local owner is exact or the
-			// package has one possible owner. Never rewrite a known foreign origin.
+			// package has one possible owner. A backup's explicit snapshot with no
+			// local extension is inserted under that repository key without claiming
+			// or overwriting a detached/unknown row.
 			if v.ExtensionID.Valid {
 				_, err := q.db.ExecContext(ctx, `
 					UPDATE extension_source_variants
@@ -233,7 +242,6 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 			conflictTarget = "ON CONFLICT(package_name, source_id) WHERE repository_key IS NULL DO UPDATE"
 		}
 	}
-
 	query := `
 		INSERT INTO extension_source_variants
 			(package_name, source_id, extension_id, repository_key, name, lang, icon_url,
