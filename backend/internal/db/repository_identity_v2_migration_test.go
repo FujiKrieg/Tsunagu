@@ -635,7 +635,6 @@ func TestRepositoryIdentityV2ProductionMigrationPreservesCurrentSchema(t *testin
 		       (4000, 2, 2000, 0.25, FALSE)`)
 
 	before := repositoryIdentityFixtureCounts(t, conn)
-	repoKeys := map[int64]string{1: repoAKey, 2: repoBKey}
 	if err := migrate(conn); err != nil {
 		t.Fatalf("apply production repository-scoped identity migration from schema 0046: %v", err)
 	}
