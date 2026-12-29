@@ -5405,3 +5405,17 @@ Somente depois que os critérios de aceite do fluxo de leitura, identidade e bac
 - A sequência futura dos três prompts de auditoria do Cloud é: (3) auditoria profunda do Suwayomi; (4) leitura integral do código Moku + Tsunagu; (5) correlação dos dois relatórios. Esses prompts não fazem parte da execução normal da frente atual.
 
 Esta decisão estratégica complementa os registros anteriores; não altera por si só o código, as branches, bancos, migrations ou estado de CI. O estado efetivo continua exigindo verificação no GitHub e em testes atuais.
+
+## Estado da rodada de confiabilidade de leitura — 29/12/2026
+
+A referência comportamental desta rodada é Moku Test #28 (Moku funcional `cf6d60f6fa3a2587f6b617ecace6433f65138837`, Tsunagu pin `2b49df858754d14a38e9929ca5cd04e9eaa09d40`). O código atual das branches de trabalho foi preservado, sem reset cego: Moku estava 661 commits à frente de #28 e Tsunagu 697, ambos também posteriores aos snapshots das auditorias. Biblioteca, Popular Right Now e Pesquisa Global não foram modificados.
+
+No Moku, a âncora de Long Strip agora é coalescida por animation frame, mantendo a primeira posição visível capturada durante alterações concorrentes de layout/imagens. Transições assíncronas em Single/Double e callbacks temporizados verificam capítulo/página de origem antes de confirmar; uma seleção manual invalida callbacks atrasados. O contrato REST é 1-based e continua mapeado por `i + 1`; nenhuma ordenação/offset foi alterado. Foram adicionados testes para geometria/âncora concorrente, cancelamento de transição e páginas iniciais/intermediárias/finais em Single, Double e Long Strip.
+
+G1/F1: refresh/retry explícitos usam sincronização remota `force` na fonte exata; respostas vazias, erro remoto, fonte indisponível ou resolução de outra obra são apresentadas como falha, mantendo a lista local. G2/F4/G4: retomar um capítulo usa o ID persistido para obter seu `sourceId` (linha `MediaSource`), verifica o media ID e consulta capítulos dessa linha exata. Isso evita escolher a variante ativa por conveniência e permite leitura local quando a extensão está detached. Idioma e metadados da fonte são preservados; identidade ausente/ambígua falha fechada. G3/F3 já possuía seleção exata da fonte salva na rota da Biblioteca e testes para ativo, explícito e ambíguo; a validação manual de obras reais permanece pendente.
+
+Tsunagu HEAD `432afa17a2615903c6d4fafc904d14ff0e47a5ee` adiciona seletor interno `media-source-id:{rowID}` à query de capítulos. O resolver verifica ownership pelo media ID e busca somente capítulos da fonte persistida, sem resolver extensão. Testes de parser e integração cobrem fonte detached e isolamento de obras.
+
+Moku HEAD `43a6e9d7d8390b59fccf40424ce1f4c1a04ca9dc`: Desktop Validation `52526981284` e Windows Rust Validation `52526981172` passaram no SHA exato. Tsunagu PR CI `52527182932` (#1715) ainda está pendente e sem jobs atribuídos; push duplicado `52527170272` foi cancelado pela concorrência. Não considerar Tsunagu aprovado com base em CI de SHA anterior. Nenhum Setup integrado foi produzido. A validação manual Windows continua obrigatória.
+
+G5 (.tachibk), F2/G6 (trigger legado), identidade composta e Sync V2 permanecem nos gates posteriores; nenhuma migration ou alteração de banco real foi feita e Sync V2 segue desabilitado.
