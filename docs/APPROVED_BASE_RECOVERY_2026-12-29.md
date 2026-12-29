@@ -49,3 +49,10 @@ A regra está agora registrada como obrigatória no `PROJECT_CONTEXT.md` compart
 Nenhum banco real, backup, dados do usuário ou dados originais do Suwayomi foi alterado. Nenhum commit foi feito em `main` ou upstream. Não houve reset destrutivo, force-push ou merge das branches de trabalho.
 
 **Próxima sequência:** concluir revisão estática de compatibilidade, obter validação automatizada dos dois SHAs de recuperação, corrigir regressões encontradas, então gerar um Setup Windows isolado e validar Home, extensões e leitor no perfil Moku Test.
+
+
+## CI e build Windows — atualização de 29/12/2026
+
+Tsunagu CI run 52629232931 passed on recovery branch head 327c10ae99fdc9a7607e959108fb42306546dcef: backend and sandbox jobs succeeded. The code is based on approved #28 pin 2b49df858754d14a38e9929ca5cd04e9eaa09d40 and adds a stored MediaSource-row chapter lookup without any schema migration. Moku Windows Test Installer run 52630873403 checked out this recovery branch and compiled its Go backend successfully; sandbox JAR, Tauri/NSIS build and artifact verification remained pending at the last check.
+
+A Home continua derivada visualmente da #28, mas ainda requer inspeção manual no Windows. Não declarar aceite visual apenas por testes automatizados.
