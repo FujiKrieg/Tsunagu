@@ -87,6 +87,7 @@ func (f *fixture) setExtensionLanguage(pkg string, sourceID int64, lang string) 
 		SupportsLatest: ext.SupportsLatest,
 		BaseUrl: ext.BaseUrl,
 		IsPreferred: true,
+		Available: true,
 	}); err != nil {
 		f.t.Fatalf("seed repository-scoped source variant %s/%d: %v", ext.PackageName, sourceID, err)
 	}
