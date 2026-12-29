@@ -1047,6 +1047,9 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 		WHERE package_name = 'org.example.shared' AND source_id = 101`); got != 2 {
 		t.Fatalf("same package/source variant across repositories = %d, want 2", got)
 	}
+	if got := scalar[int](t, conn, "SELECT COUNT(DISTINCT runtime_id) FROM extensions"); got != 2 {
+		t.Fatalf("persistent runtime IDs are not distinct across repositories: %d", got)
+	}
 	for _, want := range []struct {
 		mediaSourceID int64
 		extensionID   int64
@@ -1078,6 +1081,22 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 	}
 	if got := scalar[float64](t, conn, "SELECT progress FROM reading_progress WHERE chapter_id = 2000"); got != 0.25 {
 		t.Fatalf("B reading progress changed: %v", got)
+	}
+
+	// Removing A's same-numbered variant must not detach B's source.
+	mustExec(t, conn, "DELETE FROM extension_source_variants WHERE repository_key = ? AND package_name = 'org.example.shared' AND source_id = 101", repoAKey)
+	var removedA sql.NullTime
+	if err := conn.QueryRow("SELECT extension_removed_at FROM media_sources WHERE id = 100").Scan(&removedA); err != nil {
+		t.Fatal(err)
+	}
+	if !removedA.Valid {
+		t.Fatal("removing repository A's variant did not mark its source unavailable")
+	}
+	if got := scalar[sql.NullInt64](t, conn, "SELECT extension_id FROM media_sources WHERE id = 200"); !got.Valid || got.Int64 != 20 {
+		t.Fatalf("removing repository A's variant affected repository B source: %+v", got)
+	}
+	if got := scalar[string](t, conn, "SELECT repository_key FROM media_sources WHERE id = 200"); got != repoBKey {
+		t.Fatalf("repository B provenance changed after removing A's variant: %q", got)
 	}
 }
 
