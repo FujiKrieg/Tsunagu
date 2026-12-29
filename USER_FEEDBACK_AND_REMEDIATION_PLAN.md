@@ -488,3 +488,7 @@ A hero stage usa altura fixa (374 px) e a coluna de capa largura fixa (256 px), 
 ## CI exata aprovada — capítulo persistido em source detached (29/12/2026)
 
 Tsunagu branch SHA `363c94e04c94870520bb68a70d4d5fd1a1335f0d`: PR CI run `52528577612` (#1721) concluiu success. Backend build/vet/test, sandbox Gradle e cross-compile passaram. O teste de integração garante que capítulos persisted de uma fonte detached continuam consultáveis apenas por seu MediaSource row ID e pelo media ID proprietário. PR #1 permanece aberta/draft, sem merge. O teste integrado no Windows permanece pendente.
+
+## CI source chapters — conclusão do SHA de código (29/12/2026)
+
+Tsunagu CI run `52533606128` concluiu success em `3508e317a0bb138e153e1a67bf6a2d22c0254472` nos passos backend build/vet/test, sandbox Gradle e cross-compile. O branch avançou depois apenas por documentação compartilhada para `908ac081e0e33748ff15fb1d888293d18e9e4c6d`; o Setup integrado ainda exige CI correspondente ao HEAD exato que fixará. PR #1 permanece draft/open, sem merge.
