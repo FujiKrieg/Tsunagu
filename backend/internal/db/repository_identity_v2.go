@@ -35,7 +35,9 @@ func repositoryIdentityV2RebuildScript(repoKeys map[int64]string, repositoryProv
 		"DROP TRIGGER IF EXISTS title_sources_relink;",
 		`CREATE TABLE extensions_new (
 			id INTEGER PRIMARY KEY,
-			runtime_id TEXT NOT NULL UNIQUE,
+			-- Legacy SQL callers may omit runtime_id; the insert trigger below
+			-- assigns a persistent UUID before the INSERT statement completes.
+			runtime_id TEXT UNIQUE,
 			repository_id INTEGER NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
 			package_name TEXT NOT NULL,
 			name TEXT NOT NULL,
@@ -79,6 +81,19 @@ func repositoryIdentityV2RebuildScript(repoKeys map[int64]string, repositoryProv
 		"ALTER TABLE extensions_new RENAME TO extensions;",
 		"CREATE INDEX idx_extensions_repository_id ON extensions(repository_id);",
 		"CREATE INDEX idx_extensions_installed ON extensions(installed) WHERE installed = TRUE;",
+		`CREATE TRIGGER extensions_assign_runtime_id
+		AFTER INSERT ON extensions
+		WHEN NEW.runtime_id IS NULL OR NEW.runtime_id = ''
+		BEGIN
+			UPDATE extensions SET runtime_id =
+				lower(hex(randomblob(4))) || '-' ||
+				lower(hex(randomblob(2))) || '-4' ||
+				substr(lower(hex(randomblob(2))), 2) || '-' ||
+				substr('89ab', abs(random()) % 4 + 1, 1) ||
+				substr(lower(hex(randomblob(2))), 2) || '-' ||
+				lower(hex(randomblob(6)))
+			WHERE id = NEW.id;
+		END;`,
 		`CREATE TABLE extension_source_variants_new (
 			repository_key TEXT,
 			package_name TEXT NOT NULL,
