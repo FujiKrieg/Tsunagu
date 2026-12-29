@@ -2069,3 +2069,24 @@ Nenhum dado real de Library/usuário foi alterado, nenhuma source extension thir
 ## Gate de CI exato para novo Setup após sincronização documental (29/12/2026)
 
 O conteúdo de `CURRENT_HANDOFF.md` e `PROJECT_CONTEXT.md` foi sincronizado byte a byte entre Moku e Tsunagu após o marco de regressões. Tsunagu app-code continua no SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; HEAD documental sincronizado atual `51f7121985bf8100a9551f01af30e7fcb23b5160`. As execuções CI documentais iniciais foram canceladas pela concorrência entre pushes sucessivos; será necessário um push final isolado em arquivo monitorado para obter CI success no HEAD exato antes do workflow de Setup. Nenhum novo instalador foi iniciado.
+
+
+## Correção do cabeçalho do leitor e validação do candidato #30 (29/12/2026)
+
+Após receber os logs do Moku Test #29, foi confirmada a última falha no cabeçalho do leitor: \`ReaderControls.svelte\` escolhia \`activeManga.sources.find(s => s.active)\` ou a primeira source row, sem considerar a origem do capítulo exibido. Em uma obra com EN/PT-BR isso podia mostrar EN mesmo quando o capítulo carregado pertencia à variante PT-BR.
+
+Correção aplicada:
+- Adicionado \`selectReaderMediaSource\` em \`src/lib/core/chapterSourceSelection.ts\`. Prioriza o \`Chapter.sourceId\` (ID exato da linha \`MediaSource\`); para servidores antigos sem esse campo, seleciona apenas quando a única source request identifica uma linha inequívoca ou existe uma única linha de origem. Não usa o idioma ativo/preferido para resolver ambiguidades.
+- \`SeriesStore.chapterSourceRequestsFor(mediaId)\` expõe o contexto exato de source requests usado para carregar o inventário de capítulos.
+- \`ReaderControls.svelte\` agora determina nome, ícone e idioma pela source row do capítulo visível; quando há contexto explícito/ambíguo e não há identidade correspondente, não exibe o rótulo genérico EN.
+- Testes cobrem capítulo PT-BR com source EN ativa, fallback legado de source request única e caso ambíguo sem fallback.
+
+Moku branch \`work/windows-desktop\` SHA de gatilho integrado \`7b294e961b4744422c355df67ea9d972c1ba4751\`; app code inclui os commits até \`e4eb68f306ba1a62e06ec74513803b0a0bb86988\`. Moku Desktop Validation run \`52605759096\` e Windows Rust Validation run \`52605758303\` concluíram success. A validação anterior do código corrigido no SHA \`e4eb68f...\` também passou após corrigir os fixtures dos testes.
+
+Tsunagu código permanece sem alteração neste marco, SHA \`cae1e0ca4f2d5d488892571e201fe3ca642ce997\`; branch HEAD sincronizado \`537310c5180ed72d0b4b633edb087c19f8ba948d\`. CI do Tsunagu no SHA exato (PR event run \`52603302101\`) passou em backend e sandbox.
+
+Integrated Windows Test Installer #189, run \`52605758404\`, está em andamento com Moku fixado em \`7b294e9...\` e Tsunagu já resolvido/validado no SHA acima. Até a última verificação, build backend Go, JAR sandbox, runtime Java reduzido e staged validation concluíram success; etapa \`Build isolated Windows desktop app\` ainda estava ativa. Nenhum artefato #30 foi liberado/validado ainda. O candidato integrado #188/run \`52603439271\`, que não continha a correção final do cabeçalho, fica supersedido e não deve ser distribuído.
+
+Hipótese de identidade histórica em Manga Ball/XCOMIC continua aberta: migration Tsunagu \`0034_extension_source_variants.sql\` pode ter preenchido \`legacy_source_id\` ausente com o source ID preferencial EN em registros antigos. Não confirmado para as rows concretas; nenhuma migration corretiva, bulk relink, escrita no DB, re-salvamento ou mutação do perfil do usuário foi feita. A busca global foi restaurada ao baseline #28; resultados lentos de fontes externas ainda precisam de validação manual comparativa. Home e comportamento visual também precisam de teste no novo Setup.
+
+Aceite manual Windows permanece pendente. Não instalar Moku normal junto do Moku Test/Tsunagu; não remover/alterar perfis ou dados.
