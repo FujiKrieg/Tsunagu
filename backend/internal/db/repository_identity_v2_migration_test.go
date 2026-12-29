@@ -999,6 +999,10 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 	mustExec(t, conn, `INSERT INTO repositories (id, index_url, name, repository_key) VALUES
 		(1, ?, 'Repository A', ?),
 		(2, ?, 'Repository B', ?)`, repoAURL, repoAKey, repoBURL, repoBKey)
+	mustExec(t, conn, `INSERT INTO extensions
+		(id, repository_id, package_name, name, version, content_type, lang, apk_url, source_id)
+	VALUES (5, 1, 'org.example.legacy', 'Legacy extension', '1', 'manga', 'en',
+		'https://repo-a-current.example/legacy.apk', 0)`)
 
 	// These saved sources already carry known ownership snapshots. The rebuild
 	// must preserve them rather than replacing them with a package-only guess.
@@ -1047,8 +1051,15 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 		WHERE package_name = 'org.example.shared' AND source_id = 101`); got != 2 {
 		t.Fatalf("same package/source variant across repositories = %d, want 2", got)
 	}
-	if got := scalar[int](t, conn, "SELECT COUNT(DISTINCT runtime_id) FROM extensions"); got != 2 {
+	if got := scalar[int](t, conn, "SELECT COUNT(DISTINCT runtime_id) FROM extensions"); got != 3 {
 		t.Fatalf("persistent runtime IDs are not distinct across repositories: %d", got)
+	}
+	var migratedRuntimeID string
+	if err := conn.QueryRow("SELECT runtime_id FROM extensions WHERE id = 5").Scan(&migratedRuntimeID); err != nil {
+		t.Fatal(err)
+	}
+	if len(migratedRuntimeID) != 36 {
+		t.Fatalf("existing extension did not receive a UUID-shaped runtime ID: %q", migratedRuntimeID)
 	}
 	for _, want := range []struct {
 		mediaSourceID int64
