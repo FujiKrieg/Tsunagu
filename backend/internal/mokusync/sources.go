@@ -243,6 +243,9 @@ func setElements(ctx context.Context, q querier, kind, key string) ([]string, er
 }
 
 func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
+	if strings.HasPrefix(t.field, sourceIdentityV2Prefix) {
+		return projectTitleSourceV2(ctx, tx, t)
+	}
 	p, ok := splitKey(t.field, 2)
 	if !ok {
 		return true, nil
@@ -275,6 +278,68 @@ func projectTitleSource(ctx context.Context, tx *sql.Tx, t target) (bool, error)
 	}
 	if _, err := titles.DetachTx(ctx, tx, sourceID); err != nil {
 		return false, err
+	}
+	return true, nil
+}
+
+func projectTitleSourceV2(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
+	identity, err := decodeSourceIdentityV2(t.field)
+	if err != nil {
+		return false, fmt.Errorf("decode title-source membership: %w", err)
+	}
+	if split, err := splitRepositorySourceIfMovedOut(ctx, tx, t.key, t.field); err != nil || split {
+		return err == nil, err
+	}
+	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
+	if err != nil || !ok {
+		return false, err
+	}
+	in, err := present(ctx, tx, KindTitleSource, t.key, t.field)
+	if err != nil {
+		return false, err
+	}
+	if in {
+		if _, err := titles.AttachRepositorySourceTx(ctx, tx, mediaID,
+			identity.RepositoryKey, identity.PackageName, identity.SourceID, identity.ExternalID); err != nil {
+			return false, fmt.Errorf("attach exact source %s to title %d: %w", t.field, mediaID, err)
+		}
+		return true, nil
+	}
+	if _, err := titles.DetachRepositorySourceTx(ctx, tx,
+		identity.RepositoryKey, identity.PackageName, identity.SourceID, identity.ExternalID); err != nil {
+		return false, fmt.Errorf("detach exact source %s: %w", t.field, err)
+	}
+	return true, nil
+}
+
+// splitRepositorySourceIfMovedOut preserves chapters/progress when a V2 source
+// is moved to a different title. Both membership and owner are resolved by the
+// full repository-aware tuple, never by package/external ID alone.
+func splitRepositorySourceIfMovedOut(ctx context.Context, tx *sql.Tx, titleKey, sourceKey string) (bool, error) {
+	sourceRowID, ownerMediaID, ok, err := resolveSourceIdentityV2(ctx, tx, sourceKey)
+	if err != nil || !ok {
+		return false, err
+	}
+	var ownerKey sql.NullString
+	if err := tx.QueryRowContext(ctx, "SELECT sync_key FROM media WHERE id = ?", ownerMediaID).Scan(&ownerKey); err != nil {
+		return false, err
+	}
+	if !ownerKey.Valid || ownerKey.String == titleKey {
+		return false, nil
+	}
+	ownerStillHas, err := present(ctx, tx, KindTitleSource, ownerKey.String, sourceKey)
+	if err != nil || ownerStillHas {
+		return false, err
+	}
+	targetHas, err := present(ctx, tx, KindTitleSource, titleKey, sourceKey)
+	if err != nil || !targetHas {
+		return false, err
+	}
+	if _, err := titles.SplitTx(ctx, tx, sourceRowID); err != nil {
+		if errors.Is(err, titles.ErrLastSource) {
+			return false, nil
+		}
+		return false, fmt.Errorf("split moved repository source %s: %w", sourceKey, err)
 	}
 	return true, nil
 }
@@ -320,6 +385,57 @@ func splitIfMovedOut(ctx context.Context, tx *sql.Tx, pkg, ext string) (bool, er
 
 // projectTitleOrder puts a title's sources in the order another device has them.
 func projectTitleOrder(ctx context.Context, tx *sql.Tx, t target) (bool, error) {
+	v, _, hasOrder, err := register(ctx, tx, KindTitleOrder, t.key, "order")
+	if err != nil {
+		return false, err
+	}
+	if hasOrder {
+		var keys []string
+		if err := json.Unmarshal(v, &keys); err != nil {
+			return true, nil
+		}
+		v2 := false
+		for _, key := range keys {
+			if strings.HasPrefix(key, sourceIdentityV2Prefix) {
+				v2 = true
+				break
+			}
+		}
+		if v2 {
+			mediaID, ok, err := resolveMedia(ctx, tx, t.key)
+			if err != nil || !ok {
+				return false, err
+			}
+			rowIDs := make([]int64, 0, len(keys))
+			for _, key := range keys {
+				if strings.HasPrefix(key, sourceIdentityV2Prefix) {
+					rowID, _, found, err := resolveSourceIdentityV2(ctx, tx, key)
+					if err != nil {
+						return false, err
+					}
+					if found {
+						rowIDs = append(rowIDs, rowID)
+					}
+					continue
+				}
+				p, valid := splitKey(key, 2)
+				if !valid {
+					return false, fmt.Errorf("%w: malformed legacy title order entry", ErrAmbiguousLegacySourceIdentity)
+				}
+				rowID, _, found, err := resolveLegacySourceRow(ctx, tx, p[0], p[1])
+				if err != nil {
+					return false, err
+				}
+				if found {
+					rowIDs = append(rowIDs, rowID)
+				}
+			}
+			if err := titles.OrderSourceRowsTx(ctx, tx, mediaID, rowIDs); err != nil {
+				return false, err
+			}
+			return true, nil
+		}
+	}
 	mediaID, ok, err := resolveMedia(ctx, tx, t.key)
 	if err != nil || !ok {
 		return false, err
