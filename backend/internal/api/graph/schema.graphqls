@@ -505,7 +505,8 @@ type Query {
   """
   The chapters already stored for a title, without asking its source or counting as a view the way
   media(id) does: its active source's. With extensionId and externalId, the chapters of that one source
-  of the title instead, for a client that reads through that source itself.
+  of the title instead. The internal media-source-id:{id} selector reads by the exact persisted
+  MediaSource row ID and remains available when that source's extension is detached or unavailable.
   """
   chapters(mediaId: ID!, extensionId: ID, externalId: String): [Chapter!]!
 
