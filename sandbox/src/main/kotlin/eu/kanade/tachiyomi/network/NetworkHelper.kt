@@ -7,13 +7,21 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import okhttp3.Cache
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import tsunagu.net.NativeHttp
+import tsunagu.source.GetSource
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -24,6 +32,11 @@ class NetworkHelper(private val cookiesFile: File? = null) {
     private inner class RuntimeSession(file: File?) {
         val cookieStore = PersistentCookieStore(file)
         val userAgent = MutableStateFlow(DEFAULT_USER_AGENT)
+        private val observerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val agentObserver = userAgent
+            .drop(1)
+            .onEach { GetSource.unregisterAllSources() }
+            .launchIn(observerScope)
         private val networkCacheDir =
             file?.parentFile?.let { File(it, "http-cache") }
                 ?: Files.createTempDirectory("tsunagu_network_cache").toFile().apply {
@@ -33,6 +46,8 @@ class NetworkHelper(private val cookiesFile: File? = null) {
         val client: OkHttpClient get() = clientDelegate.value
 
         fun close() {
+            agentObserver.cancel()
+            observerScope.cancel()
             if (!clientDelegate.isInitialized()) return
             runCatching { client.cache?.close() }
             client.connectionPool.evictAll()
@@ -49,7 +64,7 @@ class NetworkHelper(private val cookiesFile: File? = null) {
         val identity = ExtensionNetworkContext.currentIdentity() ?: return defaultSession
         return runtimeSessions.computeIfAbsent(identity.namespace) {
             val scopedFile = cookiesFile?.parentFile?.let { parent ->
-                File(parent, "runtime-sessions/\${identity.namespace}/cookies.json")
+                File(parent, "runtime-sessions/${identity.namespace}/cookies.json")
             }
             RuntimeSession(scopedFile)
         }
@@ -69,7 +84,7 @@ class NetworkHelper(private val cookiesFile: File? = null) {
      * state stay on disk, so a later load of the same row can safely resume them.
      */
     fun clearRuntimeSessions(runtimeId: String) {
-        val prefix = "\${runtimeId}_"
+        val prefix = "${runtimeId}_"
         runtimeSessions.entries.toList().forEach { entry ->
             if (entry.key.startsWith(prefix) && runtimeSessions.remove(entry.key, entry.value)) {
                 entry.value.close()

@@ -11,9 +11,9 @@ internal data class ExtensionNetworkIdentity(
 ) {
     val namespace: String
         get() = if (sourceId != null && sourceId > 0) {
-            "\${runtimeId}_source_\${sourceId}"
+            "${runtimeId}_source_${sourceId}"
         } else {
-            "\${runtimeId}_default"
+            "${runtimeId}_default"
         }
 }
 
