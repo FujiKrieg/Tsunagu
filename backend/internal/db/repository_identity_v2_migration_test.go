@@ -616,17 +616,26 @@ func TestRepositoryIdentityV2ProductionMigrationPreservesCurrentSchema(t *testin
 		(id, repository_id, package_name, name, version, content_type, lang, apk_url, source_id)
 	VALUES (5, 1, 'org.example.legacy', 'Legacy extension', '1', 'manga', 'en',
 		'https://repo-a-current.example/legacy.apk', 0)`)
+	// Provenance must be backfilled only for a variant whose extension row and
+	// package agree; a detached row with unknown ownership must remain NULL.
+	mustExec(t, conn, `INSERT INTO extension_source_variants
+		(package_name, source_id, extension_id, name, lang, content_type, is_preferred)
+	VALUES
+		('org.example.legacy', 777, 5, 'Legacy exact owner', 'pt-br', 'manga', TRUE),
+		('org.example.orphan', 888, NULL, 'Unknown owner', 'en', 'manga', FALSE)`)
 
 	// These saved sources already carry known ownership snapshots. The rebuild
 	// must preserve them rather than replacing them with a package-only guess.
 	mustExec(t, conn, `INSERT INTO media (id, extension_name, external_id, content_type, title) VALUES
 		(1, 'Shared A', '/same-title', 'manga', 'Shared A title'),
-		(2, 'Shared B', '/same-title', 'manga', 'Shared B title')`)
+		(2, 'Shared B', '/same-title', 'manga', 'Shared B title'),
+		(3, 'Detached', '/unknown-source', 'manga', 'Unknown provenance')`)
 	mustExec(t, conn, `INSERT INTO media_sources
 		(id, media_id, kind, extension_name, package_name, external_id, title, priority, legacy_source_id, repository_key, repository_name)
 	VALUES
 		(100, 1, 'extension', 'Shared A', 'org.example.shared', '/same-title', 'Shared A title', 0, 101, ?, 'Repository A'),
-		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title-b', 'Shared B title', 0, 101, ?, 'Repository B')`, repoAKey, repoBKey)
+		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title-b', 'Shared B title', 0, 101, ?, 'Repository B'),
+		(300, 3, 'extension', NULL, 'org.example.detached', '/unknown-source', 'Unknown provenance', 1, 999, NULL, NULL)`, repoAKey, repoBKey)
 	mustExec(t, conn, `INSERT INTO chapters (id, media_id, source_id, external_id, title, number)
 		VALUES (1000, 1, 100, '/chapter-1', 'Chapter A', 1),
 		       (2000, 2, 200, '/chapter-1', 'Chapter B', 1)`)
@@ -694,6 +703,28 @@ func TestRepositoryIdentityV2ProductionMigrationPreservesCurrentSchema(t *testin
 
 	if got := scalar[string](t, conn, "SELECT runtime_id FROM extensions WHERE id = 10"); got != "00000000-0000-4000-8000-000000000010" {
 		t.Fatalf("runtime ID changed after insertion: %q", got)
+	}
+	var migratedVariantKey, orphanVariantKey sql.NullString
+	if err := conn.QueryRow(`SELECT
+		(SELECT repository_key FROM extension_source_variants WHERE package_name = 'org.example.legacy' AND source_id = 777),
+		(SELECT repository_key FROM extension_source_variants WHERE package_name = 'org.example.orphan' AND source_id = 888)`).Scan(&migratedVariantKey, &orphanVariantKey); err != nil {
+		t.Fatal(err)
+	}
+	if !migratedVariantKey.Valid || migratedVariantKey.String != repoAKey || orphanVariantKey.Valid {
+		t.Fatalf("variant provenance backfill = (%+v, %+v), want (repo A, NULL)", migratedVariantKey, orphanVariantKey)
+	}
+	var detachedKey, detachedName sql.NullString
+	if err := conn.QueryRow("SELECT repository_key, repository_name FROM media_sources WHERE id = 300").Scan(&detachedKey, &detachedName); err != nil {
+		t.Fatal(err)
+	}
+	if detachedKey.Valid || detachedName.Valid {
+		t.Fatalf("detached source acquired guessed provenance: key=%+v name=%+v", detachedKey, detachedName)
+	}
+	if enabled := scalar[int](t, conn, "PRAGMA foreign_keys"); enabled != 1 {
+		t.Fatalf("foreign_keys was not restored after production migration: %d", enabled)
+	}
+	if legacyAlter := scalar[int](t, conn, "PRAGMA legacy_alter_table"); legacyAlter != 0 {
+		t.Fatalf("legacy_alter_table was not restored after production migration: %d", legacyAlter)
 	}
 	if recorded := scalar[int](t, conn, "SELECT COUNT(*) FROM schema_migrations WHERE name = '0047_repository_scoped_extension_identity.sql'"); recorded != 1 {
 		t.Fatalf("production migration recorded %d times, want exactly once", recorded)
