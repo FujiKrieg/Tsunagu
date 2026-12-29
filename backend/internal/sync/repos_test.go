@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -32,7 +31,7 @@ func TestArchivedRepositoryKeepsInstalledExtensionOwnership(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	const pkg = "eu.kanade.tachiyomi.extension.en.x"
 	index := func(name, apk string) []repository.ParsedExtension {
-		return []repository.ParsedExtension{{PackageName:pkg, Name:name, VersionName:"1", Lang:"en", ApkURL:apk, SourceID:101}}
+		return []repository.ParsedExtension{{PackageName:pkg, Name:name, VersionName:"1", Lang:"en", ApkURL:apk}}
 	}
 	if err := s.applyRepoIndex(ctx, repoA.ID, index("X from A", "https://a/x.apk")); err != nil { t.Fatal(err) }
 	if err := s.applyRepoIndex(ctx, repoB.ID, index("X from B", "https://b/x.apk")); err != nil {
@@ -53,7 +52,7 @@ func TestArchivedRepositoryKeepsInstalledExtensionOwnership(t *testing.T) {
 	if err := s.DeleteRepository(ctx, repoA.ID); err != nil { t.Fatal(err) }
 	a = readOwner(repoA.ID)
 	if a.name != "X from A" || a.apk != "https://a/x.apk" { t.Fatalf("archiving A changed its retained owner: %+v", a) }
-	if err := s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{{PackageName:pkg, Name:"X from B updated", VersionName:"2", Lang:"en", ApkURL:"https://b/x-v2.apk", SourceID:101}}); err != nil { t.Fatal(err) }
+	if err := s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{{PackageName:pkg, Name:"X from B updated", VersionName:"2", Lang:"en", ApkURL:"https://b/x-v2.apk"}}); err != nil { t.Fatal(err) }
 	a, b = readOwner(repoA.ID), readOwner(repoB.ID)
 	var aInstalled bool
 	if err := conn.QueryRowContext(ctx, "SELECT installed FROM extensions WHERE id = ?", a.id).Scan(&aInstalled); err != nil { t.Fatal(err) }
@@ -81,11 +80,11 @@ func TestApplyRepoIndexAllowsSamePackageAcrossRepositories(t *testing.T) {
 	const repoBOnlyPackage = "org.example.repo-b.only"
 	if err := s.applyRepoIndex(ctx, repoA.ID, []repository.ParsedExtension{{
 		PackageName:sharedPackage, Name:"Reader A", VersionName:"1.0", Lang:"en",
-		ApkURL:"https://conflict-a.example/reader.apk", SourceID:101,
+		ApkURL:"https://conflict-a.example/reader.apk",
 	}}); err != nil { t.Fatal(err) }
 	if err := s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{
-		{PackageName:sharedPackage, Name:"Reader B", VersionName:"2.0", Lang:"pt-br", ApkURL:"https://conflict-b.example/reader.apk", SourceID:202},
-		{PackageName:repoBOnlyPackage, Name:"B-only", VersionName:"1.0", Lang:"en", ApkURL:"https://conflict-b.example/only.apk", SourceID:303},
+		{PackageName:sharedPackage, Name:"Reader B", VersionName:"2.0", Lang:"pt-br", ApkURL:"https://conflict-b.example/reader.apk"},
+		{PackageName:repoBOnlyPackage, Name:"B-only", VersionName:"1.0", Lang:"en", ApkURL:"https://conflict-b.example/only.apk"},
 	}); err != nil { t.Fatalf("repository B composite sync: %v", err) }
 
 	var count int

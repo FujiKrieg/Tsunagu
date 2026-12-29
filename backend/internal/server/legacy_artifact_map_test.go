@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/runtimeid"
 )
 
 func TestBuildLegacyArtifactRuntimeIDsRequiresOneDatabaseRow(t *testing.T) {
@@ -104,8 +105,15 @@ func TestCreateLegacyArtifactRuntimeIDMapUsesRealSQLiteInstalledState(t *testing
 	if err != nil {
 		t.Fatalf("read legacy identity map: %v", err)
 	}
-	if string(got) != "reader.legacy\text-42\n" {
-		t.Fatalf("map contents = %q, want only the installed enabled row without JarPath", got)
+	var generatedRuntimeID string
+	if err := database.QueryRowContext(context.Background(), "SELECT runtime_id FROM extensions WHERE id = 42").Scan(&generatedRuntimeID); err != nil {
+		t.Fatalf("read migration-generated runtime UUID: %v", err)
+	}
+	if !runtimeid.IsValid(generatedRuntimeID) {
+		t.Fatalf("migration generated invalid runtime UUID %q", generatedRuntimeID)
+	}
+	if string(got) != "reader.legacy\t"+generatedRuntimeID+"\n" {
+		t.Fatalf("map contents = %q, want installed sideload row with its persisted runtime UUID", got)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -116,9 +124,7 @@ func TestCreateLegacyArtifactRuntimeIDMapUsesRealSQLiteInstalledState(t *testing
 	}
 
 	const persisted = "8b24a6af-3d2e-4a43-8d2d-28f9b9b2edaa"
-	if _, err := database.ExecContext(context.Background(), "ALTER TABLE extensions ADD COLUMN runtime_id TEXT"); err != nil { t.Fatalf("add runtime_id column: %v", err) }
-	if _, err := database.ExecContext(context.Background(), "CREATE UNIQUE INDEX idx_extensions_runtime_id_test ON extensions(runtime_id)"); err != nil { t.Fatalf("add runtime_id index: %v", err) }
-	if _, err := database.ExecContext(context.Background(), "UPDATE extensions SET runtime_id = ? WHERE id = 42", persisted); err != nil { t.Fatalf("set runtime ID: %v", err) }
+if _, err := database.ExecContext(context.Background(), "UPDATE extensions SET runtime_id = ? WHERE id = 42", persisted); err != nil { t.Fatalf("set runtime ID: %v", err) }
 	persistedPath, persistedCount, err := createLegacyArtifactRuntimeIDMap(context.Background(), database, storageDir)
 	if err != nil { t.Fatalf("create persisted map: %v", err) }
 	if persistedCount != 1 { t.Fatalf("persisted mapped count = %d, want 1", persistedCount) }
