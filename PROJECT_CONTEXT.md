@@ -5506,3 +5506,20 @@ Windows Test Installer run `52564116409` concluiu success e publicou Artifact `1
 O ZIP é `124821036` bytes, SHA-256 `997bc6b70be469de2d8f0d7c8c5116243a8f115d2149e89d21db094304ad362b`; contém somente o Setup, manifesto e sidecar SHA-256. Setup `Moku-Test_0.16.0_x64-setup.exe`, 125084351 bytes, SHA-256 verificado `d03f788b83315de7f09bc66d95ebb993a640edb1db8141d183ce68c2ab019acc`. Artifact expira 12/01/2027 16:45:49 UTC.
 
 Este marco comprova build/empacotamento/manifesto/integridade do arquivo, **não** instalação nem runtime no PC do usuário. A validação manual Windows ainda precisa confirmar as regressões de Long Strip, N/T e modos Single/Double/Long Strip, carregamentos atrasados, retomada e fontes exatas PT-BR/EN/ALL/detached. Antes de instalar, Moku normal e Tsunagu devem estar fechados; builds normal/Test compartilham IPC/portas e não devem coexistir. Perfil normal e dados Suwayomi permanecem intocados.
+
+
+## Correção pós-teste Moku Test #29 — Home, busca e source variants (29/12/2026)
+
+O usuário testou #29 e reportou Home em erro, perda de velocidade da Busca Global e inconsistências de idioma/identidade nas obras de Manga Ball e XCOMIC. Os logs JSON/backend apontaram `effect_update_depth_exceeded` em `Home.Root`; o código posterior introduzia efeito reativo que incrementava `rotationCycle` ao mesmo tempo em que o lia. Recuperamos Home do baseline #28, incluindo seus componentes e `home.svelte.ts`.
+
+Para preservar a busca rápida conhecida, `Search.svelte`, `KeywordTab.svelte`, `popularPagination.ts` e o teste correspondente foram restaurados ao baseline #28. A política de participação/ordenação de fontes, a lista de extensões instaladas e a rotina central de consultas não foram alteradas. Diagnóstico de busca: primeira resposta útil ~4,8s; pool global observado cancelado em ~69,8s depois de 89 chamadas, com múltiplas fontes lentas/indisponíveis. O retorno ao baseline é uma correção de regressão de interface/orquestração, não uma promessa de que todos os servidores externos responderão rápido.
+
+Correção de variante na interface Moku: biblioteca de extensões passa a agrupar pelo `MediaSource` efetivamente anexado e ativo, usa source ID exato na rota e recusa fallback para EN quando múltiplas variantes não têm um único active. Contagens deduplicam por obra/extensão. Preview resolve nome/idioma a partir da variante realmente selecionada e ignora respostas obsoletas de outra variante. Testes novos cobrem variant active PT-BR, ambiguidade e contagem.
+
+Identidades reportadas pelo backend: Manga Ball package `all.mangaball`, preferred/source EN `1448906013733277368`, PT-BR `35546023386335815`; XCOMIC package `all.xcomic`, preferred/source EN `1951931397842101209`, ALL `7503768123990313103`, PT-BR `1660243858797526203`. `.all` no nome do pacote descreve artefato multilíngue, não necessariamente uma variante de source ALL: Manga Ball não listou ALL. A UI deve distinguir pacote de variantes.
+
+Risco de dados sem correção automática: a migration Tsunagu `0034_extension_source_variants.sql` preenche `legacy_source_id` nulo com o source ID preferido. Para mídia importada antes de source variants, isso pode ter atribuído EN a registros antigos sem source ID original. É hipótese compatível com os sintomas, ainda não provada para cada obra. Não fazer migration corretiva, bulk relink ou pedir para o usuário salvar tudo novamente sem inspecionar exatamente cada `media_sources` row e sua proveniência.
+
+Moku app-code SHA `b152a89332ad63249bd1e595606fadedb5649982`; Desktop Validation `52602129452` e Windows Rust Validation `52602129483` success; diagnósticos, testes frontend e build estático, assim como Rust Windows, passaram. Novo instalador integrado ainda não gerado e aceite manual continua pendente.
+
+Tsunagu app-code SHA permanece `cae1e0ca4f2d5d488892571e201fe3ca642ce997`; somente documentação compartilhada será atualizada neste marco para iniciar CI no HEAD exato mais recente. Nenhuma alteração no código de backend/sandbox, no DB real ou migration; extensões terceiros, main/upstream intocados; PR #1 sem merge; Sync V2 desabilitado.
