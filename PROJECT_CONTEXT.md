@@ -5488,3 +5488,12 @@ O caminho de leitura local agora considera indisponível tanto a fonte detached 
 O cancelamento de fade ao selecionar página também limpa boundaryFading além de turning; teste determinístico cobre ambos os flags.
 
 Moku código SHA a9fde5889210b186279dd56a206ec36b8db5012d passou Desktop run 52540849156 e Windows Rust run 52540849173. Tsunagu SHA documental 6d83d6b1c30607ceb390db14e76b296fea3b2e07 passou PR CI 52539659427 (backend, sandbox e cross-compile). Setup integrado não foi produzido ainda; aceite manual Windows continua pendente.
+
+
+## Decisão técnica — restaurações obsoletas no Long Strip (29/12/2026)
+
+Uma âncora capturada por reflow de imagem não pode sobrescrever a posição depois de o leitor assumir controle manual. O contrato agora é: wheel/drag/pointer/teclado que assume navegação invalida RAF/âncora e seek Long Strip ainda aguardando DOM tick; toda continuação após `await` precisa provar que seu epoch ainda é o atual antes de alinhar ou instalar um hold. Troca de capítulo cancela timer/hold de retomada anterior. O hold de quatro segundos continua reservado ao offset fracionário efetivamente salvo; ausência de offset não cria retenção adicional.
+
+Moku funcional `f4a5acc087ea0e8721eb016cbd28afe82ec66124`; validações Moku Desktop/Rust nos SHAs funcionais e workflow SHA documental `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` passaram. Testes nativos Rust: 13/13. Tsunagu HEAD `cae1e0ca4f2d5d488892571e201fe3ca642ce997` PR CI `52541686335` success. Setup integrado run `52564116409` permaneceu em compilação Tauri no último checkpoint, sem manifesto/artefato ainda aprovado. Aceite visual Windows continua pendente.
+
+O contrato 1-based Tsunagu REST/Moku `i + 1` e o mapeamento `pageUrls[pageNumber - 1]` permanecem intactos. Não reordenar arrays ou alterar offsets sem nova evidência de violação do contrato.
