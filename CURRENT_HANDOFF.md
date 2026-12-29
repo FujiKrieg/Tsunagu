@@ -1852,3 +1852,37 @@ Ler integralmente os três relatórios:
 Ler também \`docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md\` e o Prompt 6 em \`docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md\`. O novo handoff detalha os sintomas, os critérios de aceite, a sequência e as proteções. Ele prevalece sobre notas antigas que consideravam seek/Chapter Picker encerrados em builds posteriores: reavaliar no runtime #28 efetivamente testado.
 
 Nenhuma implementação funcional foi feita nesta atualização; somente documentação e continuidade foram atualizadas.
+
+
+## Correção de precedência — fundação de extensões é a prioridade ativa (29/12/2026)
+
+**Esclarecimento explícito do usuário:** a etapa ativa não começa pelo bug de scroll/página do leitor. A prioridade principal é corrigir o sistema de extensões, repositórios, identidade das fontes e variantes. Os problemas do leitor continuam registrados, mas ficam para depois da fundação, exceto quando uma prova do fluxo source → capítulo → página exigir validar conteúdo real.
+
+### Ordem correta desta etapa
+1. Repositórios e catálogo: adicionar, sincronizar, atualizar, arquivar/re-adicionar e apresentar falhas/collisions de forma correta.
+2. Extensão e runtime: instalação, validação do artefato, carregamento, update/uninstall e isolamento por proprietário.
+3. Identidade composta e proveniência: repository_key + package_name para extensão; repository_key + package_name + source_id para variante; source de obra deve preservar owner exato.
+4. Idiomas e fontes reais: PT-BR e EN permanecem fontes distintas; ALL é um escopo real, não fallback global. Validar Manga Ball PT-BR e Xcomic PT-BR até páginas reais.
+5. Preferências/cookies, backup/restore e Sync respeitam a identidade composta, com os gates de compatibilidade descritos na ADR.
+6. Só depois tratar os bugs independentes do leitor e de scroll.
+
+### Feedback manual preservado da build #28
+- Biblioteca, Popular Right Now e Pesquisa Global estão rápidas.
+- Capas podem demorar um pouco enquanto extensões atualizam e aparecem depois.
+- A ficha/lista de capítulos tem alguma demora.
+- O usuário confirmou bugs de salto e seleção de página no leitor, mas **não quer que eles sejam a prioridade desta etapa**.
+- O scroll da Biblioteca também fica adiado.
+
+### Primeira correção estrutural commitada
+Tsunagu commit 6c37170137ff4badb597a5098ffc2f117d329e0f adiciona migration 0046_drop_legacy_package_only_title_relink.sql e teste legacy_title_relink_migration_test.go. A migration remove a trigger antiga title_sources_relink, que religava fontes somente por package_name. O teste parte do schema 0040, aplica as migrations até a atual, garante que a trigger antiga foi removida, mantém uma source com SourceID incompatível sem vínculo e confirma que a source com SourceID exato é religada à repository_key correta. CI exata ainda precisa ser confirmada antes de marcar como validado.
+
+### Bloqueios seguintes conhecidos
+- UNIQUE global em extensions.package_name ainda impede coexistência do mesmo pacote em dois repositórios.
+- ON CONFLICT(package_name) ainda existe nas queries de upsert.
+- A chave global de extension_source_variants ainda é (package_name, source_id).
+- Preferências do sandbox ainda usam sourceId sem namespace da extensão; cookies/User-Agent usam arquivo compartilhado.
+- runtime_id não deve ser considerado persistente até existir migration de produção e verificação do schema real.
+- Moku Sync V2 continua sem capability anunciada; não ativar parcialmente.
+- Protótipo de rebuild sintético ainda parte do schema 0040 e deve ser atualizado para o schema real atual antes de uma migration composta de produção.
+
+**Regra:** este bloco substitui a ordem reader-first escrita no handoff anterior. O Prompt 7 em docs/CONTINUITY_PROMPTS_MOKU_TSUNAGU.md é o prompt ativo. O Prompt 6 fica como frente futura do leitor. Nenhuma migration deve ser testada no banco real do usuário.
