@@ -534,3 +534,17 @@ Aceite visual no WebView Windows (N/T, Single/Double/Long Strip, late image load
 | Runtime manual | Pendente | O usuário ainda precisa instalar no perfil Moku Test e validar leitor, páginas N/T e source-exact PT-BR/EN/ALL/detached. |
 
 Nenhuma alteração em extensões de terceiros ou dados do Suwayomi. A PR #1 continua sem merge.
+
+
+## Post-Test #29 regression repair — Moku consumer gate (29/12/2026)
+
+| Item | Estado | Evidência / limite |
+|---|---|---|
+| Home rendering / Global Search | Moku corrigido em branch consumidor, CI verde | Home e busca/popular restaurados ao baseline #28; nenhum backend Tsunagu alterado neste marco. |
+| Source variant identity | Investigação de dados ainda aberta | Backend fornece IDs separados EN/PT-BR/ALL para XCOMIC e EN/PT-BR para Manga Ball. Migration 0034 pode ter preenchido source ID antigo nulo com preferred EN; ainda é hipótese até inspecionar rows da obra. |
+| Tsunagu backend/sandbox | Sem alteração de código | App-code SHA continua \`cae1e0ca4f2d5d488892571e201fe3ca642ce997\`; o HEAD documental atual foi atualizado para exigir CI no SHA exato. |
+| Moku consumer CI | Success | Moku app-code SHA \`b152a89332ad63249bd1e595606fadedb5649982\`; Desktop 52602129452 e Windows Rust 52602129483 success. |
+| Integrated Windows Setup | Ainda não gerado | Requer CI exato no HEAD documental Tsunagu e Moku, depois workflow x64 integrado. |
+| Manual runtime | Pendente | Novo Setup deverá validar Home, Global Search, Source PT-BR/EN/ALL, Library grouping e leitor. |
+
+Nenhuma migration/schema/DB real foi alterada. PR #1 continua sem merge; Sync V2 permanece desabilitado; nenhuma extensão third-party ou dado Suwayomi foi modificado.
