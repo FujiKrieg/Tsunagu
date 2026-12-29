@@ -226,18 +226,16 @@ func TestSyncAllRepositoriesFetchesIndexesConcurrentlyAndPreservesOrder(t *testi
 		t.Fatalf("maximum concurrent index requests = %d, want %d", maximum, repositoryIndexConcurrency)
 	}
 
-	firstRemoteID := int64(0)
-	for _, repo := range got {
-		if !strings.HasPrefix(repo.IndexUrl, "local:") {
-			firstRemoteID = repo.ID
-			break
-		}
+	repoZeroURL := fmt.Sprintf("%s/repo-0/index.pb?index=0", srv.URL)
+	repoZero, err := q.GetRepositoryByURL(ctx, repoZeroURL)
+	if err != nil {
+		t.Fatalf("get repository zero after sync: %v", err)
 	}
 	owner, err := q.GetExtensionByPackageName(ctx, "eu.kanade.tachiyomi.extension.en.shared-0")
 	if err != nil {
 		t.Fatalf("get extension after sync: %v", err)
 	}
-	if owner.RepositoryID != firstRemoteID {
-		t.Fatalf("mirrored package owner = %d, want first repository %d", owner.RepositoryID, firstRemoteID)
+	if owner.RepositoryID != repoZero.ID {
+		t.Fatalf("package owner = %d, want its publishing repository %d", owner.RepositoryID, repoZero.ID)
 	}
 }
