@@ -2001,3 +2001,13 @@ Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop CI terminou
 - Nenhuma migration/schema change, banco real, backup, dado original do Suwayomi, extensão de terceiros ou merge da PR #1 foi tocado. Sync V2 continua desabilitado.
 - As correções automatizadas estão aprovadas nos SHAs funcionais acima. O Setup integrado desta nova rodada ainda não foi produzido neste marco; deve ser uma única build que fixe os heads documentais posteriores e valide manifesto/hash/payload.
 - Aceite manual Windows permanece pendente: instalar apenas no perfil Moku Test e validar saltos/âncoras em Long Strip, duas seleções rápidas, páginas N/T e Single/Double/Long Strip, cargas atrasadas, refresh de fonte, abrir Biblioteca e retomar Home/Recentes com PT-BR/EN/ALL e fonte indisponível. CI não equivale a aceite visual no WebView.
+
+## Aditivo final — retry offline e cancelamento visual de transição (29/12/2026)
+
+- G4: a seleção local inclui uma fonte extension-backed quando estiver detached, indisponível, ou marcada com extensionRemovedAt; só escolhe uma única fonte ativa indisponível ou uma única fonte extension-backed indisponível total. Sem owner inequívoco, falha fechada.
+- G4/retry: retry de chapters agora usa syncMode "never" quando todas as sources selecionadas são locais/indisponíveis. Só usa "force" se ao menos uma source selecionada estiver disponível remotamente. Isso impede erros falsos de sync quando apenas estamos relendo dados persistidos; uma combinação ALL ainda tenta atualizar as variantes realmente online.
+- Transição de fronteira: cancelar fade por seek limpa ambos turning e boundaryFading. Helper puro e teste verificam o estado visual após cancelamento.
+- Moku code HEAD a9fde5889210b186279dd56a206ec36b8db5012d: Desktop run 52540849156 success e Windows Rust run 52540849173 success, ambos SHA exato.
+- Tsunagu HEAD documental 6d83d6b1c30607ceb390db14e76b296fea3b2e07: PR CI run 52539659427 success no SHA exato (backend build/vet/test, Gradle sandbox e cross-compile).
+- Nenhuma alteração de schema/migration/banco real, backup, dados Suwayomi, extensão de terceiros ou merge PR #1. Biblioteca, Popular e Pesquisa Global preservados.
+- Nenhum Setup integrado desta etapa ainda foi produzido. O workflow final deve fixar os dois heads atuais, validar CI exata e verificar Setup/manifesto/hash/payload. Aceite manual no Windows permanece pendente.

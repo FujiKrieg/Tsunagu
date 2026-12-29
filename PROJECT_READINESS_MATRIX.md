@@ -491,3 +491,14 @@ O gate automatizado Tsunagu desta rodada está aprovado. A integração final de
 | PR #1 / migration | Sem alteração | PR permanece open/draft; nenhuma migration/banco real tocado. |
 
 Setup integrado e validação manual Windows ainda pendentes.
+
+## Consulta local e CI final do consumidor — 29/12/2026
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Chapters por MediaSource row ID | Implementado | Seletor interno media-source-id:{rowID}; não resolve extensão. |
+| Ownership / detached source | Integrado e testado | Vínculo com mediaId verificado; capítulos de outras fontes/obras não vazam. |
+| Backend / sandbox / cross-compile | Success no HEAD exato | PR CI 52539659427, SHA 6d83d6b1c30607ceb390db14e76b296fea3b2e07. |
+| Moku consumidor | Desktop/Rust success | Moku code SHA a9fde5889210b186279dd56a206ec36b8db5012d, runs 52540849156 e 52540849173. |
+| PR #1 / migration | Sem alteração | PR permanece draft/open; nenhuma migration ou banco real alterado. |
+| Setup / aceite manual | Pendente | Build integrado único e validação do WebView/Windows ainda precisam acontecer. |

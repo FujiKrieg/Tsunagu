@@ -498,3 +498,9 @@ Tsunagu CI run `52533606128` concluiu success em `3508e317a0bb138e153e1a67bf6a2d
 O resolver interno media-source-id:{rowID} busca apenas capítulos da MediaSource exata, valida ownership pelo mediaId e não consulta a extensão. O teste de integração detached source passou no PR CI run 52535662728 no SHA c8430c6d71618e7be49523044e8847a049344797, junto de backend build/vet/test, sandbox e cross-compile. Moku consumidor passou Desktop 52538693660 e Windows Rust 52538693642 no SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49.
 
 Não houve schema migration, alteração em banco real, dados Suwayomi, extensão terceiro ou merge PR #1. Setup integrado e aceite manual no Windows continuam pendentes.
+
+## Estado final da consulta de capítulos persistidos — 29/12/2026
+
+O seletor media-source-id:{rowID} entrega apenas capítulos da linha MediaSource indicada, confirma ownership pelo mediaId e não exige a extensão instalada. Parser e teste de integração detached source passaram no PR CI run 52539659427, SHA 6d83d6b1c30607ceb390db14e76b296fea3b2e07; backend build/vet/test, sandbox Gradle e cross-compile concluíram success. Moku consumidor passou Desktop 52540849156 e Windows Rust 52540849173 no SHA a9fde5889210b186279dd56a206ec36b8db5012d.
+
+PR #1 continua draft/open, sem merge. Nenhuma migration/schema ou banco real foi tocado. Setup integrado e aceite manual Windows permanecem pendentes.

@@ -5480,3 +5480,11 @@ G1/F1: refresh/retry sincronizam remotamente a source selecionada, reusam os req
 PT-BR, EN e ALL permanecem scopes distintos; sem fallback global nem troca silenciosa. Biblioteca, Popular e Pesquisa Global não foram tocados. Nenhuma migration/banco real/backup/Suwayomi/extensão terceiro foi alterado; PR #1 segue sem merge e Sync V2 desabilitado.
 
 O Setup integrado ainda deve ser criado após CI no HEAD documental exato. Aceite manual no Windows permanece pendente e deve testar modos Single/Double/Long Strip, scroll e seeks concorrentes, páginas N/T, atrasos assíncronos e rotas reais Biblioteca/Home/Recentes.
+
+## Aditivo final — leitura offline e estado de transição cancelado (29/12/2026)
+
+O caminho de leitura local agora considera indisponível tanto a fonte detached quanto a fonte cujo owner foi removido/indisponibilizado. Só escolhe uma única fonte extension-backed ativa e indisponível ou uma única fonte indisponível total; ambiguidades não são resolvidas por preferência de idioma. Retry da ficha usa modo local "never" quando todas as fontes selecionadas estão offline/persistidas e "force" apenas se houver variante selecionada ainda disponível online. ALL mantém tentativas remotas para as sources online e lê localmente as detached.
+
+O cancelamento de fade ao selecionar página também limpa boundaryFading além de turning; teste determinístico cobre ambos os flags.
+
+Moku código SHA a9fde5889210b186279dd56a206ec36b8db5012d passou Desktop run 52540849156 e Windows Rust run 52540849173. Tsunagu SHA documental 6d83d6b1c30607ceb390db14e76b296fea3b2e07 passou PR CI 52539659427 (backend, sandbox e cross-compile). Setup integrado não foi produzido ainda; aceite manual Windows continua pendente.
