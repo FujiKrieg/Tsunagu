@@ -699,7 +699,7 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	}
 	unlock := r.Sy.LockExtensionLifecycle(target.ID)
 	defer unlock()
-	stageStarted := time.Now()
+	stageStarted = time.Now()
 	prepared, err := r.Sy.PrepareExtensionArtifactByID(ctx, target.ID)
 	logExtensionPerf("install", "artifact_prepare", stageStarted, err)
 	if err != nil {
