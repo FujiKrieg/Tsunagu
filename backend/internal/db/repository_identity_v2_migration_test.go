@@ -681,6 +681,24 @@ func TestRepositoryIdentityV2ProductionMigrationPreservesCurrentSchema(t *testin
 	if len(migratedRuntimeID) != 36 {
 		t.Fatalf("existing extension did not receive a UUID-shaped runtime ID: %q", migratedRuntimeID)
 	}
+
+	// Older SQL write paths do not provide runtime_id. The DB trigger must still
+	// assign a durable identifier rather than leaving the row with NULL identity.
+	mustExec(t, conn, `INSERT INTO extensions
+		(id, repository_id, package_name, name, version, content_type, lang, apk_url)
+	VALUES (30, 1, 'org.example.legacy-insert', 'Legacy insert', '1', 'manga', 'en',
+		'https://repo-a-current.example/legacy-insert.apk')`)
+	var legacyInsertRuntimeID string
+	if err := conn.QueryRow("SELECT runtime_id FROM extensions WHERE id = 30").Scan(&legacyInsertRuntimeID); err != nil {
+		t.Fatal(err)
+	}
+	if len(legacyInsertRuntimeID) != 36 {
+		t.Fatalf("legacy INSERT trigger did not assign a UUID-shaped runtime ID: %q", legacyInsertRuntimeID)
+	}
+	if got := scalar[int](t, conn, "SELECT COUNT(DISTINCT runtime_id) FROM extensions"); got != 4 {
+		t.Fatalf("runtime IDs after a legacy INSERT = %d distinct, want 4", got)
+	}
+
 	for _, want := range []struct {
 		mediaSourceID int64
 		extensionID   int64
