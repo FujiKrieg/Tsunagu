@@ -1412,7 +1412,7 @@ func persistExtensionVariantsTx(ctx context.Context, tx *sql.Tx, qtx *sqlcgen.Qu
 	if preferred != nil && preferred.GetSourceId() > 0 {
 		preferredLang := strings.ToLower(strings.TrimSpace(preferred.GetLang()))
 		if preferredLang != "" {
-			if _, err := tx.ExecContext(ctx, \`UPDATE extensions SET lang = ? WHERE id = ?\`, preferredLang, ext.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE extensions SET lang = ? WHERE id = ?`, preferredLang, ext.ID); err != nil {
 				return fmt.Errorf("set preferred language for %q: %w", ext.PackageName, err)
 			}
 		}
