@@ -118,8 +118,8 @@ func TestRepositorySourceProvenanceMigrationBackfillsOnlyVerifiableOwners(t *tes
 	}
 	if _, err := q.GetMediaSourceByIdentity(context.Background(), sqlcgen.GetMediaSourceByIdentityParams{
 		PackageName: "org.example.a", ExternalID: "/late-a", LegacySourceID: 505,
-	}); err != nil {
-		t.Fatalf("legacy source with unknown repository snapshot should remain recoverable for a unique package: %v", err)
+	}); err != sql.ErrNoRows {
+		t.Fatalf("source with unknown owner must not be guessed by package/source ID: %v", err)
 	}
 	if _, err := q.GetMediaSourceByExtensionID(context.Background(), sqlcgen.GetMediaSourceByExtensionIDParams{
 		ExtensionID: 10, ExternalID: "/foreign-snapshot", LegacySourceID: 501,
@@ -129,11 +129,16 @@ func TestRepositorySourceProvenanceMigrationBackfillsOnlyVerifiableOwners(t *tes
 	if err := q.UpsertExtensionSourceVariant(context.Background(), sqlcgen.ExtensionSourceVariant{
 		PackageName: "org.example.a", SourceID: 505,
 		ExtensionID: sql.NullInt64{Int64: 10, Valid: true},
-		Name: "Extension A", Lang: "pt-BR", ContentType: "manga",
+		Name: "Extension A", Lang: "pt-BR", ContentType: "manga", Available: true,
 	}); err != nil {
 		t.Fatalf("upsert correctly-owned source variant: %v", err)
 	}
 	checkSource(106, keyA, "Repository A")
+	if _, err := q.GetMediaSourceByIdentity(context.Background(), sqlcgen.GetMediaSourceByIdentityParams{
+		PackageName: "org.example.a", ExternalID: "/late-a", LegacySourceID: 505,
+	}); err != nil {
+		t.Fatalf("source with exact repository ownership should be discoverable after relink: %v", err)
+	}
 	var recoveredOwner sql.NullInt64
 	if err := conn.QueryRowContext(context.Background(), "SELECT extension_id FROM media_sources WHERE id = 106").Scan(&recoveredOwner); err != nil {
 		t.Fatal(err)

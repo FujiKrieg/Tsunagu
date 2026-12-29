@@ -106,6 +106,7 @@ func TestInstalledExtensionsAndResolverIgnoreUnavailableVariants(t *testing.T) {
 			Lang: "en",
 			ContentType: "manga",
 			IsPreferred: true,
+			Available: true,
 		},
 		{
 			PackageName: "eu.kanade.tachiyomi.extension.multilang.reader",
@@ -115,6 +116,7 @@ func TestInstalledExtensionsAndResolverIgnoreUnavailableVariants(t *testing.T) {
 			Lang: "pt-BR",
 			ContentType: "manga",
 			IsPreferred: false,
+			Available: true,
 		},
 	} {
 		if err := q.UpsertExtensionSourceVariant(ctx, variant); err != nil {

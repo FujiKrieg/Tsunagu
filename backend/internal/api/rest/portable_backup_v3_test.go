@@ -164,7 +164,7 @@ func TestPortableSourceProvenanceRestoreDetachesForeignExtensionOwner(t *testing
 	}
 }
 
-func TestPortableSourceVariantRestoreKeepsRepositorySnapshotAndBlocksConflict(t *testing.T) {
+func TestPortableSourceVariantRestoreKeepsRepositoryScopedCopiesIndependent(t *testing.T) {
 	conn := openPortableBackupDB(t)
 	keyA := insertPortableRepository(t, conn, 1, "https://repo-a.example/index.json", "Repo A")
 	keyB := insertPortableRepository(t, conn, 2, "https://repo-b.example/index.json", "Repo B")
@@ -181,32 +181,36 @@ func TestPortableSourceVariantRestoreKeepsRepositorySnapshotAndBlocksConflict(t 
 		},
 	}
 	warnings := restorePortableSourceVariants(context.Background(), conn, archive)
-	if len(warnings) != 1 {
-		t.Fatalf("expected one foreign-variant conflict warning, got %v", warnings)
+	if len(warnings) != 0 {
+		t.Fatalf("repository-scoped variant restore warnings: %v", warnings)
 	}
-	var movedKey string
-	var movedExtension sql.NullInt64
-	var movedAvailable bool
-	if err := conn.QueryRowContext(context.Background(), "SELECT repository_key, extension_id, available FROM extension_source_variants WHERE package_name = 'org.example.moved' AND source_id = 503").Scan(&movedKey, &movedExtension, &movedAvailable); err != nil {
-		t.Fatal(err)
-	}
-	if movedKey != keyA || movedExtension.Valid || movedAvailable {
-		t.Fatalf("moved variant should keep repo A snapshot detached/unavailable: key=%q extension=%+v available=%v", movedKey, movedExtension, movedAvailable)
-	}
-	var detachedKey string
-	var detachedExtension sql.NullInt64
-	var detachedAvailable bool
-	if err := conn.QueryRowContext(context.Background(), "SELECT repository_key, extension_id, available FROM extension_source_variants WHERE package_name = 'org.example.detached' AND source_id = 505").Scan(&detachedKey, &detachedExtension, &detachedAvailable); err != nil {
-		t.Fatal(err)
-	}
-	if detachedKey != keyA || detachedExtension.Valid || detachedAvailable {
-		t.Fatalf("detached variant should remain historical only: key=%q extension=%+v available=%v", detachedKey, detachedExtension, detachedAvailable)
-	}
-	var conflictKey string
-	if err := conn.QueryRowContext(context.Background(), "SELECT repository_key FROM extension_source_variants WHERE package_name = 'org.example.conflict' AND source_id = 504").Scan(&conflictKey); err != nil {
-		t.Fatal(err)
-	}
-	if conflictKey != keyB {
-		t.Fatalf("foreign variant was reassigned from repo B to repo A: %q", conflictKey)
+	for _, item := range []struct {
+		key string
+		pkg string
+		sourceID int64
+		available bool
+	}{
+		{keyA, "org.example.moved", 503, false},
+		{keyA, "org.example.detached", 505, false},
+		{keyA, "org.example.conflict", 504, false},
+		{keyB, "org.example.conflict", 504, true},
+	} {
+		var gotKey string
+		var extensionID sql.NullInt64
+		var available bool
+		if err := conn.QueryRowContext(context.Background(), `SELECT repository_key, extension_id, available
+			FROM extension_source_variants WHERE repository_key = ? AND package_name = ? AND source_id = ?`,
+			item.key, item.pkg, item.sourceID).Scan(&gotKey, &extensionID, &available); err != nil {
+			t.Fatalf("read restored variant %s/%d under %s: %v", item.pkg, item.sourceID, item.key, err)
+		}
+		if gotKey != item.key || available != item.available {
+			t.Fatalf("variant %s/%d under %s = key %q available %v, want available %v", item.pkg, item.sourceID, item.key, gotKey, available, item.available)
+		}
+		if item.key == keyA && extensionID.Valid {
+			t.Fatalf("repo A historical variant %s/%d was attached to repo B extension %d", item.pkg, item.sourceID, extensionID.Int64)
+		}
+		if item.key == keyB && (!extensionID.Valid || extensionID.Int64 != 21) {
+			t.Fatalf("repo B variant should remain attached to extension 21, got %+v", extensionID)
+		}
 	}
 }
