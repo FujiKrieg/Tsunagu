@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"tsunagu/backend/internal/db"
@@ -66,12 +67,29 @@ func (f *fixture) setExtensionLanguage(pkg string, sourceID int64, lang string) 
 	f.t.Helper()
 	ext := f.exts[pkg]
 	f.exec(`UPDATE extensions SET source_id = ?, lang = ? WHERE id = ?`, sourceID, lang, ext.ID)
-	// The source-variant catalog is authoritative when it contains a record.
-	// Keep it aligned with the test fixture's selected language too.
-	f.exec(`UPDATE extension_source_variants SET lang = ? WHERE package_name = ? AND source_id = ?`,
-		lang, ext.PackageName, sourceID)
+	// Seed the same repository-scoped variant contract used by runtime
+	// hydration. This avoids relying on package/source global joins in fixtures.
+	var repositoryKey string
+	if err := f.db.QueryRowContext(f.ctx, `SELECT r.repository_key FROM extensions e
+		JOIN repositories r ON r.id = e.repository_id WHERE e.id = ?`, ext.ID).Scan(&repositoryKey); err != nil {
+		f.t.Fatal(err)
+	}
 	ext.SourceID = sourceID
 	ext.Lang = lang
+	if err := f.q.UpsertExtensionSourceVariant(f.ctx, sqlcgen.ExtensionSourceVariant{
+		PackageName: ext.PackageName,
+		SourceID: sourceID,
+		ExtensionID: sql.NullInt64{Int64: ext.ID, Valid: true},
+		RepositoryKey: sql.NullString{String: repositoryKey, Valid: repositoryKey != ""},
+		Name: ext.Name,
+		Lang: strings.ToLower(strings.ReplaceAll(lang, "_", "-")),
+		ContentType: ext.ContentType,
+		SupportsLatest: ext.SupportsLatest,
+		BaseUrl: ext.BaseUrl,
+		IsPreferred: true,
+	}); err != nil {
+		f.t.Fatalf("seed repository-scoped source variant %s/%d: %v", ext.PackageName, sourceID, err)
+	}
 	f.exts[pkg] = ext
 }
 
