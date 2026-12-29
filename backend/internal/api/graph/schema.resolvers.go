@@ -691,6 +691,12 @@ func (r *mutationResolver) InstallExtension(ctx context.Context, packageName str
 	if err != nil {
 		return nil, err
 	}
+	stageStarted := time.Now()
+	c, err := r.Sc.Ensure(ctx)
+	logExtensionPerf("install", "sandbox_ensure", stageStarted, err)
+	if err != nil {
+		return nil, err
+	}
 	unlock := r.Sy.LockExtensionLifecycle(target.ID)
 	defer unlock()
 	stageStarted := time.Now()

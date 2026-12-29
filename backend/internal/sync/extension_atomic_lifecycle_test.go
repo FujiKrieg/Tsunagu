@@ -152,7 +152,7 @@ func TestFailedAtomicExtensionCommitLeavesPreviousInstallAndVariantsUntouched(t 
 	}))
 	defer server.Close()
 
-	s, q, ctx, root := openAtomicExtensionFixture(t)
+	s, conn, q, ctx, root := openAtomicExtensionFixture(t)
 	ext := seedAtomicExtension(t, q, ctx, server.URL+"/reader-v2.apk")
 	oldPath := filepath.Join(root, "last-known-good.apk")
 	if err := os.WriteFile(oldPath, []byte("reader-v1-content"), 0o600); err != nil {
