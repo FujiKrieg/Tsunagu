@@ -246,7 +246,7 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 		INSERT INTO extension_source_variants
 			(package_name, source_id, extension_id, repository_key, name, lang, icon_url,
 			 content_type, supports_latest, base_url, is_preferred, available, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, CURRENT_TIMESTAMP)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 	` + conflictTarget + `
 		SET extension_id = COALESCE(excluded.extension_id, extension_source_variants.extension_id),
 			repository_key = COALESCE(extension_source_variants.repository_key, excluded.repository_key),
@@ -257,7 +257,7 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 			supports_latest = excluded.supports_latest,
 			base_url = excluded.base_url,
 			is_preferred = excluded.is_preferred,
-			available = TRUE,
+			available = excluded.available,
 			updated_at = CURRENT_TIMESTAMP
 		WHERE (
 			extension_source_variants.extension_id = excluded.extension_id
@@ -276,7 +276,7 @@ func (q *Queries) UpsertExtensionSourceVariant(ctx context.Context, v ExtensionS
 	`
 	result, err := q.db.ExecContext(ctx, query,
 		v.PackageName, v.SourceID, v.ExtensionID, repositoryKey,
-		v.Name, v.Lang, v.IconUrl, v.ContentType, v.SupportsLatest, v.BaseUrl, v.IsPreferred,
+		v.Name, v.Lang, v.IconUrl, v.ContentType, v.SupportsLatest, v.BaseUrl, v.IsPreferred, v.Available,
 	)
 	if err != nil {
 		return err
