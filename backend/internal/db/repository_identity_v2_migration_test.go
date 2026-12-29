@@ -1009,7 +1009,7 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 		(id, media_id, kind, extension_name, package_name, external_id, title, priority, legacy_source_id, repository_key, repository_name)
 	VALUES
 		(100, 1, 'extension', 'Shared A', 'org.example.shared', '/same-title', 'Shared A title', 0, 101, ?, 'Repository A'),
-		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title', 'Shared B title', 0, 101, ?, 'Repository B')`, repoAKey, repoBKey)
+		(200, 2, 'extension', 'Shared B', 'org.example.shared', '/same-title-b', 'Shared B title', 0, 101, ?, 'Repository B')`, repoAKey, repoBKey)
 	mustExec(t, conn, `INSERT INTO chapters (id, media_id, source_id, external_id, title, number)
 		VALUES (1000, 1, 100, '/chapter-1', 'Chapter A', 1),
 		       (2000, 2, 200, '/chapter-1', 'Chapter B', 1)`)
@@ -1026,6 +1026,11 @@ func TestRepositoryIdentityV2SyntheticSQLiteRebuildOnCurrentSchema(t *testing.T)
 	if after := repositoryIdentityFixtureCounts(t, conn); before != after {
 		t.Fatalf("row counts changed across current-schema rebuild: before=%v after=%v", before, after)
 	}
+
+	// Schema 0046 still has a legacy global (package_name, external_id) unique
+	// index. After rebuilding it to repository-scoped identity, both repositories
+	// may retain the same package, Source ID, and external ID independently.
+	mustExec(t, conn, "UPDATE media_sources SET external_id = '/same-title' WHERE id = 200")
 
 	// The rebuilt schema must now allow the same package and Source ID in both
 	// repositories. The old production unique keys reject this pair.
