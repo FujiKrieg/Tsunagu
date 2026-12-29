@@ -1970,3 +1970,9 @@ Quando uma linha persistida não tem `SourceID` e o runtime oferece mais de uma 
 - Tsunagu código SHA `b4c69c987c9be3d8458602093dc3fd417200bffb`: PR CI run `52532320961` concluído success (backend build/vet/test, sandbox Gradle e cross-compile).
 - Setup integrado único: Windows Test Installer run `52532233615`, iniciado com Moku `024d3240e43fea7740348fe32767183978022ee0` e Tsunagu `b4c69c987c9be3d8458602093dc3fd417200bffb`; aguarda build/validação final do executável, manifesto e checksum. Não declarar o artefato pronto antes desses checks.
 - Depois da entrega, falta validação manual no Windows: Single/Double/Long Strip, estabilidade do scroll, seek N/T, carregamentos atrasados, abrir Biblioteca e retomar Home/Recentes preservando a fonte e o progresso.
+
+## Complemento G1/F1 — refresh conserva a seleção exata da ficha (29/12/2026)
+
+A revisão final dos handlers encontrou um segundo detalhe em G1/F1: os botões de refresh/retry chamavam `loadChapters(..., "force")` sem repassar `selectedSourceRequests`. Isso permitia que o caminho de fallback sincronizasse o inventário genérico/ativo em vez da variante que a ficha estava exibindo. O Moku agora conserva a seleção de fontes no escopo do pedido da ficha, repassa a mesma seleção para refresh e retry e mantém uma cópia local por execução de `open()` para que cargas concorrentes não sobrescrevam o contexto umas das outras. A requisição continua source-scoped para PT-BR/EN e combina somente as fontes reais selecionadas para ALL.
+
+Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop CI terminou **success**; Windows Rust Validation estava em execução na etapa final de cache/limpeza, com testes concluídos. Atualizar este estado com o resultado final antes de produzir o Setup. Tsunagu HEAD `3508e317a0bb138e153e1a67bf6a2d22c0254472` passou PR CI completo no run `52533606128`, incluindo backend, sandbox e cross-compile. Não gerar Setup até Rust Moku também concluir success.
