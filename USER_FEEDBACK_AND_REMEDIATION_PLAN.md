@@ -492,3 +492,9 @@ Tsunagu branch SHA `363c94e04c94870520bb68a70d4d5fd1a1335f0d`: PR CI run `525285
 ## CI source chapters — conclusão do SHA de código (29/12/2026)
 
 Tsunagu CI run `52533606128` concluiu success em `3508e317a0bb138e153e1a67bf6a2d22c0254472` nos passos backend build/vet/test, sandbox Gradle e cross-compile. O branch avançou depois apenas por documentação compartilhada para `908ac081e0e33748ff15fb1d888293d18e9e4c6d`; o Setup integrado ainda exige CI correspondente ao HEAD exato que fixará. PR #1 permanece draft/open, sem merge.
+
+## Validação da leitura local por identidade persistida — 29/12/2026
+
+O resolver interno media-source-id:{rowID} busca apenas capítulos da MediaSource exata, valida ownership pelo mediaId e não consulta a extensão. O teste de integração detached source passou no PR CI run 52535662728 no SHA c8430c6d71618e7be49523044e8847a049344797, junto de backend build/vet/test, sandbox e cross-compile. Moku consumidor passou Desktop 52538693660 e Windows Rust 52538693642 no SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49.
+
+Não houve schema migration, alteração em banco real, dados Suwayomi, extensão terceiro ou merge PR #1. Setup integrado e aceite manual no Windows continuam pendentes.

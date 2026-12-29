@@ -5468,3 +5468,15 @@ Moku código `024d3240e43fea7740348fe32767183978022ee0` passou Desktop Validatio
 Os botões de refresh/retry agora repassam a mesma lista `ChapterSourceRequest` selecionada para a ficha, em vez de chamar a rota genérica de sincronização. A ficha conserva a seleção para os handlers, mas cada execução de `open()` usa sua cópia local ao carregar capítulos e atualizar trackers, isolando navegações concorrentes. PT-BR e EN continuam escopos independentes; ALL usa apenas as fontes reais selecionadas.
 
 Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop Validation passou diagnostics Svelte/TypeScript, translation checks, unit tests e production frontend build; Windows Rust Validation estava em etapa final de cache/limpeza após concluir os testes. Tsunagu HEAD documental `3508e317a0bb138e153e1a67bf6a2d22c0254472` passou PR CI completo no run `52533606128`, incluindo backend, sandbox e cross-compile. Aguardar o resultado final Rust antes do Setup.
+
+## Marco consolidado — confiabilidade do leitor e P0 G1–G4 (29/12/2026)
+
+A referência comportamental permanece Moku Test #28 (Moku cf6d60f6fa3a2587f6b617ecace6433f65138837, Tsunagu 2b49df858754d14a38e9929ca5cd04e9eaa09d40); branches posteriores foram analisadas e preservadas. Moku código SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49 passou Desktop run 52538693660 e Windows Rust run 52538693642. Tsunagu código SHA c8430c6d71618e7be49523044e8847a049344797 passou PR CI 52535662728 (backend, sandbox, cross-compile).
+
+No leitor: Long Strip mantém a primeira âncora em updates concorrentes e descarta seeks ultrapassados; Single/Double recusam commits de transições quando capítulo/página de origem já mudou. O mapeamento de página segue 1-based confirmado pela API e coberto por testes, sem inversão de array ou offset arbitrário.
+
+G1/F1: refresh/retry sincronizam remotamente a source selecionada, reusam os requests da ficha e reportam erros verdadeiros. G2/F4: retomada busca capítulo por ID persistido, confere media ID e usa seu MediaSource row ID. G3/F3: origem salva da Biblioteca é resolvida a partir do registro completo por ID antes de chamar extensão; falta/ambiguidade falha fechada. G4: quando a extensão está indisponível, a ficha pode consultar capítulos persistidos por row ID se houver uma única source extension-backed indisponível inequívoca; múltiplas fontes sem owner único não são adivinhadas.
+
+PT-BR, EN e ALL permanecem scopes distintos; sem fallback global nem troca silenciosa. Biblioteca, Popular e Pesquisa Global não foram tocados. Nenhuma migration/banco real/backup/Suwayomi/extensão terceiro foi alterado; PR #1 segue sem merge e Sync V2 desabilitado.
+
+O Setup integrado ainda deve ser criado após CI no HEAD documental exato. Aceite manual no Windows permanece pendente e deve testar modos Single/Double/Long Strip, scroll e seeks concorrentes, páginas N/T, atrasos assíncronos e rotas reais Biblioteca/Home/Recentes.

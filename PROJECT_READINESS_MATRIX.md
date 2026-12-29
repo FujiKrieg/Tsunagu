@@ -478,3 +478,16 @@ O gate automatizado Tsunagu desta rodada está aprovado. A integração final de
 | HEAD documental mais recente | Pendente de CI exata | Tsunagu branch avançou depois para `908ac081e0e33748ff15fb1d888293d18e9e4c6d` apenas para sincronizar handoff/contexto compartilhados; o instalador espera CI no SHA atual que fixar. |
 | PR #1 | Draft/open, sem merge | Nenhuma ação de merge. |
 | Migration / banco | Sem alteração | Nenhuma migration nem banco real tocado. |
+
+## Capítulos por fonte persistida — CI aprovada (29/12/2026)
+
+| Item | Estado | Evidência |
+|---|---|---|
+| Query Chapters por row ID | Implementado | Seletor interno media-source-id:{rowID}; evita resolver extensão indisponível. |
+| Ownership da fonte | Implementado e testado | Valida MediaSource row pertence ao mediaId; não vaza capítulos entre obras/fontes. |
+| Fonte detached | Integração aprovada | Fixture detached e inventário local consultado pela row ID; parser rejeita ID inválido. |
+| Backend / sandbox / cross-compile | Success | PR CI run 52535662728, SHA c8430c6d71618e7be49523044e8847a049344797. |
+| Moku consumidor | CI verde | Moku Desktop 52538693660, Windows Rust 52538693642 no código SHA a01075b4c7e9306f1ae9ad402e4b0b920ae2da49. |
+| PR #1 / migration | Sem alteração | PR permanece open/draft; nenhuma migration/banco real tocado. |
+
+Setup integrado e validação manual Windows ainda pendentes.

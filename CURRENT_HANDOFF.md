@@ -1976,3 +1976,28 @@ Quando uma linha persistida não tem `SourceID` e o runtime oferece mais de uma 
 A revisão final dos handlers encontrou um segundo detalhe em G1/F1: os botões de refresh/retry chamavam `loadChapters(..., "force")` sem repassar `selectedSourceRequests`. Isso permitia que o caminho de fallback sincronizasse o inventário genérico/ativo em vez da variante que a ficha estava exibindo. O Moku agora conserva a seleção de fontes no escopo do pedido da ficha, repassa a mesma seleção para refresh e retry e mantém uma cópia local por execução de `open()` para que cargas concorrentes não sobrescrevam o contexto umas das outras. A requisição continua source-scoped para PT-BR/EN e combina somente as fontes reais selecionadas para ALL.
 
 Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop CI terminou **success**; Windows Rust Validation estava em execução na etapa final de cache/limpeza, com testes concluídos. Atualizar este estado com o resultado final antes de produzir o Setup. Tsunagu HEAD `3508e317a0bb138e153e1a67bf6a2d22c0254472` passou PR CI completo no run `52533606128`, incluindo backend, sandbox e cross-compile. Não gerar Setup até Rust Moku também concluir success.
+
+## Marco consolidado — confiabilidade do leitor e P0 G1–G4 (29/12/2026)
+
+### Código e referência
+- Baseline comportamental confirmado pelo usuário: Moku Test #28, Moku cf6d60f6fa3a2587f6b617ecace6433f65138837, Tsunagu 2b49df858754d14a38e9929ca5cd04e9eaa09d40. Branches de trabalho foram preservadas; não houve reset/checkout cego nem descarte de correções posteriores.
+- Moku código HEAD a01075b4c7e9306f1ae9ad402e4b0b920ae2da49: Desktop Validation run 52538693660 success e Windows Rust Validation run 52538693642 success, ambos no SHA exato. Desktop inclui Svelte/TypeScript, i18n, testes unitários e build de produção; Rust executa os testes nativos Windows.
+- Tsunagu código HEAD c8430c6d71618e7be49523044e8847a049344797: PR CI run 52535662728 success, com backend build/vet/test, Gradle sandbox e cross-compile.
+- Documentos são atualizados após o SHA funcional acima. Esses commits documentais precisam receber CI própria antes do Setup final; o workflow de Setup fixa os heads atuais e espera CI exata nos dois projetos.
+
+### Leitor — correções e provas
+- Long Strip — saltos de layout: âncora de leitura agora é coalescida; carregamentos de imagem no mesmo frame preservam a primeira âncora pendente. Reset de capítulo/unmount cancela restauração pendente.
+- Long Strip — seeks concorrentes: cada scrollToFlatIndex usa token; só a última solicitação ainda válida pode alinhar o slot depois do tick. Troca de capítulo e unmount invalidam seeks pendentes.
+- Single/Double — transições atrasadas: página/capítulo de origem são verificados após a operação assíncrona e antes de confirmar; uma seleção manual invalida callbacks temporizados de fade/turn.
+- Mapeamento N/T: contrato Tsunagu é 1-based (pageNumber - 1 no URL); Moku conserva i + 1. Testes cobrem primeiras/intermediárias/últimas páginas, spreads e índice Long Strip. Nenhum array foi invertido e nenhum offset/ordem foi alterado.
+- G1/F1: refresh/retry usam force na fonte selecionada, repassam os ChapterSourceRequest exatos da ficha e validam retorno vazio/mídia errada/falha. Capítulos locais permanecem visíveis quando a operação remota falha.
+- G2/F4: retomar um capítulo consulta o capítulo persistido pelo ID, valida o mediaId e lê o inventário pela linha MediaSource exata, independente da variante ativa.
+- G3/F3: a lista compacta da Biblioteca não tem sources; a ficha busca primeiro o registro completo por media ID e resolve depois a source persistida. Sem metadata ou com múltiplos owners sem único ativo, falha fechada; não escolhe variante preferida/PT-BR/EN por fallback.
+- G4: quando obra não possui rota de extensão utilizável, ficha consulta fontes persistidas apenas se a fonte extension-backed indisponível for inequívoca: exatamente uma indisponível ativa, ou uma única fonte extension-backed indisponível total. Casos ambíguos falham fechados. Consulta por row ID no Tsunagu não resolve extensão e valida ownership do media ID.
+- Idiomas PT-BR, EN e ALL continuam escopos reais. Não há fallback global PT-BR→EN nem troca silenciosa de fonte.
+
+### Preservações e limites
+- Biblioteca, Popular Right Now e Pesquisa Global não foram modificados; o scroll da Biblioteca continua fora desta rodada.
+- Nenhuma migration/schema change, banco real, backup, dado original do Suwayomi, extensão de terceiros ou merge da PR #1 foi tocado. Sync V2 continua desabilitado.
+- As correções automatizadas estão aprovadas nos SHAs funcionais acima. O Setup integrado desta nova rodada ainda não foi produzido neste marco; deve ser uma única build que fixe os heads documentais posteriores e valide manifesto/hash/payload.
+- Aceite manual Windows permanece pendente: instalar apenas no perfil Moku Test e validar saltos/âncoras em Long Strip, duas seleções rápidas, páginas N/T e Single/Double/Long Strip, cargas atrasadas, refresh de fonte, abrir Biblioteca e retomar Home/Recentes com PT-BR/EN/ALL e fonte indisponível. CI não equivale a aceite visual no WebView.
