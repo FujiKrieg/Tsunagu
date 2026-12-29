@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, work/windows-desktop]
+    branches: [main, work/windows-desktop, recovery/approved-28-port-extensions-reader-20261229]
     paths:
       - 'backend/**'
       - 'sandbox/**'
