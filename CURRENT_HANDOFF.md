@@ -2011,3 +2011,24 @@ Moku code commit `63c0eb06ee0b9584e9c1d1b914116a6fa8817c1d`: Desktop CI terminou
 - Tsunagu HEAD documental 6d83d6b1c30607ceb390db14e76b296fea3b2e07: PR CI run 52539659427 success no SHA exato (backend build/vet/test, Gradle sandbox e cross-compile).
 - Nenhuma alteração de schema/migration/banco real, backup, dados Suwayomi, extensão de terceiros ou merge PR #1. Biblioteca, Popular e Pesquisa Global preservados.
 - Nenhum Setup integrado desta etapa ainda foi produzido. O workflow final deve fixar os dois heads atuais, validar CI exata e verificar Setup/manifesto/hash/payload. Aceite manual no Windows permanece pendente.
+
+
+## Leitor — invalidação de restaurações Long Strip e gate integrado (29/12/2026)
+
+### Correção funcional no Moku
+- Baseline comportamental continua sendo Moku Test #28: Moku `cf6d60f6fa3a2587f6b617ecace6433f65138837`, Tsunagu `2b49df858754d14a38e9929ca5cd04e9eaa09d40`. Nenhum checkout/reset do baseline foi feito; as correções posteriores úteis foram preservadas.
+- Corrida adicional confirmada no Long Strip: uma restauração de âncora aguardando RAF podia reposicionar o leitor depois que o usuário assumia o scroll; uma seleção antiga podia instalar um `holdPosition` depois do `await tick()` de uma seleção mais nova; a restauração inicial podia sobreviver a uma troca de capítulo/entrada manual.
+- Moku agora cancela âncoras pendentes e seeks ainda aguardando DOM tick ao iniciar controle manual, invalida holds assíncronos superados e cancela timers de restauração de capítulo. A âncora não é capturada durante scroll manual/drag/pausa. O hold temporário de posição de retomada só é usado quando há offset salvo não-zero; retomar sem offset mantém o alinhamento único anterior.
+- Testes determinísticos adicionados para cancelar âncora em interação manual, invalidar seek em voo, impedir hold atrasado de seek superado e invalidar restauração de capítulo antigo.
+- Arquivos funcionais: `PageView.svelte`, `viewer/LongstripViewer.svelte`, `scrollHandler.test.ts`, `readerTransitionGuard.test.ts`. Commits: `9811827f9e082eae9c2e2217853f28cb50d3d8eb`, `8573e7a00e567b610dfd03c3e215385d624777a8`, `f4a5acc087ea0e8721eb016cbd28afe82ec66124`.
+- Single/Double, ordenação de páginas, spreads, contrato REST 1-based e offsets existentes não foram alterados. Não houve mudança em biblioteca, Popular Right Now ou Pesquisa Global.
+
+### CI exata
+- Moku código funcional `f4a5acc087ea0e8721eb016cbd28afe82ec66124`: Desktop Validation run `52563825565` success; Windows Rust Validation run `52563823631` success.
+- Commit de acionamento do instalador `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` altera somente o comentário descritivo do workflow Windows Test Installer. CI exata deste SHA: Moku Desktop `52564116209` success; Windows Rust `52564116368` success (13 testes nativos, 0 falhas).
+- Tsunagu HEAD `cae1e0ca4f2d5d488892571e201fe3ca642ce997`: PR CI `52541686335` success no SHA exato (backend, sandbox e cross-compile). Nenhuma alteração funcional Tsunagu foi necessária neste bloco.
+
+### Setup integrado e limites
+- Windows Test Installer run `52564116409` (#187) foi iniciado com Moku workflow SHA `8f9d3407ace52fa1f8876bb2cda80ae27b9eb4c1` e fixa Tsunagu `cae1e0ca4f2d5d488892571e201fe3ca642ce997`. Os gates exatos de ambos passaram; backend Go, sandbox JAR, runtime Java reduzido e validação dos componentes staged também passaram. No último checkpoint, a compilação Tauri/NSIS ainda estava `in_progress`; manifesto, inspeção do payload e upload ainda não tinham ocorrido. Não declarar Setup disponível até todos esses passos concluírem success e o artefato ser inspecionado.
+- Aceite visual no Windows/WebView permanece pendente: saltos de Long Strip durante interação/decodes tardios, buscas rápidas concorrentes, páginas N/T, modos Single/Double/Long Strip, retorno/retomada, fronteiras de capítulo e fontes exatas PT-BR/EN/ALL. CI não substitui essa validação manual.
+- Biblioteca/scroll, Popular Right Now e Pesquisa Global foram preservados. Sem migration/schema, banco real, backup, dados originais do Suwayomi, extensão de terceiros, main/upstream ou merge da Tsunagu PR #1. Sync V2 continua desabilitado. G5 (.tachibk), F2/G6 e gates completos de identidade composta continuam fora deste bloco.
