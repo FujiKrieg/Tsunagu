@@ -762,6 +762,8 @@ func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName s
 	if err != nil {
 		return nil, err
 	}
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
 	stageStarted := time.Now()
 	c, err := r.Sc.Ensure(ctx)
 	logExtensionPerf("uninstall", "sandbox_ensure", stageStarted, err)
@@ -775,7 +777,7 @@ func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName s
 		return nil, err
 	}
 	stageStarted = time.Now()
-	ext, err := r.Sy.UninstallExtensionByID(ctx, target.ID)
+	ext, err := r.Sy.UninstallExtensionByIDLocked(ctx, target.ID)
 	logExtensionPerf("uninstall", "database_uninstall", stageStarted, err)
 	if err != nil {
 		return nil, err

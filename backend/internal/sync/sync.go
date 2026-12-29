@@ -1045,16 +1045,17 @@ func (s *Syncer) UninstallExtension(ctx context.Context, packageName string) (sq
 }
 
 func (s *Syncer) UninstallExtensionByID(ctx context.Context, extensionID int64) (sqlcgen.Extension, error) {
+	unlock := s.LockExtensionLifecycle(extensionID)
+	defer unlock()
+	return s.UninstallExtensionByIDLocked(ctx, extensionID)
+}
+
+// UninstallExtensionByIDLocked performs the database/file portion of uninstall
+// for a caller that already holds LockExtensionLifecycle across sandbox unload.
+func (s *Syncer) UninstallExtensionByIDLocked(ctx context.Context, extensionID int64) (sqlcgen.Extension, error) {
 	ext, err := s.q.GetExtension(ctx, extensionID)
 	if err != nil {
 		return sqlcgen.Extension{}, fmt.Errorf("lookup extension %d: %w", extensionID, err)
-	}
-	lock := s.lockFor(fmt.Sprintf("extension:%d", extensionID))
-	lock.Lock()
-	defer lock.Unlock()
-	ext, err = s.q.GetExtension(ctx, extensionID)
-	if err != nil {
-		return sqlcgen.Extension{}, fmt.Errorf("reload extension %d after lock: %w", extensionID, err)
 	}
 	updated, err := s.q.MarkExtensionUninstalled(ctx, extensionID)
 	if err != nil {
