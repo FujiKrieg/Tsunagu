@@ -518,3 +518,12 @@ O workflow Windows Test Installer #187 (`52564116409`) validou o Moku SHA `8f9d3
 Tsunagu SHA `cae1e0ca4f2d5d488892571e201fe3ca642ce997`, PR CI `52541686335` success no exato commit. Workflow Moku Windows Test Installer `52564116409` concluiu success usando esse pin. Backend Windows, shadow JAR, runtime Java reduzido, staged validation e Tauri/NSIS x64 passaram. Artifact 18163692451; Setup x64 SHA-256 d03f788b83315de7f09bc66d95ebb993a640edb1db8141d183ce68c2ab019acc; ZIP SHA-256 997bc6b70be469de2d8f0d7c8c5116243a8f115d2149e89d21db094304ad362b. Payload contém somente Setup, manifesto e sidecar.
 
 A publicação comprova build e integridade, não runtime manual. A validação do usuário no Windows continua pendente. PR #1 segue sem merge, nenhuma migration/schema/banco real foi alterado, e Sync V2 continua desabilitado.
+
+
+## Atualização pós-teste Moku Test #29 — falhas consumidoras e validação (29/12/2026)
+
+Logs enviados pelo usuário mostram falha de renderização Home no WebView (\`effect_update_depth_exceeded\`) e lentidão/cancelamento da busca global. A causa está no frontend Moku, não no serviço Tsunagu: foram restaurados componentes Home, Search, KeywordTab e Popular pagination ao baseline #28. Moku app-code SHA \`b152a89332ad63249bd1e595606fadedb5649982\`; Desktop CI 52602129452 e Rust Windows CI 52602129483 success.
+
+Backend log confirma XCOMIC/Manga Ball variant mappings, com EN preferred e linhas PT-BR; XCOMIC também ALL. Um bug de source identity em obras antigas pode estar relacionado à migration 0034 preenchendo \`legacy_source_id\` nulo com preferred source ID. Isso ainda é hipótese; nenhum registro foi reescrito e nenhuma migration corretiva foi criada. A correção de seleção/label e agrupamento está no Moku consumer, sem alteração de backend/sandbox nesta etapa.
+
+Tsunagu app code permanece no SHA validado \`cae1e0ca4f2d5d488892571e201fe3ca642ce997\`; documentos centrais foram atualizados para que CI seja executada no HEAD documental exato antes do próximo Setup integrado. Nenhum artefato novo foi produzido, e o aceite manual Windows segue pendente. PR #1 sem merge; nenhuma alteração de schema/banco ou Sync V2.
