@@ -2490,3 +2490,34 @@ G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e f
 - Próximo Setup na linha `0.16.x`: `0.16.1`. Se a base oficial `0.17.0` for adotada depois, o primeiro Setup próprio será `0.17.1`.
 - A versão precisa ser igual no About do aplicativo, metadados do Windows, nome do Setup e manifesto. Cada recompilação/rollback que produza um Setup novo consome um número novo.
 - O último build funcional anterior ao Setup `0.16.0` ainda não foi identificado. Não fazer rollback automático para #28 nem presumir outro SHA; confirmar pelo MD da conversa de testes que o usuário vai anexar.
+
+
+## Continuidade — histórico recuperado e experimento upstream 0.17 (30/12/2026)
+
+### Histórico do usuário
+- Foram conferidos `conversa 1.md` e `conversa 2.md`. São exportações duplicadas da mesma conversa: mesmo conversation ID, 5.498 linhas e 364.448 caracteres; só muda o horário de exportação.
+- Revisão consolidada: [docs/CHAT_HISTORY_REVIEW_2026-12-30.md](docs/CHAT_HISTORY_REVIEW_2026-12-30.md).
+- O histórico reforça que pesquisa, detalhe, capítulos e identificação de idiomas haviam sido recuperados em grande parte. O problema primário que permaneceu foi a abertura de páginas de certos capítulos (`This chapter has no pages`), mesmo com a fonte funcionando no Suwayomi. A falha ao adicionar diretamente por Source (`The source returned a different title. Nothing was added.`) é separada.
+- O usuário confirmou duas questões distintas do leitor: (1) ao mudar de capítulo, iniciar sempre na página 1; (2) Long Strip por vezes retorna/reapresenta páginas anteriores perto do fim ou durante a mudança automática. Não confundir e não declarar o segundo corrigido pelo primeiro.
+
+### Prompt mestre de continuidade
+- Prompt amplo para novas conversas: [docs/MASTER_CONTINUITY_PROMPT_MOKU_TSUNAGU.md](docs/MASTER_CONTINUITY_PROMPT_MOKU_TSUNAGU.md).
+- O prompt delega prioridades e tarefas concretas aos documentos vivos; deve ser usado junto com `DOCUMENTATION_INDEX.md`, este handoff, `PROJECT_CONTEXT.md`, matriz, plano de feedback, ADRs e auditorias.
+
+### Experimento upstream isolado
+- Branches: [Moku experiment/upstream-0.17](https://github.com/mYagoSec/Moku/tree/experiment/upstream-0.17) e [Tsunagu experiment/upstream-0.17](https://github.com/mYagoSec/Tsunagu/tree/experiment/upstream-0.17).
+- Moku experiment HEAD: `62e0b5be7abecc09555fc933af5e8542aca7cb87`.
+- Tsunagu experiment HEAD: `b3baa5d95996b92f38440af04d0dc1c1ba7f6ab7`.
+- Registro técnico: [docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md](docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md), idêntico nos dois forks.
+- Foram adaptados seletivamente: pré-carregamento leve de metadados ao receber intenção, capas na dimensão de exibição com cache/proxy de thumbnail, pan de páginas grandes em Single/Double, e round-trip de backup para página/histórico/categorias.
+- Não foi feito merge do upstream completo; não trocar IDs de variantes `@sourceId` por `package#sourceId`; não substituir a virtualização da Biblioteca ou o Long Strip do fork.
+- Moku Desktop Validation run `52845785357`: success. Moku Windows Rust Validation run `52845785347`: success. Tsunagu CI run `52845193171`: sandbox success; backend/cross-compile permanecia in_progress na última consulta, sem falha reportada. Reconsultar antes de qualquer afirmação final.
+- Nenhum Setup foi produzido. Nenhuma alteração funcional foi aplicada à branch estável por este experimento; nenhum banco real, AppData, backup, Suwayomi ou extensão de terceiros foi alterado.
+
+### Pendências explícitas
+1. Validar que o status “salvo na Biblioteca” respeita a variante da fonte: obra salva em PT-BR não pode aparecer como salva em EN e vice-versa. IDs distintos no backend, isoladamente, não provam isso. A interface upstream de enable/disable por idioma ainda não foi portada ao modelo do fork.
+2. O retorno inesperado de páginas no Long Strip continua aberto.
+3. `This chapter has no pages` continua exigindo rastreamento da resposta real de páginas/resolução/renderização.
+4. A rejeição de adição via Source search continua trilha separada.
+5. Backup round-trip precisa passar CI e depois teste apenas em perfil descartável.
+6. Não criar Setup até todos os gates e a validação visual. Se a base upstream 0.17 for aprovada para um Setup próprio, usar `0.17.1`, conforme `docs/BUILD_VERSIONING_POLICY.md`.
