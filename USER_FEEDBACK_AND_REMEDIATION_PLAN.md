@@ -3394,3 +3394,21 @@ O JSON schemaVersion 3 registra 969 requisições e 18 falhas agregadas, mas as 
 O Backend Log confirma resolução de variante para Manga Ball PT-BR (extension 103, Source ID 35546023386335815) e XCOMIC PT-BR (extension 198, Source ID 1660243857802336382). Registra também uma transação titles.ForSources status=body_error às 08:06:23.524 sem causa/request ID, relevante mas insuficiente para explicar The source returned a different title. A operação AddMediaToFolder teve 67 sucessos, zero falhas, média ~778 ms e pico ~11,25 s. O FlareSolverr falhou ao iniciar Chrome e encerrou com exit status 1; isso pode afetar fontes que dependem de challenge solving, mas ainda não está correlacionado ao capítulo que falha. O trecho de backend termina às 08:07:28 e o JSON foi gerado às 08:13:55 local, deixando um intervalo final sem log backend.
 
 Próximo gate: telemetria sanitizada/correlacionada no caminho capítulo → resolver Pages → GetPageURLs → URLs → HTTP/decode de imagens, e telemetria da comparação de identidade/título na adição pela busca. Sem refatoração geral de extensões ou alteração de schema baseada apenas nesse snapshot. Detalhes completos em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
+
+
+## Feedback adicional — início do capítulo e retorno de páginas no Long Strip (30/12/2026)
+
+### Requisito solicitado
+- Ao mudar de capítulo, começar sempre na página 1, tanto ao avançar quanto ao voltar.
+- Aplicar também à troca manual/seleção de capítulo e ao avanço automático do Long Strip.
+- Não reaproveitar a página numérica nem a âncora do capítulo anterior.
+- Preservar a retomada do progresso quando o usuário reabre o mesmo capítulo; a regra de página 1 não deve apagar o histórico.
+
+### Bug reproduzido pelo usuário
+O leitor continua voltando/reapresentando páginas anteriores perto do fim de um capítulo, durante a leitura contínua e especialmente quando o próximo capítulo é carregado automaticamente. O usuário inicialmente pensou que estivesse resolvido, mas reproduziu novamente no teste ao vivo. Tratar como regressão prioritária do Long Strip.
+
+### Evidência e limite da telemetria
+O JSON limpo gerado às 08:20:52 local tem 5 requests, todos sem falha: quatro UpdateReadingProgress (média 7,225 ms; máximo 8,8 ms) e um DownloaderStatus (4,2 ms). readerInteractions está vazio. Isso não prova sucesso da navegação visual. O Backend Log mostra agregados de campos da lista de capítulos, não a ordem de páginas exibidas. É necessário instrumentar a timeline do leitor antes de escolher uma causa.
+
+### Próximo trabalho
+Corrigir isoladamente a transição/continuidade do Long Strip e aplicar o início na página 1 para toda troca de capítulo. Não alterar caminhos de extensão, cadastro, busca, listagem de capítulos ou retomada do mesmo capítulo. Ver critérios, hipóteses e casos de teste em docs/READER_NAVIGATION_REGRESSION_2026-12-30.md.
