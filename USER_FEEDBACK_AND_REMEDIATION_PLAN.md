@@ -3462,3 +3462,24 @@ A matriz de prontidão contém o estado atualizado e os SHAs/Actions. Não decla
 ### Achado confirmado — variantes de idioma compartilham estado de Biblioteca (30/12/2026)
 
 O código de `titles.create()` reaproveita o mesmo `Media` para variantes do mesmo pacote e external ID, anexando a nova língua como `MediaSource`. O campo GraphQL `Media.inLibrary` permanece pertencente ao título, sem estado de Biblioteca individual em `MediaSource`. Isso pode fazer a busca/ficha da variante EN indicar que está salva quando só a PT-BR foi adicionada. O comportamento não deve ser considerado corrigido pela existência de `@sourceId` ou pela UI de idiomas do upstream. A solução requer decisão arquitetural e migração preservando capítulos, progresso, downloads, trackers, pastas e Sync. Nenhum ajuste superficial foi aplicado.
+
+## Novo feedback de aceitação — teste manual do Moku upstream 0.17 (30/12/2026)
+
+O usuário testou a versão original do Moku upstream 0.17 e aprovou uma integração seletiva, não um merge completo. O documento canônico com a descrição integral e os critérios é docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md (cópia idêntica nos dois forks).
+
+Itens aprovados para estudo/port seletivo:
+- Separação na Biblioteca: mesma obra da mesma extensão, adicionada por variantes de idioma diferentes, aparece como entradas independentes.
+- Filtro Language por Source, menu de contexto por botão direito e descoberta automática de extensões instaladas que possuem obras.
+- Agrupamento de versões alternativas de um capítulo, com contagem/expansor e abertura da variante escolhida.
+- Idiomas visíveis na ficha e nas versões de capítulo; o usuário quer origem + idioma efetivos, por exemplo XComic · PT-BR ou XComic · EN.
+- Preferências globais ordenadas de idiomas e filtro Source ALL/idioma específico. EN deve ser idioma próprio; ALL é agregação e nunca substitui ou esconde EN.
+- Biblioteca com ambiência/descrição melhoradas, capas disponíveis rapidamente e scroll sem espera gradual; Popular Right Now significativamente mais rápido.
+- Capa já cacheada pela Biblioteca aparece imediatamente ao entrar na página da obra.
+- Indicadores de progresso tanto da obra quanto do capítulo.
+
+Não aprovado/incerto:
+- Pesquisa Global do upstream continua ruim e lenta; não tratar como melhoria nem portá-la por associação.
+- Reader, seleção de página e Long Strip permanecem sujeitos a teste direcionado; não considerar resolvidos.
+- Não copiar o restante do release sem evidência e aprovação.
+
+Critério essencial: estudar como o upstream mantém a identidade e a associação independente por variante na Biblioteca, em vez de assumir uma correção apenas visual. A mesma identidade deve alcançar capítulos alternativos, seleção de fonte, leitor e progresso. Nenhuma implementação funcional decorre automaticamente deste feedback.
