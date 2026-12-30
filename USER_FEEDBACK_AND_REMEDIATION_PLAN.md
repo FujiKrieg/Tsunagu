@@ -3336,3 +3336,14 @@ O Backend Log precisa registrar por tentativa: request ID, fingerprints de mídi
 
 Critérios, matriz de teste e guardrails completos estão em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md.
 
+
+
+### Retificação do usuário — não corrigir o sistema geral de extensões (30/12/2026)
+
+O usuário confirmou que pesquisa, adição de obras, abertura da ficha, listagem de capítulos e abertura/seleção do capítulo estão funcionando. O problema restante ocorre somente em alguns casos ao entrar na leitura real: o leitor não recebe/carrega/mostra as páginas, ou apresenta uma mensagem de ausência de páginas/capítulo. A string exata ainda não está confirmada. Isso não autoriza reescrever seleção de fontes, busca ou integração das extensões.
+
+**Investigação prioritária:** localizar a falha entre capítulo selecionado, resolução da MediaSource/capítulo, retorno de URLs de páginas e carregamento das imagens. Capturar a mensagem exata; correlacionar request ID, Source ID, MediaSource, repository/package/runtime, cache e contagem/resultado de páginas. Diferenciar lista vazia, erro de extensão, URL inválida, falha HTTP de imagem, cancelamento e erro de identidade.
+
+**Biblioteca PT-BR/EN:** tratar como frente separada de proveniência de dados antigos. O usuário suspeita que importações/exportações legadas problemáticas tenham associado obras a variantes incorretas. Comparar antigas importadas com novas adicionadas na build atual; não presumir erro da extensão atual nem reassociar pelo título.
+
+O teste de biblioteca limpa com poucas obras Manga Ball/X-Men e posterior aumento do volume será executado pelo usuário após preservar backups. Não antecipar resultados, não apagar AppData e não tocar no Suwayomi original. Qualquer implementação depende de reprodução e deve proteger os fluxos que já funcionam com testes de não regressão.
