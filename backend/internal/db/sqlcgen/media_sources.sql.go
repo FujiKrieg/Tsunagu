@@ -101,7 +101,7 @@ func (q *Queries) DeleteMediaSource(ctx context.Context, id int64) error {
 }
 
 const getLocalMediaSource = `-- name: GetLocalMediaSource :one
-SELECT * FROM media_sources WHERE media_id = ? AND kind = 'local'
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, legacy_source_id FROM media_sources WHERE media_id = ? AND kind = 'local'
 `
 
 func (q *Queries) GetLocalMediaSource(ctx context.Context, mediaID int64) (MediaSource, error) {
@@ -131,7 +131,7 @@ func (q *Queries) GetLocalMediaSource(ctx context.Context, mediaID int64) (Media
 }
 
 const getMediaSource = `-- name: GetMediaSource :one
-SELECT * FROM media_sources WHERE id = ?
+SELECT id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, legacy_source_id FROM media_sources WHERE id = ?
 `
 
 func (q *Queries) GetMediaSource(ctx context.Context, id int64) (MediaSource, error) {
@@ -163,7 +163,7 @@ func (q *Queries) GetMediaSource(ctx context.Context, id int64) (MediaSource, er
 const getMediaSourceByIdentity = `-- name: GetMediaSourceByIdentity :one
 -- Imported sources from an unavailable extension may have no package name yet.
 -- Match those by the original source ID and URL, then fill in the package on update.
-SELECT s.* FROM media_sources s
+SELECT s.id, s.media_id, s.kind, s.extension_id, s.extension_name, s.package_name, s.external_id, s.title, s.cover_url, s.description, s.status, s.author, s.artist, s.priority, s.added_at, s.chapters_synced_at, s.extension_removed_at, s.legacy_source_id FROM media_sources s
 LEFT JOIN extensions e ON e.package_name = s.package_name
 WHERE s.kind = 'extension' AND s.external_id = ?
   AND (
