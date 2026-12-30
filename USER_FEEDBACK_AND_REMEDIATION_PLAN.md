@@ -3310,4 +3310,8 @@ O JSON geral enviado contém somente duas amostras library.scroll.frame_gap, mas
 Antes de implementar novas métricas de Biblioteca, solicitar/analisar esse relatório real. Possíveis complementos a avaliar após a análise: cartão âncora persistente e causa explícita de reflow. Não duplicar o coletor.
 
 A lacuna de telemetria já confirmada no leitor é diferente: o JSON registra seek e seleção de capítulo, mas não registra scroll contínuo, página ativa por amostra, captura/restauração de âncora, geometria nem lifecycle de decode das páginas.
+### Achado de código — lista vazia é sucesso GraphQL após fallback esgotado (30/12/2026)
+No Tsunagu atual, pagecache.GetPageURLs retorna ErrNoPages quando a extensão retorna zero URLs. titles.Try pode tentar alternativas verificadas de mesma língua. Quando todos os candidatos retornam vazio, chapterResolver.Pages converte o resultado para []string{}, nil. Isso explica por que o JSON pode mostrar zero falhas em Chapter enquanto o leitor não recebe páginas.
+
+O Backend Log precisa registrar por tentativa: request ID, fingerprints de mídia/capítulo/MediaSource/Source/extension/runtime, cache hit/miss, contagem de URLs, resultado (vazio/erro/sucesso/cancelado/timeout), ordem/motivo de fallback e duração. Não registrar URLs, títulos, conteúdo ou credenciais. Ainda não está provado que a identidade antiga importada seja a causa do caso do usuário.
 
