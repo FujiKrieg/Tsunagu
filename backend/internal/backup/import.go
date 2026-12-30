@@ -149,6 +149,9 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 	for _, c := range b.Categories {
 		existing, err := q.GetCustomFolderByName(ctx, c.Name)
 		if err == nil {
+			if _, err := q.SetFolderSortOrder(ctx, sqlcgen.SetFolderSortOrderParams{SortOrder: c.Order, ID: existing.ID}); err != nil {
+				return nil, nil, nil, err
+			}
 			catFolderID[c.Order] = existing.ID
 			continue
 		}
@@ -157,6 +160,9 @@ func importSetup(ctx context.Context, q *sqlcgen.Queries, b *mihonpb.Backup, res
 		}
 		created, err := q.CreateFolder(ctx, sqlcgen.CreateFolderParams{Name: c.Name})
 		if err != nil {
+			return nil, nil, nil, err
+		}
+		if _, err := q.SetFolderSortOrder(ctx, sqlcgen.SetFolderSortOrderParams{SortOrder: c.Order, ID: created.ID}); err != nil {
 			return nil, nil, nil, err
 		}
 		catFolderID[c.Order] = created.ID
@@ -341,6 +347,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		}
 	}
 
+	chapterByURL := make(map[string]int64, len(bm.Chapters))
 	for _, bc := range bm.Chapters {
 		ch, err := q.CreateChapter(ctx, sqlcgen.CreateChapterParams{
 			MediaID:     media.ID,
@@ -355,6 +362,7 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 		if err != nil {
 			return err
 		}
+		chapterByURL[bc.Url] = ch.ID
 		if bc.Bookmark {
 			if _, err := q.SetChapterBookmarked(ctx, sqlcgen.SetChapterBookmarkedParams{
 				Bookmarked: true, ID: ch.ID, MediaID: media.ID,
@@ -371,6 +379,36 @@ func importManga(ctx context.Context, q *sqlcgen.Queries, bm *mihonpb.BackupMang
 			}); err != nil {
 				return err
 			}
+		} else if bc.LastPageRead > 0 {
+			if _, err := q.RecordReadingProgress(ctx, sqlcgen.RecordReadingProgressParams{
+				MediaID: media.ID, ChapterID: ch.ID,
+			}); err != nil {
+				return err
+			}
+			if err := q.SetReadingPage(ctx, sqlcgen.SetReadingPageParams{ChapterID: ch.ID, Page: bc.LastPageRead + 1}); err != nil {
+				return err
+			}
+		}
+	}
+
+	for _, bh := range bm.History {
+		chapterID, ok := chapterByURL[bh.Url]
+		if !ok || bh.LastRead <= 0 {
+			continue
+		}
+		duration := max(int64(0), bh.ReadDuration)
+		if err := q.ImportChapterHistory(ctx, sqlcgen.ImportChapterHistoryParams{
+			ID: fmt.Sprintf("mihon-%d-%d", chapterID, bh.LastRead),
+			MediaID: media.ID,
+			ChapterID: sql.NullInt64{Int64: chapterID, Valid: true},
+			StartedAt: bh.LastRead - duration,
+			EndedAt: bh.LastRead,
+			DurationMs: duration,
+		}); err != nil {
+			return err
+		}
+		if err := q.SetReadingProgressTime(ctx, sqlcgen.SetReadingProgressTimeParams{ReadAtMs: bh.LastRead, ChapterID: chapterID}); err != nil {
+			return err
 		}
 	}
 
