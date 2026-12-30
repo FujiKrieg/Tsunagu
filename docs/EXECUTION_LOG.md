@@ -1,0 +1,72 @@
+# Registro cronológico de execução — Moku + Tsunagu
+
+**Finalidade:** manter um histórico verificável das investigações, decisões, alterações, comandos, testes, falhas, commits e artefatos produzidos durante o desenvolvimento dos forks.
+
+**Regra:** este arquivo é append-only. Adicione novas entradas em ordem cronológica; não apague nem reescreva registros antigos. Para corrigir um registro, adicione uma retificação com data e referência à entrada original. A cópia deste arquivo em Moku e Tsunagu deve permanecer byte a byte idêntica.
+
+## Como registrar o trabalho
+
+Cada atividade relevante deve ter um identificador e registrar, conforme aplicável:
+
+1. **Objetivo e origem:** solicitação do usuário, requisito/feedback relacionado e o que se pretende verificar ou alterar.
+2. **Estado inicial:** data, repositório, branch, SHA inicial, PR/workflow relacionado e arquivos/documentos consultados. Não presumir que um estado antigo ainda está vigente.
+3. **Decisões e autorização:** decisões do usuário, opções consideradas, escolha adotada, justificativa, limites aprovados e itens que continuam sem autorização. Distinguir decisão do usuário de recomendação técnica.
+4. **Investigação:** caminhos, símbolos/funções, commits, logs e evidências examinados; registrar achados confirmados, hipóteses e pontos desconhecidos separadamente.
+5. **Execução:** cada alteração por arquivo/caminho, motivo e resultado. Registrar comandos/scripts completos, diretório de trabalho, parâmetros importantes, entradas/saídas e código de saída. Para extrações, cópias ou arquivos gerados, anotar origem e destino exatos.
+6. **Verificação:** testes e cenários exatos, SHA testado, resultado por etapa, avisos, falhas e testes que não foram executados. Para CI, incluir workflow, run ID/link, jobs e SHA do commit testado.
+7. **Artefatos:** nome/caminho, versão, workflow/run, SHAs dos repositórios de origem e SHA-256. A política de versão do Setup continua em `docs/BUILD_VERSIONING_POLICY.md`.
+8. **Fechamento:** estado real (investigado, implementado, compilado, testado, validado visual/funcionalmente ou aceito pelo usuário), limitações, riscos, bloqueios e próxima ação concreta.
+
+Registre também tentativas malsucedidas, erros e rollbacks relevantes. Não transforme CI verde em aceite visual/funcional. Não afirme que algo foi corrigido sem evidência correspondente. Não registre tokens, senhas, chaves privadas, cookies ou outros segredos; remova-os dos comandos e logs.
+
+## Qual documento deve receber cada informação
+
+- **Este registro:** sequência cronológica do que aconteceu, quando, em qual SHA e com quais evidências.
+- **`CURRENT_HANDOFF.md`:** fotografia atual do trabalho ativo, bloqueios e próximos passos. Não precisa repetir o diário completo.
+- **`PROJECT_CONTEXT.md`:** regras e contexto técnico duradouros.
+- **`USER_FEEDBACK_AND_REMEDIATION_PLAN.md`:** solicitações, requisitos, preferências, problemas relatados e critérios de aceite do usuário.
+- **`PROJECT_READINESS_MATRIX.md`:** situação por área, gates, prioridade e evidência de prontidão.
+- **ADRs:** decisões arquiteturais duradouras e suas consequências.
+- **`docs/BUILD_VERSIONING_POLICY.md`:** identificação e histórico dos Setups.
+
+Quando o usuário tomar uma decisão relacionada ao projeto, registre-a com data, sentido fiel e efeito prático tanto neste histórico quanto no documento especializado correspondente. Não trate silêncio como aprovação nem hipótese como decisão.
+
+Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` para repetir o handoff. Um plano técnico próprio só deve virar documento separado quando tiver escopo duradouro, critérios específicos e responsabilidade que não caibam nos documentos existentes; nesse caso, atualize o índice canônico.
+
+---
+
+## Entradas
+
+### DOC-2026-12-30-001 — Política de documentação e rastreabilidade
+
+**Data:** 30/12/2026  
+**Tipo:** decisão de organização documental e atualização do prompt de continuidade  
+**Solicitação:** o usuário pediu que o prompt mestre deixasse explícito que toda atividade e toda decisão do usuário devem ser documentadas; pediu também que perguntas futuras sejam respondidas primeiro pela documentação e, se ela não bastar, pela inspeção do código e das evidências. Perguntou se deveria existir um Markdown separado para tarefas imediatas.
+
+**Estado inicial conferido**
+- Moku, branch `work/windows-desktop`: `0ff48dde4023e4262ab6d8fbc8fbea5f020234c9`.
+- Tsunagu, branch `work/windows-desktop`: `1393070b6ea3a9e914ff572f48f3dbd6f49cbdf7`.
+- Branches `experiment/upstream-0.17` foram localizadas nos dois forks; esta atividade não as alterou.
+- `DOCUMENTATION_INDEX.md` Moku consultado (blob inicial `98277d9fddc2d490ccdfc79b1ee3961b12cbf113`).
+- Prompt mestre consultado (blob inicial `78f5775c4248f8f2b3445239f29a61d011fdc3fe`).
+- `CURRENT_HANDOFF.md` consultado para confirmar sua função de resumo de estado e próximos passos.
+
+**Decisão de organização adotada nesta atualização**
+- Não criar `ACTIVE_WORK.md` nem `TODO_NOW.md`: o handoff já é o lugar do bloco ativo, bloqueios e próximos passos; a matriz mantém prioridades e critérios. Um segundo arquivo com a mesma função criaria fontes concorrentes.
+- Criar este `docs/EXECUTION_LOG.md` como histórico cronológico append-only, que registra ações e decisões sem substituir os documentos especializados.
+- Manter este arquivo byte a byte idêntico em Moku e Tsunagu.
+
+**Alterações documentais**
+- Atualizado `docs/MASTER_CONTINUITY_PROMPT_MOKU_TSUNAGU.md` para exigir registro de investigações, comandos, alterações, decisões, testes, falhas, rollbacks, SHAs, workflows e artefatos; explicitar o papel de cada documento; orientar perguntas futuras a começarem pela documentação e avançarem ao código/testes quando necessário; e impedir arquivos paralelos de tarefas imediatas sem necessidade.
+  - Commit resultante da atualização do prompt em Moku: `ba8ea3deb6f8986cb567ffbc4f531e7c2dc4919b`.
+- Atualizado `DOCUMENTATION_INDEX.md` Moku para catalogar o registro de execução nos dois repositórios, explicar sua função e atualizar as contagens esperadas.
+  - Commit resultante da atualização do índice em Moku: `52a09c17e783cbbfed5f6c1afb8f9a2abf4f0058`.
+- Criado este arquivo nos dois forks. Os SHAs dos commits de criação são informados no retorno desta atividade e podem ser conferidos no histórico GitHub; este arquivo não tenta conter o SHA do próprio commit que o cria.
+
+**Escopo e segurança**
+- Atividade somente documental.
+- Nenhum código funcional, branch upstream, `main`, PR, banco de dados, backup, AppData, extensão de terceiros ou Setup foi alterado ou gerado.
+- Nenhum teste de runtime ou build foi executado; a validação desta tarefa é documental e de consistência entre as cópias.
+
+**Próxima ação**
+- Confirmar que as duas cópias de `docs/EXECUTION_LOG.md` são byte a byte idênticas, que o índice lista o novo arquivo e que os heads das branches estáveis apontam para os commits documentais esperados.
