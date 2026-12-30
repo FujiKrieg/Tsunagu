@@ -1025,3 +1025,22 @@ docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md contém o relatório detalhado. Não fa
 | Regressão de retomada | Reabrir o mesmo capítulo com progresso existente | Deve permanecer funcionando; caso obrigatório de não regressão |
 
 A especificação e a matriz de teste estão em docs/READER_NAVIGATION_REGRESSION_2026-12-30.md. Nenhuma alteração funcional foi feita nesta etapa.
+
+## Reader navigation round — 30/12/2026
+
+| Área | Estado comprovado | Limite / próximo gate |
+|---|---|---|
+| Reconciliar #28 / auditorias | HEADs atuais preservados; Moku 877 commits após #28 e 233 após o snapshot auditado; Tsunagu 797 e 124, respectivamente | Nenhum rollback; mudanças posteriores mantidas |
+| Troca de capítulo | Corrigido o alvo inicial: capítulo diferente começa em página 1; bookmark explícito continua prevalecendo | Testar picker, botões, swipe e limites Single/Double/Long Strip no Windows |
+| Retomar o mesmo capítulo | Política separa `resume` de `first`; falha/retry preserva intenção de troca até sucesso | Teste manual de progresso salvo e Home/Recentes |
+| Página física N/T | Contrato 1-based e URLs source-ordered conferidos; testes cobrem 1, 7 e 10 em Single/Double/Long Strip e resolução assíncrona fora de ordem | Seleção incorreta não reproduzida visualmente; não marcar como resolvida sem teste Windows |
+| Long Strip / saltos | Guards de respostas obsoletas, decode, âncora e histerese existentes preservados; sem nova causa raiz comprovada | Aceite manual continua bloqueador; registrar modo e gatilho se persistir |
+| Tsunagu | Sem mudança de código nesta rodada; REST, GraphQL, sandbox e testes auditados | CI exato do pin usado no Setup passou |
+| G1/F1, G2/F4, G3/F3, G4 | Implementações source-scoped existentes preservadas; caminhos inspecionados | Exigir teste Windows real para fechar |
+| F2/G6 | Migration 0046 remove trigger legado packageName-only; teste sintético presente | Nenhuma migration em DB do usuário |
+| G5 / ADR-0001 / Sync V2 | Não alterados; Sync V2 permanece desabilitado | Backup/progresso, identidade composta, integridade e rollback ainda exigidos |
+| Moku Desktop / Windows Rust | Runs `52748760133` e `52748760000`, success no SHA `dba30c9fc3d7f62d204afa3c9b07ab84e22d6879` | CI não substitui aceite visual |
+| Tsunagu CI | Run `52740898324`, success no SHA `ddd4ce57ea7a33bd4554c7c9a906f4d381586592` | Nenhuma alteração de código Tsunagu na rodada |
+| Setup integrado | Run `52748760005`, success; Artifact `18241540419`; Setup SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f` | Pronto para validação manual, não release de produção |
+
+Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.

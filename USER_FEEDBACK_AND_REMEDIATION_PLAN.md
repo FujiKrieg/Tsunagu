@@ -3412,3 +3412,23 @@ O JSON limpo gerado às 08:20:52 local tem 5 requests, todos sem falha: quatro U
 
 ### Próximo trabalho
 Corrigir isoladamente a transição/continuidade do Long Strip e aplicar o início na página 1 para toda troca de capítulo. Não alterar caminhos de extensão, cadastro, busca, listagem de capítulos ou retomada do mesmo capítulo. Ver critérios, hipóteses e casos de teste em docs/READER_NAVIGATION_REGRESSION_2026-12-30.md.
+
+## Atualização — navegação entre capítulos e pacote de validação (30/12/2026)
+
+### Mudança aplicada
+- Corrigida a política de início ao trocar de capítulo: navegação para outro capítulo usa página 1, em vez de reaproveitar implicitamente uma posição de borda/última página. A retomada do mesmo capítulo e o bookmark explícito preservam seus destinos.
+- A intenção de começar em 1 sobrevive a erro e retry; depois que as páginas carregam, a próxima abertura do mesmo capítulo volta à política normal de retomada.
+- O fluxo de páginas N/T foi auditado de ponta a ponta. Moku usa URL 1-based; Tsunagu converte para índice interno zero-based e mantém a associação URL↔índice durante resolução assíncrona. Nenhuma inversão/offset especulativo foi introduzido.
+
+### Estado dos sintomas
+- Troca de capítulo para página diferente de 1: alteração automatizada implementada e CI aprovado; aceite visual Windows pendente.
+- Seleção física ocasional de página incorreta: testes determinísticos cobrem páginas 1/7/10 nos três modos, mas o relato não foi reproduzido visualmente. Continua aberto até o teste no Setup.
+- Saltos de scroll: âncora, histerese, decode e guardas existentes foram preservados. A causa não foi comprovada; não alterar offsets, ordem, cache ou concorrência sem reprodução/telemetria correspondente.
+
+### Próxima sequência
+1. Validar o Setup integrado em Windows com Single, Double e Long Strip, incluindo carregamento tardio, troca rápida de capítulo e retomada.
+2. Se Long Strip ainda saltar, registrar o modo, direção, página/capítulo visíveis e se o evento coincidiu com decode ou append; só então corrigir o caminho reproduzido.
+3. Testar G1/F1, G2/F4, G3/F3 e G4 com fontes reais. Manter G5, ADR-0001 e Sync V2 nos gates já definidos; nenhuma migration real ou ativação parcial do Sync V2.
+4. Manter Biblioteca, Popular e Pesquisa Global fora deste bloco para preservar a velocidade confirmada pelo usuário.
+
+Setup integrado disponível: artifact `18241540419`, SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f`; SHAs e runs detalhados em `CURRENT_HANDOFF.md`.

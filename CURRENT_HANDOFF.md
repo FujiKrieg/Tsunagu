@@ -2445,3 +2445,40 @@ Novo bug confirmado manualmente: perto do fim de um capítulo, ao avançar autom
 O JSON limpo mais recente (08:20:52 local) registra 4 atualizações de progresso e 1 consulta DownloaderStatus, zero falhas e readerInteractions vazio. Portanto, não captura a rolagem nem a transição visual. Backend disponível até 08:18:25 local contém métricas da listagem de capítulos, não a timeline visual do leitor.
 
 Especificação, hipóteses, telemetria e testes: [docs/READER_NAVIGATION_REGRESSION_2026-12-30.md](docs/READER_NAVIGATION_REGRESSION_2026-12-30.md). Não houve alteração funcional nesta atualização.
+
+## Navegação do leitor e Setup integrado — 30/12/2026
+
+### Reconciliação dos SHAs e preservação da base
+- Moku Test #28 de referência: `cf6d60f6fa3a2587f6b617ecace6433f65138837`; Tsunagu pin #28: `2b49df858754d14a38e9929ca5cd04e9eaa09d40`.
+- Snapshots das auditorias: Moku `88aca502827c69aa66b9cee63e10be5029d90616`; Tsunagu `f802c12980a154e85db7d29f50b3def7905be10f`.
+- Heads de código usados no Setup desta rodada: Moku `dba30c9fc3d7f62d204afa3c9b07ab84e22d6879`; Tsunagu `ddd4ce57ea7a33bd4554c7c9a906f4d381586592`.
+- Comparação GitHub: Moku está 877 commits à frente do #28 e 233 à frente do snapshot auditado; Tsunagu está 797 commits à frente do pin #28 e 124 à frente do snapshot auditado. Os diffs contêm correções posteriores em leitor, fontes, cache, identidade e outros fluxos. Nenhum checkout/rollback para #28 foi feito.
+- O Tsunagu não recebeu alteração de código nesta rodada. Foram preservados seu resolver REST/GraphQL, paginação, identidade de Source/MediaSource, cache e testes existentes.
+
+### Contrato físico de páginas — resultado da auditoria
+- Moku monta os endpoints de conteúdo em ordem física e 1-based (`pages/1` até `pages/N`). Tsunagu converte o número REST para índice interno com `pageNumber - 1`; o sandbox mantém a URL de cada página ligada ao índice original, mesmo quando a resolução assíncrona termina fora de ordem.
+- Os testes existentes cobrem a primeira, intermediária (7/10) e última página em Single, Double e Long Strip; o Double seleciona o spread que contém a página física escolhida. Os testes de sandbox também cobrem resolução fora de ordem.
+- Não foi encontrada evidência que autorize inverter arrays, deslocar offsets ou alterar a ordenação devolvida pela extensão. Nada disso foi alterado.
+- O relato de seleção ocasional incorreta não foi reproduzido numa execução visual integrada. Portanto, N/T mapping está coerente e coberto em testes, mas o sintoma ainda precisa de aceite manual no Setup Windows; não marcar como resolvido apenas pelo CI.
+
+### Correção implementada — início de capítulo
+- Foi removida a seleção implícita de `last`, `boundaryForward` e `boundaryBack` que podia transportar a leitura para uma página diferente de 1 ao trocar de capítulo.
+- O helper `chapterStartPolicy.ts` separa troca de capítulo (`first`) de reabertura/retomada (`resume`). Trocas feitas por navegação Single/Double/Long Strip e seleção no picker iniciam na página 1. Bookmark explícito continua apontando para sua página. Reabrir/retomar o mesmo capítulo continua respeitando a página salva.
+- A intenção de iniciar na primeira página permanece durante falha de carregamento e retry, sendo limpa somente após uma carga bem-sucedida. A Biblioteca, Popular e Pesquisa Global não foram alteradas.
+- Moku code commit: `576802baed461adf6aebbd12f47f305fc2b355fc`. O commit seguinte `dba30c9fc3d7f62d204afa3c9b07ab84e22d6879` sincroniza este registro e aciona o workflow do Setup.
+
+### CI e instalador integrado
+- Moku Desktop Validation: run `52748760133`, success — Svelte/TypeScript, traduções, testes unitários e build frontend.
+- Windows Rust Validation: run `52748760000`, success — testes nativos Tauri em Windows.
+- Tsunagu CI: run `52740898324`, success — backend build/vet/test, cross-compile e sandbox Gradle no SHA exato `ddd4ce57ea7a33bd4554c7c9a906f4d381586592`.
+- Windows Test Installer: run `52748760005`, success. O manifesto confirma os SHAs exatos acima; compilou backend, JAR sandbox e runtime Java 21 do mesmo checkout Tsunagu.
+- Artifact ID `18241540419`; contém somente o Setup, sidecar SHA-256 e manifesto. Instalador: `Moku-Test_0.16.0_x64-setup.exe`; tamanho 125,078,037 bytes; SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f`. Assinatura MZ/PE e hash conferidos após extração. Artefato expira em 13/01/2027.
+- O Setup está pronto para teste manual, não é release de produção.
+
+### Aceite manual ainda pendente
+1. Testar Single, Double e Long Strip, navegando para a frente/para trás e selecionando páginas 1, 7 e 10 de 10; confirmar que N abre N (no Double, o spread deve conter N).
+2. Em Long Strip, rolar devagar e rápido junto às fronteiras, interromper/inverter o scroll e observar se imagens que terminam de decodificar ou capítulos anexados puxam a posição para cima/baixo. Essa causa visual não foi comprovada nesta rodada.
+3. Trocar de capítulo pelo picker e pelos controles; confirmar página 1. Reabrir o mesmo capítulo por Home/Recentes e confirmar retomada do progresso; abrir bookmark e confirmar página marcada.
+4. Repetir G1/F1 (refresh remoto com sucesso e falha), G2/F4 (variante não ativa em Home/Recentes), G3/F3 (origem exata da Biblioteca) e G4 (capítulos persistidos sem extensão disponível).
+
+G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e foram auditados/preservados; nenhum foi declarado fechado por um teste Windows nesta rodada. G5 (`.tachibk` com progresso/histórico completo), ADR-0001 e Sync V2 continuam pendentes/gated. A migration 0046 existente foi apenas inspecionada; nenhum banco real foi migrado. Nenhum dado/backup do usuário ou Suwayomi, extensão de terceiros, Biblioteca, Popular, Pesquisa Global, `main`, upstream ou PR #1 foi alterado.
