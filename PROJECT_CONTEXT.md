@@ -5751,3 +5751,14 @@ O importador .tachibk usa o Source ID numérico e só associa quando há um cand
 
 A implementação completa de identidade multi-repositório permanece gated: extensions tem UNIQUE(package_name) e extension_source_variants PK package_name/source_id embora repository_key já exista parcialmente. Qualquer alteração de schema exige rebuild/testes SQLite sintéticos, verificação de FKs, backup/rollback e nenhum acesso ao DB real do usuário durante a investigação.
 
+
+
+## Correção de escopo: falha restrita à leitura de páginas e proveniência da biblioteca (30/12/2026)
+
+O usuário confirmou que busca, adição de obras, abertura da ficha, consulta/listagem de capítulos e seleção/abertura do capítulo estão funcionando. O defeito não é uma falha geral das extensões. Em algumas obras, a falha só aparece quando o leitor tenta carregar/mostrar as páginas do capítulo. A mensagem exata ainda não foi reconfirmada.
+
+A investigação deve isolar capítulo → origem/MediaSource → URLs de páginas → download/renderização das imagens. A semântica backend já conhecida de lista vazia GraphQL é apenas uma pista para a telemetria, não prova que todos os casos sejam `ErrNoPages`. Não mudar busca, adição, source discovery, metadados da obra ou listagem de capítulos sem evidência.
+
+A língua incorreta de obras da Biblioteca é uma frente separada e provavelmente envolve proveniência/identidade de dados legados importados por versões antigas. Comparar obras antigas importadas com obras novas adicionadas na mesma build; preservar ambiguidades e nunca associar só por título.
+
+Teste comparativo que o usuário pretende executar: preservar backups; limpar apenas a biblioteca de teste, adicionar poucas obras de Manga Ball/X-Men, testar idioma e leitura, depois ampliar para muitas obras e observar rolagem e falhas. Resultado ainda pendente. Não limpar AppData ou dados do Suwayomi e não iniciar migration real. Qualquer correção deve ser mínima e incluir regressões que provem que busca → adição → ficha → capítulos continua funcionando.
