@@ -771,22 +771,23 @@ LIMIT 1`, item.PackageName).Scan(&existingID, &existingURL, &existingKey, &exist
 			// Disabled extensions still need a persistent artifact under the
 			// local runtime ID, but must not be loaded into the sandbox now.
 			var disabledExtension sqlcgen.Extension
-			if targetKey == repository.SideloadRepositoryKey {
+			if existingOwner {
+				disabledExtension, err = q.GetExtension(ctx, existingID)
+			} else {
+				// The remote index may have removed this extension since export.
+				// The signed-by-hash binary plus the pack's repository identity is
+				// enough to create a temporary Sideload row before safe reassignment.
 				disabledExtension, err = q.UpsertSideloadedExtension(ctx, sqlcgen.UpsertSideloadedExtensionParams{
 					RepositoryID: sideloadID, PackageName: item.PackageName, Name: item.Name,
 					Version: item.Version, ContentType: item.ContentType, Lang: item.Lang,
 				})
-			} else if existingOwner {
-				disabledExtension, err = q.GetExtension(ctx, existingID)
-			} else {
-				disabledExtension, err = q.GetExtensionByPackageName(ctx, item.PackageName)
 			}
 			if err != nil {
 				stats.warnings = append(stats.warnings, fmt.Sprintf("disabled extension %s metadata could not be resolved: %v", item.PackageName, err))
 				stats.failed++
 				continue
 			}
-			if disabledExtension.RepositoryID != repositoryID {
+			if disabledExtension.RepositoryID != repositoryID && disabledExtension.RepositoryID != sideloadID {
 				stats.warnings = append(stats.warnings, fmt.Sprintf("disabled extension %s metadata belongs to a different repository; it was left untouched", item.PackageName))
 				stats.failed++
 				continue
