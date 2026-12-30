@@ -59,6 +59,11 @@ func TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable(t *testing.T) {
 		t.Fatalf("GetMediaSourceByIdentity() = (%+v, %v), want source row 1 without forward-schema Scan errors", storedSource, err)
 	}
 
+	listedSources, err := q.ListSourcesOfTitles(ctx, []int64{1})
+	if err != nil || len(listedSources) != 2 {
+		t.Fatalf("ListSourcesOfTitles() = (%+v, %v), want two source rows without forward-schema Scan errors", listedSources, err)
+	}
+
 	_, err = q.UpdateMediaSourceListing(ctx, sqlcgen.UpdateMediaSourceListingParams{
 		ExtensionID:   sql.NullInt64{Int64: 1, Valid: true},
 		ExtensionName: "A",
