@@ -1013,3 +1013,15 @@ O plano detalhado está em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PL
 | Cobertura do backend log | Termina 08:07:28; JSON gerado 08:13:55 local | Janela final ausente; capturar log completo e teste isolado |
 
 docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md contém o relatório detalhado. Não fazer correção ampla de extensões, migration ou refatoração do leitor a partir destas métricas agregadas.
+
+
+## Navegação do leitor — novo requisito e regressão confirmada (30/12/2026)
+
+| Área | Evidência | Estado / gate |
+|---|---|---|
+| Página inicial ao trocar capítulo | Usuário solicita página 1 ao avançar ou voltar; também vale para seleção e avanço automático | Requisito definido; implementar sem apagar retomada do mesmo capítulo |
+| Long Strip retorna a páginas anteriores | Reproduzido perto do fim do capítulo, associado à passagem automática para o próximo | Regressão confirmada manualmente; causa não localizada; prioridade alta |
+| Telemetria do novo teste | 4 UpdateReadingProgress, 1 DownloaderStatus, zero falhas; readerInteractions vazio | Não descreve a navegação visual; adicionar timeline frontend correlacionada |
+| Regressão de retomada | Reabrir o mesmo capítulo com progresso existente | Deve permanecer funcionando; caso obrigatório de não regressão |
+
+A especificação e a matriz de teste estão em docs/READER_NAVIGATION_REGRESSION_2026-12-30.md. Nenhuma alteração funcional foi feita nesta etapa.
