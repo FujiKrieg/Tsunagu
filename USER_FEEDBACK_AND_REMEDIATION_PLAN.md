@@ -3314,4 +3314,25 @@ A lacuna de telemetria já confirmada no leitor é diferente: o JSON registra se
 No Tsunagu atual, pagecache.GetPageURLs retorna ErrNoPages quando a extensão retorna zero URLs. titles.Try pode tentar alternativas verificadas de mesma língua. Quando todos os candidatos retornam vazio, chapterResolver.Pages converte o resultado para []string{}, nil. Isso explica por que o JSON pode mostrar zero falhas em Chapter enquanto o leitor não recebe páginas.
 
 O Backend Log precisa registrar por tentativa: request ID, fingerprints de mídia/capítulo/MediaSource/Source/extension/runtime, cache hit/miss, contagem de URLs, resultado (vazio/erro/sucesso/cancelado/timeout), ordem/motivo de fallback e duração. Não registrar URLs, títulos, conteúdo ou credenciais. Ainda não está provado que a identidade antiga importada seja a causa do caso do usuário.
+## Plano de remediação — repositórios, extensões e obras multilíngues (30/12/2026)
+
+### Problemas / lacunas
+- A exportação .mokuext já existe, mas no momento inclui repositórios remotos associados às extensões instaladas exportadas; não garante transportar todo repositório remoto configurado sem extensão instalada.
+- Extensões instaladas sem binário legível podem bloquear a exportação para evitar pacote incompleto. O caso Kagane precisa de inventário/preflight, não de remoção automática.
+- .tachibk não registra repositório/package de origem em cada obra; sua associação depende de Source ID numérico. O importador atual conserva ambiguidades como origem não atribuída.
+- Extensões multilíngues podem expor vários Source IDs; a falha observada pode estar concentrada nelas, mas o usuário ainda não testou todas. Não generalizar.
+- Exportação .tachibk atual omite lastPageRead/dateFetch e BackupHistory, exigindo round-trip antes de migração limpa.
+- Constraints de extensão ainda limitam a coexistência global do mesmo packageName em repositórios distintos; repository_key já está parcialmente persistida em variants/media_sources, mas ADR-0001 não está fechada.
+
+### Plano aprovado para investigação
+1. Inventário somente leitura de repositórios, extensões (installed/enabled, binário, runtime ID) e todas as variantes (Source ID/idioma/repository_key).
+2. Validar .mokuext com repositórios, APK/JAR/JS, SHA, enabled/disabled e restore de variantes; ampliar o contrato para incluir todos os repositórios remotos configurados, com avisos explícitos para itens não exportáveis.
+3. Testar extensões multilíngues, primeiro as que já apresentaram comportamento suspeito: cada PT-BR/EN/ALL separadamente, mesma obra/capítulo, comparando adição direta vs obra importada antiga.
+4. Corrigir a persistência/seleção de MediaSource exata na cadeia busca → biblioteca → ficha → capítulos → páginas → cabeçalho → progresso/retomada. Identidade target: repository_key + packageName + Source ID; não inferir por nome/título.
+5. Só reassociar obra antiga quando ID e proveniência forem unívocos; preservar ambiguidade e pedir revisão, nunca fallback global de idioma.
+6. Completar .tachibk lastPageRead/dateFetch/BackupHistory e testar round-trip compatível com versões antigas.
+7. Se colisões multi-repositório exigirem schema composto, desenhar migration em bloco e testar somente fixtures SQLite descartáveis antes de qualquer decisão sobre DB real.
+8. CI exata → um Setup Windows x64 → validação Moku Test isolada; importar primeiro .mokuext, depois .tachibk; nenhuma limpeza/reset antes da aceitação.
+
+Critérios, matriz de teste e guardrails completos estão em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md.
 
