@@ -908,3 +908,20 @@ Nenhum banco real, migration, backup, dado Suwayomi, extensão de terceiros, mai
 3. Avaliar a fluidez do scroll da Biblioteca após overscan Grade 2 / Lista 4. A CI não mede jank real, e demora de capa para carregar não é por si só falha.
 4. Exportar/importar .mokuext e verificar repositórios, binários, extensões habilitadas/desabilitadas e variants sem alterar a biblioteca. Só depois fazer a migração .tachibk em cópia/ambiente preservado.
 
+## Estado adicional — leitor e Setup integrado (30/12/2026)
+
+| Área | Estado comprovado nesta rodada | Limite / próximo gate |
+|---|---|---|
+| Reconciliação #28 → atual | HEADs atuais identificados; mudanças posteriores aos snapshots auditados preservadas; sem checkout/rollback | Não retroceder para #28 |
+| Contrato físico de páginas | Convenção 1-based conferida Moku → Tsunagu → sandbox; testes cobrem 1/7/10 e ordem concorrente | Validar visualmente em Windows; Double mostra o spread que contém N |
+| Seek / progress bar | Guardas de contexto, release slot e clique duplicado cobertos por testes | Fluxo DOM/ponteiro real ainda requer reprodução manual |
+| Long Strip / anchors | Decode antecipado, âncora, histerese e proteção contra resposta obsoleta presentes; testes unitários relevantes passam | Saltos visuais reportados não reproduzidos; não marcar como resolvido |
+| G1/F1 | Refresh remoto source-scoped e falha explícita cobertos por testes | Teste com fonte real |
+| G2/F4 | Origem/capítulo/progresso persistidos exatos e ativação da variante cobertos por testes | Home/Recentes no Windows |
+| G3/F3 | Resolução da origem salva exata e falha fechada cobertas por testes | Abrir itens da Biblioteca no Windows |
+| G4 | Inventário local por MediaSource separado da disponibilidade online | Páginas não baixadas exigem fonte; testar extensão indisponível |
+| F2/G6 | Migration 0046 e teste sintético removem reassociação packageName-only | Nenhum banco real migrado |
+| G5 / ADR-0001 / Sync V2 | Permanecem pendentes; Sync V2 desabilitado | Exigir testes de backup, identidade, integridade e rollback antes de avançar |
+| CI / Setup | Moku Desktop 593/593, Moku Rust, Tsunagu PR CI e Setup integrado exatos passaram | Nenhum teste de runtime Windows executado nesta rodada |
+
+SHAs: Moku 0b918d71342f5569372ca172387842106f5b6d31; Tsunagu 6db13ada751152436cd2832763a579683cdc2b2c. Runs: Moku Desktop 52671527515, Rust 52671527390, Tsunagu PR 52671378332, Installer 52671527535. Artifact: 18208338092; Setup SHA-256 11911ea191ee8ded81f36ca180402006b40a90a857aeb3816d4f9759dc5a8126.
