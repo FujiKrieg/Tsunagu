@@ -2296,3 +2296,49 @@ A documentação sincronizada em ambos os repositórios deve passar CI nos SHAs 
 3. Avaliar a fluidez do scroll da Biblioteca após overscan Grade 2 / Lista 4. A CI não mede jank real, e demora de capa para carregar não é por si só falha.
 4. Exportar/importar .mokuext e verificar repositórios, binários, extensões habilitadas/desabilitadas e variants sem alterar a biblioteca. Só depois fazer a migração .tachibk em cópia/ambiente preservado.
 
+## Continuidade — revisão do leitor e Setup integrado para validação Windows (30/12/2026)
+
+### Reconciliação de versões e escopo
+- Branch de trabalho preservada: work/windows-desktop. HEAD Moku: 0b918d71342f5569372ca172387842106f5b6d31; HEAD Tsunagu: 6db13ada751152436cd2832763a579683cdc2b2c.
+- A referência comportamental #28 (Moku cf6d60f6fa3a2587f6b617ecace6433f65138837 / Tsunagu 2b49df858754d14a38e9929ca5cd04e9eaa09d40) está centenas de commits antes dos snapshots auditados e da branch atual. Não foi feito checkout/rebase cego nem descarte de alterações posteriores.
+- Os três relatórios completos de auditoria e o documento de continuidade do leitor foram lidos. A comparação pós-snapshot identificou mudanças relevantes de leitor, origem de capítulos e resolução de páginas; as implementações atuais foram avaliadas sem regressão deliberada à base #28.
+- Nenhuma alteração de código-fonte foi feita neste bloco: a investigação não demonstrou uma causa única e reproduzível para os saltos visuais reportados. Não alterar índices, offsets, ordem da lista ou cache sem evidência.
+
+### Contrato de página verificado
+- Moku mantém números físicos de página em base 1 e consulta a URL pelo índice page - 1 em Single, Double e Long Strip. chapterLoader preserva a lista ordenada recebida da extensão e monta endpoints locais com n = índice + 1.
+- Tsunagu recebe o número de página do endpoint REST em base 1, valida o intervalo e consulta a lista remota com pageNumber - 1. O sandbox resolve URLs concorrentes com awaitAll, que preserva a ordem de entrada; há teste determinístico para conclusões fora de ordem.
+- Os testes Moku existentes cobrem páginas 1, 7 e 10 e a resolução do URL físico correspondente em Single, Double e Long Strip, além de páginas inicial/intermediária/final no page picker. Não foi encontrada inversão geral entre número exibido, índice da lista, identificador e URL.
+- Semântica específica do Double: selecionar a página física 7 abre o spread que contém 7 (por exemplo, páginas 6–7 na configuração sem offset); o estado/cabeçalho do spread pode exibir a primeira página do grupo, 6. Isso não significa que o conteúdo físico 7 foi reindexado. Validar o conteúdo da dupla, não apenas o número principal.
+- Progress bar e page picker foram rastreados até os commits de seek. Gestos de ponteiro capturam o contexto exato de capítulo/layout, preferem o segmento sob o ponteiro no release e descartam respostas obsoletas. Os testes cobrem cancelamento, clique nativo duplicado, contexto obsoleto e mapeamento de slots. Ainda falta reprodução manual do sintoma em cada modo.
+
+### Saltos de scroll — estado da investigação
+- Long Strip foi inspecionado de ponta a ponta: carregamento com decode antes de publicar a imagem, janela limitada por proximidade da linha de leitura, proteção por URL/índice contra respostas obsoletas, preservação de âncora de layout e cancelamento de restauração quando o usuário assume o scroll.
+- A regra de seleção de página sob a linha de leitura usa a mesma geometria no PageView e no LongstripViewer, com histerese para pequenas oscilações N/N−1. Testes cobrem fronteiras, gaps, reflow da página atual e saltos intencionais de várias páginas.
+- Esses testes comprovam as funções e contratos isolados, não o comportamento visual integrado sob eventos reais do Windows, trackpad/roda, decode tardio e mudança de capítulo. O salto visual continua NÃO reproduzido nem encerrado; não foi feita alteração especulativa no scroll.
+- Single e Double também foram verificados quanto a resolução/commit assíncrono e identidade de capítulo/página, mas não há teste de browser que simule integralmente reflow, resize, gesto e imagem real. A validação manual é necessária antes de alterar esses caminhos.
+
+### G1–G4 e demais gates
+- G1/F1: a ficha usa refresh remoto forçado e source-scoped nos caminhos explícitos, trata extensão indisponível/falha como erro e mantém a leitura do inventário local separada. Testes unitários cobrem sync forçado e falhas; teste com fontes reais permanece manual.
+- G2/F4: retomada e estado do leitor consultam a MediaSource/capítulo persistidos exatos, inclusive variante não ativa; testes verificam ativação da origem salva e recusa de ID desconhecido. Fluxo real Home/Recentes no Windows continua manual.
+- G3/F3: rota da Biblioteca qualifica a origem salva exata antes de resolver metadados e falha fechada para origem ausente/ambígua; testes impedem escolher EN por preferência quando a origem vinculada é outra. Execução real no Windows continua manual.
+- G4: capítulos já persistidos são consultados pela identidade da MediaSource, sem exigir extensão online; fixture confirma isolamento entre obras. Páginas não baixadas continuam dependendo da origem online.
+- F2/G6: migração Tsunagu 0046_drop_legacy_package_only_title_relink.sql remove o trigger legado que reassociava apenas por packageName; teste de migração sintético cobre colisões de repositório e Source ID exato. Nenhum banco real do usuário foi migrado nesta rodada.
+- G5 (.tachibk), implementação completa de ADR-0001 e Sync V2 permanecem pendentes/gated. Não houve execução de migration, alteração de backup real ou ativação de Sync V2.
+- Biblioteca, Popular Right Now e Pesquisa Global não foram alterados nesta rodada.
+
+### CI e artefato integrado
+- Moku SHA 0b918d71342f5569372ca172387842106f5b6d31: Desktop Validation run 52671527515 success (593 testes Node: 593 pass, 0 fail; validação Svelte/TypeScript/traduções e build estático também passaram); Windows Rust Validation run 52671527390 success.
+- Tsunagu SHA 6db13ada751152436cd2832763a579683cdc2b2c: PR CI run 52671378332 success no SHA exato (backend e sandbox). O push run 52671373641 foi cancelado antes dos jobs e não é tratado como aprovação. PR #1 permanece aberta; não foi mergeada.
+- Windows Test Installer run 52671527535 success; verificou os dois SHAs exatos e CI bem-sucedido correspondente antes de compilar.
+- Artifact ID 18208338092, ZIP Moku-Test-Windows-x64-0b918d71342f5569372ca172387842106f5b6d31, SHA-256 do ZIP 7f929f0d6ba355d34fa3a69f164dffca1ee224b700083b07a2c4a461a394bec5.
+- Setup Moku-Test_0.16.0_x64-setup.exe, SHA-256 verificado independentemente: 11911ea191ee8ded81f36ca180402006b40a90a857aeb3816d4f9759dc5a8126. ZIP contém apenas Setup, sidecar SHA-256 e manifesto. Manifesto confirma os SHAs Moku/Tsunagu acima e hooks de teste sem ações globais de processos/firewall.
+- O build comprova CI, compilação e empacotamento; não comprova execução visual no Windows nem elimina a necessidade de teste manual.
+
+### Próximo gate manual
+1. Em Single e Long Strip, escolher 1, 7 e 10 de 10 e conferir a imagem física exibida.
+2. Em Double, escolher 7 e conferir que a dupla contém a página 7 (ex.: 6–7); verificar também primeira e última dupla.
+3. Em Long Strip, rolar lentamente e rapidamente através de limites de páginas, com wheel/trackpad e carregamento de imagens; observar se a posição física salta mesmo quando a linha de leitura não cruza para outra página. Repetir perto da transição entre capítulos.
+4. Testar retomada Home/Recentes em uma variante PT-BR/EN/ALL que não seja a ativa, refresh remoto da ficha e acesso ao inventário local com a extensão temporariamente indisponível, sem apagar dados.
+5. Relatar apenas qual modo/ação reproduz o salto ou a página divergente; não é necessário enviar banco, backup ou log para continuar a análise.
+
+Não limpar AppData, não resetar biblioteca, não mexer em dados originais do Suwayomi, não alterar extensões de terceiros, não mergear PR #1 e não iniciar migrations adicionais sem os gates definidos.
