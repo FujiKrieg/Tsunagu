@@ -5727,4 +5727,11 @@ Regras permanentes para esta investigação:
 - Manter buffers limitados, sampling e overhead baixo. A instrumentação não pode competir com scroll, leitor, renderização, SQLite ou decode de imagens.
 
 Nenhuma melhoria de telemetria descrita acima é considerada implementada até haver alteração de código, testes e CI identificáveis.
+## Retificação de telemetria da Biblioteca — relatório separado já implementado (30/12/2026)
+
+O Session Performance JSON geral não contém toda a telemetria visual da Biblioteca. Moku já possui relatório separado, exportado em Configurações → Desempenho → Scroll da Biblioteca → Download (arquivo moku-library-scroll-*.json). O relatório combina libraryScroll e appPerformance.
+
+O coletor em libraryScrollDiagnostics.ts, integrado em LibraryGrid.svelte, já registra range virtualizado, quantidade de itens renderizados, scrollTop/delta/velocidade, histogramas de frame gap, long tasks e timings/erros de recursos de imagens. Usa limites de sessões/amostras e amostragem de frames para controlar custo.
+
+Não reimplementar essa parte antes de analisar o relatório dedicado. O arquivo ainda não foi enviado nesta sessão. Investigar somente lacunas demonstráveis, como posição de cartão âncora e motivo de reflow. A lacuna mais clara está no leitor: a página ativa é calculada durante o scroll e âncoras/imagens são gerenciadas, mas esses eventos não são incluídos no JSON como timeline.
 
