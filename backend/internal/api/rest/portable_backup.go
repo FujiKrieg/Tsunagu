@@ -819,10 +819,15 @@ LIMIT 1`, item.PackageName).Scan(&existingID, &existingURL, &existingKey, &exist
 				if clientErr != nil {
 					err = clientErr
 				} else {
-					_, err = client.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
-						ExtensionId: result.PackageName, JarPath: result.JarPath.String,
-						ContentType: sandbox.ContentTypeToProto(result.ContentType), Lang: result.Lang,
-					}})
+					runtimeID := syncpkg.RuntimeExtensionIDForExtension(result, result.SourceID)
+					if runtimeID == "" {
+						err = fmt.Errorf("extension %s has no valid local runtime identity", item.PackageName)
+					} else {
+						_, err = client.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
+							ExtensionId: runtimeID, JarPath: result.JarPath.String,
+							ContentType: sandbox.ContentTypeToProto(result.ContentType), Lang: result.Lang,
+						}})
+					}
 				}
 			}
 			if err != nil {
