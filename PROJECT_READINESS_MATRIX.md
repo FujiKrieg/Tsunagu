@@ -925,3 +925,17 @@ Nenhum banco real, migration, backup, dado Suwayomi, extensão de terceiros, mai
 | CI / Setup | Moku Desktop 593/593, Moku Rust, Tsunagu PR CI e Setup integrado exatos passaram | Nenhum teste de runtime Windows executado nesta rodada |
 
 SHAs: Moku 0b918d71342f5569372ca172387842106f5b6d31; Tsunagu 6db13ada751152436cd2832763a579683cdc2b2c. Runs: Moku Desktop 52671527515, Rust 52671527390, Tsunagu PR 52671378332, Installer 52671527535. Artifact: 18208338092; Setup SHA-256 11911ea191ee8ded81f36ca180402006b40a90a857aeb3816d4f9759dc5a8126.
+## Observabilidade de sessão — novo gate (30/12/2026)
+
+| Área | Evidência atual | Estado / gate |
+|---|---|---|
+| Leitor: scroll/página/âncora | JSON v3 tem dois eventos seek, nenhum timeline de scroll, troca de página ou âncora | Instrumentação insuficiente; criar timeline frontend amostrada e teste de evento pós-Promise |
+| Biblioteca: irregularidade visual durante scroll | Dois frame gaps parciais sem estado da virtualização/cartões/imagens/reflow | Instrumentação insuficiente; registrar range virtualizado, cartão âncora, geometria, decode, ResizeObserver e long tasks |
+| Capítulos/páginas: identidade e resultado vazio | Chapter/Chapters sem falhas contabilizadas, mas sem detalhe suficiente para distinguir zero páginas de erro/resolução incorreta | Backend precisa de trace correlacionado MediaSource/Source/extension/runtime, resultado count e classificação explícita |
+| Home: navigation route missing | Log registra rejeições e boundary 500; usuário não percebeu falha ao testar | Anomalia não reproduzida; adicionar pathname de destino/chamada e monitorar, sem declarar regressão |
+| Kagane | Startup registra metadado sem JAR; usuário não localiza a extensão na UI | Origem do registro ainda desconhecida; não remover automaticamente |
+| Correlação frontend/backend | Sem diagnosticSessionId/requestId comuns comprovados no JSON e Backend Log | Definir IDs compartilhados, Build SHA e relógios monotônicos |
+| Privacidade/overhead | Requisitos ainda não implementados | Ring buffer/sampling; não exportar URLs, tokens, cookies ou conteúdo; medir custo |
+
+Este gate é observabilidade primeiro: não autoriza alterar a lógica de scroll/leitor/Biblioteca nem remover extensão antes que o novo diagnóstico consiga diferenciar as causas.
+
