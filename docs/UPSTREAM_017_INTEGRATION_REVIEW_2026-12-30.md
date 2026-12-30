@@ -1,0 +1,116 @@
+# Revisão de integração — Moku 0.17.0 + Tsunagu 0.10.0
+
+**Data:** 30/12/2026  
+**Escopo:** integração seletiva em branches isoladas, sem merge do upstream e sem modificar a branch estável `work/windows-desktop`.
+
+## Fontes upstream e estratégia
+
+- Moku upstream 0.17.0: [release](https://github.com/moku-project/Moku/releases/tag/v0.17.0), release commit `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- Tsunagu upstream 0.10.0: [release](https://github.com/moku-project/Tsunagu/releases/tag/v0.10.0).
+- A diferença entre os forks e o upstream é grande. O modelo de identidade de extensões do fork usa Runtime ID/Repository ID e variantes com sufixo `@sourceId`; o upstream usa `package#sourceId`. Uma integração ampla trocaria pressupostos de identidade, tabelas, APIs, backups e rotas.
+- Decisão: não fazer merge/rebase do upstream inteiro. Portar e adaptar funcionalidades isoladas, preservando os IDs e as proteções já existentes.
+
+## Branches e SHAs do experimento
+
+O experimento foi criado a partir dos heads de trabalho estável então existentes:
+
+- Moku `work/windows-desktop`: `99e79efa8169eee8d4e7915627fb7d4861525515`.
+- Tsunagu `work/windows-desktop`: `865fc3ad156517539a92b886ff37da66b0bbd527`.
+
+Branches isoladas:
+
+- [Moku experiment/upstream-0.17](https://github.com/mYagoSec/Moku/tree/experiment/upstream-0.17)
+- [Tsunagu experiment/upstream-0.17](https://github.com/mYagoSec/Tsunagu/tree/experiment/upstream-0.17)
+
+Heads no snapshot deste registro:
+
+- Moku: `62e0b5be7abecc09555fc933af5e8542aca7cb87`.
+- Tsunagu: `b3baa5d95996b92f38440af04d0dc1c1ba7f6ab7`.
+
+## Funcionalidades do upstream adaptadas
+
+### Moku — pré-carregamento por intenção
+
+A ideia upstream `Load Series on Hover` foi adaptada sem chamar o carregador completo da série:
+
+- Novo `src/lib/core/ui/intent.ts`: attachment com atraso curto no pointer hover/foco, cancelamento ao sair e execução imediata ao pressionar.
+- Novo `prefetchSeries()` em `src/lib/state/series.svelte.ts`: busca somente metadados da série/source exata. A sincronização dos capítulos fica para a abertura real.
+- `LibraryGrid.svelte` usa o attachment nos cards/linhas.
+
+Isso evita que o prefetch de cada card dispare sincronizações de capítulo ou mude a fonte ativa. A virtualização própria da Biblioteca e sua telemetria foram mantidas; não substituímos o grid por outro mecanismo upstream.
+
+### Moku + Tsunagu — capas redimensionadas na dimensão de exibição
+
+A ideia upstream `Ask for Covers at the Size They Are Shown` foi adaptada ao proxy e cache já endurecidos no fork:
+
+- Novo `src/lib/core/cover/coverSize.ts` e testes: calcula escala CSS × device pixel ratio × UI zoom e seleciona tamanhos limitados (128, 256, 384, 512, 768).
+- `Thumbnail.svelte` envia `?w=N` somente para rotas locais de proxy; URLs externas permanecem intactas.
+- Novos `backend/internal/image/thumb.go` e `thumb_test.go` usam cache limitado e resize com dimensões discretas.
+- O proxy existente de Tsunagu preserva validação, autenticação, fallback para a capa original, cache e controle de concorrência. As miniaturas redimensionadas também são removidas pela rotina de limpeza do cache.
+
+Não substituímos o proxy existente pelo código upstream sem adaptação.
+
+### Leitor Single/Double — páginas maiores que a área visível
+
+A navegação de leitura de páginas grandes do upstream foi integrada aos componentes atuais:
+
+- Novos `pagePan.ts`, `pagePan.test.ts` e `pagePanner.svelte.ts`.
+- `PageView.svelte` usa o panner para percorrer o excedente antes de virar e preserva o offset de retomada.
+- `MangaReader.svelte` direciona navegação, tap zones, swipe e teclas por uma função que primeiro tenta pan; só vira quando não há mais área a percorrer.
+- `inspectGestures.ts` calcula os limites a partir da geometria transformada da página.
+- `DoubleViewer.svelte` ajusta spreads maiores ao modo de ajuste e evita limitar o tamanho do spread em Fit Width/Original.
+
+**Limite:** isto é melhoria de navegação em páginas grandes; não demonstra nem resolve o bug separado de Long Strip que retorna a páginas anteriores. Long Strip continua usando as proteções do fork, sem ser substituído pelo viewer upstream.
+
+### Tsunagu — round-trip de progresso/histórico/categorias em backups
+
+A correção upstream de backup foi adaptada ao schema já existente no fork:
+
+- Exporta `LastPageRead` (convertendo Moku 1-based para o índice 0-based do formato Mihon).
+- Exporta histórico de leitura e duração por capítulo.
+- Exporta categorias customizadas vazias e sua ordem.
+- Importa páginas, histórico e ordem de categorias.
+- Reutiliza as tabelas existentes `reading_pages`, `reading_sessions`, `reading_progress` e `folders`. Não foi criada migration nova e nenhum banco real foi migrado.
+
+Foi adicionado o teste de round-trip `TestARestoredBackupExportsTheSameReadingState`, cobrindo página, histórico e categoria. A compilação/testes do backend é o gate obrigatório antes de considerar esta adaptação aprovada.
+
+## Identidade multilíngue: preservar o modelo atual, não transplantar IDs upstream
+
+O Tsunagu do fork já possui:
+
+- tabela `extension_source_variants`, com chave `(package_name, source_id)`;
+- catálogo persistente de variante, idioma, content type, ícone, base URL e Source ID;
+- associação de `media_sources.legacy_source_id`;
+- triggers que reconectam fontes exatas quando a extensão retorna e marcam a variante indisponível quando some;
+- runtime IDs próprios e endereçamento de variante via `@sourceId` no sandbox/GraphQL.
+
+Por isso, o formato upstream `package#sourceId` não deve ser copiado nem misturado com o runtime ID existente. A tela/API upstream para listar e habilitar/desabilitar cada idioma ainda não foi portado para o modelo de dados atual; a implementação deve ser avaliada separadamente.
+
+**Critério ainda aberto:** o usuário exige que uma obra salva na variante PT-BR não apareça como salva na variante EN e vice-versa, conforme o comportamento do Suwayomi. A presença de Source IDs distintos no backend não prova, sozinha, que a Biblioteca, o status salvo, a ficha, o leitor e o progresso respeitam essa separação. Verificar se o agrupamento de múltiplas `MediaSource` sob um único `Media` produz duplicação entre grupos de idioma; criar testes de aceitação com duas variantes da mesma extensão. Não declarar a paridade de idioma concluída até validar essa semântica.
+
+## Funcionalidades deliberadamente não substituídas
+
+- Virtualização/scroll da Biblioteca: mantida a implementação própria com telemetria; não substituída por `VirtualGrid` upstream.
+- Identidade de obras/fontes e migrations: mantidas as chaves e o modelo do fork.
+- Long Strip: não substituído pelo leitor upstream; bug de retorno de páginas permanece aberto.
+- Source language enable/disable UI: ainda não portado.
+- Não houve alteração em `work/windows-desktop`, `main`, upstream, PRs, dados Suwayomi, extensões de terceiros ou dados locais do usuário.
+
+## CI e artefatos
+
+Runs acionados na branch experimental:
+
+- Moku Desktop Validation: [52845785357](https://github.com/mYagoSec/Moku/actions/runs/52845785357). No snapshot desta revisão: sucesso.
+- Moku Windows Rust Validation: [52845785347](https://github.com/mYagoSec/Moku/actions/runs/52845785347). No snapshot desta revisão: em andamento.
+- Tsunagu CI: [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171). Sandbox concluído com sucesso; backend estava na etapa final de cross-compile, depois de build/vet/test.
+
+Ainda não foi criado Setup. Não instalar nem distribuir esta branch até que todos os gates terminem e os testes de integração/backup estejam verdes. Quando o código 0.17 for empacotado como fork customizado, a próxima versão será **0.17.1**, conforme `docs/BUILD_VERSIONING_POLICY.md`; não reutilizar 0.16.0 nem o número oficial 0.17.0.
+
+## Próximas etapas
+
+1. Aguardar e confirmar os três resultados CI nos SHAs exatos.
+2. Corrigir falhas de build/test sem retirar cobertura nem alterar a branch estável.
+3. Adicionar testes específicos para identidade da variante PT-BR/EN na Biblioteca/status de salvo.
+4. Continuar a investigação instrumentada do retorno no Long Strip; não confundir com o novo page panner de Single/Double.
+5. Concluir a validação do backup round-trip, incluindo casos de categoria vazia e página de leitura.
+6. Só então gerar Setup separado com versão exclusiva e manifesto dos SHAs.
