@@ -242,3 +242,44 @@ Não registrar URL completa, título, query strings, cookies, tokens, headers de
 
 Essa é uma explicação confirmada pelo código sobre a contabilização de sucesso/zero páginas; ainda não identifica qual entrada antiga do usuário está incorreta.
 
+
+
+## Auditoria dos logs enviados pelo usuário — sessão de 30/12/2026
+
+Arquivos analisados: JSON de sessão schemaVersion 3 (gerado em 2026-12-30T11:13:55.590Z) e trecho do Backend Log do Tsunagu apresentado na conversa. O backend colado termina às 08:07:28 no relógio local, enquanto o JSON foi gerado às 08:13:55 local; portanto, o backend fornecido não cobre os minutos finais da sessão.
+
+### O que os dados confirmam
+
+- JSON: 969 requisições, 18 falhas agregadas. A contagem das operações por source mostra 18 cancelamentos de PopularManga (Manga Ball PT-BR 6, Manga Ball EN 7, XCOMIC EN 3, XCOMIC 2, XCOMIC PT-BR 0), exatamente os 18 itens contabilizados como falha na operação agregada PopularManga. Logo, essas 18 falhas não são falhas de leitura; são cancelamentos de carregamento Popular Right Now.
+- Operações Chapters (80), Chapter (11) e MediaSources (85) aparecem com zero falhas. Isso confirma que as consultas de listagem/metadata responderam, mas não prova que o resolver que busca as páginas reais do capítulo obteve URLs.
+- O JSON contém 18 readerInteractions: 17 eventos seek e um chapter_selection. Não há evento de tentativa de abertura/leitura do capítulo, retorno de páginas, contagem de URLs de página, falha de imagem ou estado do carregador do leitor. O schemaVersion 3 exportado nessa sessão não permite correlacionar a mensagem This chapter has no pages com a chamada backend correspondente.
+- AddMediaToFolder tem 67 operações, zero falhas registradas, média ~778 ms e máximo ~11.250 ms. Os samples library.folder_mutation têm 16 amostras bem-sucedidas, com máximos de ~4.317 ms. As métricas não são uma decomposição completa do bloqueio percebido na interface e não identificam a operação específica de adicionar a partir de Search.
+- Search aparece com duas operações bem-sucedidas. Não há no JSON um evento específico para a validação que mostra The source returned a different title. Nothing was added.
+
+### Evidências relevantes do Backend Log
+
+1. O sandbox enumerou variantes reais das duas extensões sem falha de instalação:
+   - Manga Ball: extension_id 103, package eu.kanade.tachiyomi.extension.all.mangaball, PT-BR Source ID 35546023386335815, EN/preferred Source ID 1448906013733277368.
+   - XCOMIC: extension_id 198, package eu.kanade.tachiyomi.extension.all.xcomic, PT-BR Source ID 1660243857802336382, EN/preferred Source ID 1951931397842101209, ALL Source ID 7503768123990313103.
+2. Há várias linhas resolve_media_variant usando os Source IDs PT-BR corretos de Manga Ball e XCOMIC. Isso é evidência positiva de que a resolução da variante de catálogo estava ocorrendo para esses media IDs. Não prova que o resolver de páginas do capítulo use a mesma identidade até o fim.
+3. sqlite_tx_perf subsystem=titles operation=ForSources status=body_error aparece uma vez às 08:06:23.524. É uma pista a investigar para a associação/adição pela busca, mas o log não mostra erro interno, dados esperados/retornados ou request ID; não é possível associá-la com certeza à mensagem de título diferente.
+4. O FlareSolverr gerenciado falha ao inicializar uma sessão Chrome (SessionNotCreatedException, Chrome não alcançável), termina com exit status 1 e o gerenciador registra retry. Isso é um defeito real do serviço gerenciado nesta sessão e pode afetar fontes/capítulos que dependam de resolução de desafios. Nenhuma linha fornecida correlaciona essa falha a um pedido específico de páginas, então ainda é hipótese, não causa comprovada.
+5. Mensagens extension call abandoned by the server (InterruptedException/InterruptedIOException) aparecem após chamadas HTTP. São consistentes com chamadas do sandbox interrompidas/canceladas pelo contexto do servidor; não devem ser contadas automaticamente como falha da extensão nem associadas à leitura sem request ID.
+
+### Conclusão e próximo diagnóstico necessário
+
+Os logs não localizam a causa de This chapter has no pages. A listagem de capítulos está funcional, porém falta telemetria exatamente na operação de páginas. O próximo passo técnico deve adicionar uma trilha sanitizada e correlacionada entre frontend e backend no caminho chapter selected → chapterResolver.Pages → pagecache.GetPageURLs → URLs retornadas → requisições/decodificação das imagens.
+
+Campos mínimos:
+- request/diagnostic ID compartilhado;
+- media ID e chapter row ID locais;
+- MediaSource row ID, extension ID/runtime ID, repository key/package e Source ID/language efetivos;
+- cache hit/miss;
+- cada candidato tentado, motivo de fallback e resultado empty/error/cancelled/timeout;
+- quantidade de page URLs devolvidas;
+- para cada imagem, status HTTP ou erro de transporte, content type e resultado de decode, sem URL completa, cookies, tokens, headers privados ou conteúdo da página;
+- estado/saúde do FlareSolverr no instante do pedido, apenas quando aplicável.
+
+Para The source returned a different title. Nothing was added, adicionar log estruturado da comparação que rejeita a entrada: identidade/source ID do resultado selecionado, media/external ID e razão da divergência, com fingerprints em vez de URL completa. Correlacionar o único titles.ForSources body_error somente se um novo teste capturar request ID e causa interna.
+
+Não fazer alteração ampla de extensões, variante, busca, leitor ou schema por causa deste snapshot. Primeiro capturar uma tentativa de leitura que falha com a trilha acima; em seguida corrigir apenas a etapa comprovadamente defeituosa. O serviço FlareSolverr deve ser investigado como uma pista separada e não pode ser declarado como causa raiz antes de correlacionar uma requisição real.
