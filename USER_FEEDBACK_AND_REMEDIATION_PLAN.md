@@ -3220,3 +3220,26 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 - Commits Tsunagu: `3e2d8b17`, `4421782e`.
 - Actions Moku: `52665063379` (primeira execução, falha somente no novo teste de histerese), `52665286587` (Desktop Validation success), `52665286616` (Windows Rust Validation success).
 - Actions Tsunagu: `52665058732` (push cancelado sem jobs), `52665065442` (PR #1; sandbox success e backend pendente no snapshot).
+
+## Continuação — desempenho da Biblioteca e identidade dos binários no restore (30/12/2026 UTC)
+
+### Biblioteca / scroll
+- Moku commit \`a4ad87cb524716d3f88676484e68f126f517a14d\` reduziu o overscan da virtualização de 4 para 2 linhas no modo Grade e de 6 para 4 no modo Lista. As linhas visíveis continuam sempre montadas; a mudança reduz apenas cartões/capas fora da tela que ficam pré-montados.
+- O objetivo é reduzir DOM, componentes e imagens simultaneamente montados, especialmente em monitores ultrawide que comportam muitas colunas. A hipótese de ganho precisa ser validada em uso real; o CI não mede fluidez visual. Há instrumentação local de scroll que registra intervalos de frame, long tasks, quantidade de itens montados e timing agregado das imagens sem exportar URLs/identificadores.
+- Moku Desktop Validation run \`52665996781\` e Windows Rust Validation \`52665996793\`, no SHA acima, concluíram success. O frontend validou Svelte/TypeScript, traduções, testes unitários e build de produção.
+- Não aumentar nem reduzir novamente o overscan sem observar resultado de scroll rápido e normal no Windows. A Biblioteca já é virtualizada; scroll jank residual pode vir de montagem de cartões, decode de capas, layout ou tarefas longas e precisa ser diferenciado pelos diagnósticos.
+
+### Correção adicional do restore de extensões
+- Durante a auditoria do fluxo real de importação, foi confirmado que o sandbox usa IDs locais (\`ext-<rowID>\` quando não há \`runtime_id\` persistido) para nomear arquivos e descarregar/carregar extensões. O restore antigo ainda tentava descarregar e gravar arquivos pelo \`packageName\`, identidade declarada pelo APK.
+- Tsunagu commit \`9c7e0ebb7d7c443ddae80647390b2e5d1358df91\` atualiza o restore para descarregar pelo runtime ID confirmado na linha da extensão e gravar APK/JAR/JS em \`<ExtensionsDir>/<runtimeID>.<ext>\`, que é o contrato do ExtensionRegistry.
+- Extensões desativadas que possuem binário passam a ser guardadas no caminho local correto sem serem carregadas na JVM durante a importação. A metadata só é restaurada se o pacote ainda estiver ligado ao repositório comprovado; colisões ou owners divergentes continuam falhando de forma conservadora.
+- Foi adicionado \`portableExtensionArtifactPath\` e testes que cobrem o fallback legado \`ext-42.apk\`, um runtime ID persistido e rejeição de extensão sem identidade/tipo válido.
+- Esta correção afeta tanto o restore do backup portátil completo quanto o adaptador \`.mokuext\`, porque ambos compartilham \`restorePortableExtensions\`. Ela não altera migrations nem cria suporte a duplicatas globais de packageName.
+
+### CI e limites do snapshot
+- Moku Desktop Validation \`52665996781\`: success. Moku Windows Rust Validation \`52665996793\`: success.
+- Tsunagu PR CI após o runtime-restore commit: run \`52666686318\` (SHA \`9c7e0ebb7d7c443ddae80647390b2e5d1358df91\`) estava pendente na fila. O push run \`52666678519\` foi cancelado antes dos jobs por concorrência. O PR CI anterior \`52665684849\` continuava em execução no último snapshot. Nenhum desses estados pendentes/cancelados pode ser declarado verde.
+- Nenhum novo Setup Windows x64 integrado foi produzido. Não foi feito teste manual de restore, exportação \`.mokuext\` ou desempenho real da Biblioteca nesta etapa.
+- A exportação \`.mokuext\` continua limitada a extensões instaladas de repositórios remotos com identidade comprovada; não inclui Sideloaded sem proveniência, biblioteca, capítulos, progresso, capas ou configurações. O import pede confirmação porque contém código executável.
+- Próximos gates: terminar CI Tsunagu nos SHAs finais; validar round-trip de \`.mokuext\` e restore de extensões habilitadas/desabilitadas em fixture isolado, incluindo caminhos runtime; depois gerar um único Setup Windows x64. Só então solicitar ao usuário teste sobre a instalação Moku Test existente, sem outro diretório e sem apagar a biblioteca antes de preservar backups.
+
