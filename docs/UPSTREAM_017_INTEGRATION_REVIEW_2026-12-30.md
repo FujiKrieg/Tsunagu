@@ -101,16 +101,16 @@ Por isso, o formato upstream `package#sourceId` não deve ser copiado nem mistur
 Runs acionados na branch experimental:
 
 - Moku Desktop Validation: [52845785357](https://github.com/mYagoSec/Moku/actions/runs/52845785357). No snapshot desta revisão: sucesso.
-- Moku Windows Rust Validation: [52845785347](https://github.com/mYagoSec/Moku/actions/runs/52845785347). No snapshot desta revisão: em andamento.
-- Tsunagu CI: [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171). Sandbox concluído com sucesso; backend estava na etapa final de cross-compile, depois de build/vet/test.
+- Moku Windows Rust Validation: [52845785347](https://github.com/mYagoSec/Moku/actions/runs/52845785347). Concluiu com success.
+- Tsunagu CI: [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171). Sandbox, backend build/vet/test e cross-compile concluíram com success.
 
-Ainda não foi criado Setup. Não instalar nem distribuir esta branch até que todos os gates terminem e os testes de integração/backup estejam verdes. Quando o código 0.17 for empacotado como fork customizado, a próxima versão será **0.17.1**, conforme `docs/BUILD_VERSIONING_POLICY.md`; não reutilizar 0.16.0 nem o número oficial 0.17.0.
+Ainda não foi criado Setup. Não instalar nem distribuir esta branch até completar os testes de aceitação visual e o teste de backup em perfil descartável. Quando o código 0.17 for empacotado como fork customizado, a próxima versão será **0.17.1**, conforme `docs/BUILD_VERSIONING_POLICY.md`; não reutilizar 0.16.0 nem o número oficial 0.17.0.
 
 ## Próximas etapas
 
-1. Aguardar e confirmar os três resultados CI nos SHAs exatos.
+1. Os três resultados CI estão verdes nos SHAs exatos; manter esse resultado registrado e revalidar em qualquer commit posterior.
 2. Corrigir falhas de build/test sem retirar cobertura nem alterar a branch estável.
 3. Adicionar testes específicos para identidade da variante PT-BR/EN na Biblioteca/status de salvo.
 4. Continuar a investigação instrumentada do retorno no Long Strip; não confundir com o novo page panner de Single/Double.
-5. Concluir a validação do backup round-trip, incluindo casos de categoria vazia e página de leitura.
+5. Fazer validação adicional do backup round-trip em perfil descartável, incluindo categorias vazias, ordem, página de leitura e histórico.
 6. Só então gerar Setup separado com versão exclusiva e manifesto dos SHAs.
