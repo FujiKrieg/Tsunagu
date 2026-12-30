@@ -52,7 +52,7 @@ UPDATE media_sources SET
     legacy_source_id = COALESCE(legacy_source_id, sqlc.narg(legacy_source_id)),
     extension_removed_at = NULL
 WHERE id = sqlc.arg(id)
-RETURNING *;
+RETURNING id, media_id, kind, extension_id, extension_name, package_name, external_id, title, cover_url, description, status, author, artist, priority, added_at, chapters_synced_at, extension_removed_at, legacy_source_id;
 
 -- name: MarkMediaSourceChaptersSynced :exec
 UPDATE media_sources SET chapters_synced_at = CURRENT_TIMESTAMP WHERE id = ?;
