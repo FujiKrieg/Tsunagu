@@ -168,3 +168,32 @@ Somente depois das fases anteriores:
 ## 6. Estado nesta data
 
 Este arquivo é um plano de execução, não uma declaração de conclusão. A portabilidade .mokuext já está implementada em parte e tem teste de round-trip do formato/manifesto; ainda exige validação integrada da restauração. A importação .tachibk já consulta Source IDs de variantes e falha fechada para IDs ambíguos; o round-trip de página lida/data de fetch/histórico permanece incompleto. A seleção de origem exata já foi implementada em partes do Moku/Tsunagu, mas os casos reais multilíngues/obras antigas ainda precisam de reprodução e validação end-to-end. Nenhuma alteração funcional é autorizada apenas por este plano.
+
+
+## Retificação crítica de escopo — falha somente na leitura real do capítulo (30/12/2026)
+
+O usuário esclareceu o sintoma e corrigiu a hipótese ampla anterior. **Busca, abertura da obra, ficha/detalhes, obtenção e exibição da lista de capítulos e abertura/seleção do capítulo estão funcionando.** Não tratar esses fluxos como defeituosos nem reimplementar/refatorar a integração geral das extensões.
+
+O defeito relatado acontece somente em algumas obras/capítulos, depois que o usuário entra na leitura real: a ficha abre, os capítulos aparecem, o capítulo pode ser aberto/selecionado, mas ao carregar/mostrar as páginas do leitor a operação falha ou informa que não há páginas/capítulo disponível. A mensagem textual exata ainda precisa ser capturada; não inventar que o caso é sempre `ErrNoPages`, falha de imagem ou erro de rede.
+
+### Ordem diagnóstica corrigida
+
+1. Preservar a build e os fluxos funcionais atuais. Não alterar busca, adição de obras, cadastro de extensões, listagem de capítulos, source discovery ou leitor sem uma reprodução que aponte o ponto exato.
+2. Obter o texto exato do erro e correlacionar a obra/capítulo com o diagnóstico backend: request ID, Source ID/MediaSource efetivamente usado, identidade repository/package/runtime, cache hit/miss, número de páginas/URLs devolvidas e classificação empty/error/cancelled/timeout. Diferenciar resposta vazia da extensão, URL de página inválida, falha ao buscar imagem e erro de resolução da origem.
+3. Comparar o mesmo caso em quatro dimensões, quando disponíveis: capítulo que falha versus capítulo que funciona; obra adicionada diretamente versus obra importada antiga; variante/Source ID selecionado versus variante persistida; Moku versus Suwayomi standalone com a mesma extensão/obra/capítulo.
+4. Focar em extensões que realmente publicam várias línguas, mas somente depois de confirmar que o caso afetado usa uma delas. A hipótese multilíngue é um possível fator, não uma conclusão nem autorização para reescrever o sistema de extensões.
+5. Corrigir somente a transição comprovadamente defeituosa entre capítulo selecionado e obtenção/renderização de páginas. Manter invariantes os fluxos já funcionais e adicionar regressão positiva para busca → adicionar → ficha → capítulos, além da regressão do leitor.
+6. Tratar a língua errada na Biblioteca como problema separado: o usuário suspeita que obras antigas foram vinculadas incorretamente por exportações/importações legadas problemáticas. Não atribuir automaticamente esse problema à implementação atual das extensões ou ao bug de páginas.
+
+### Teste limpo controlado planejado pelo usuário
+
+O usuário pretende, por conta própria, testar a build atual removendo as obras da biblioteca e começando somente com obras do Manga Ball/X-Men, verificando abertura e leitura; depois pretende adicionar várias obras para avaliar idioma persistido, rolagem da Biblioteca e se o volume de itens influencia falhas de leitura. Esse teste é uma comparação diagnóstica valiosa, mas ainda não foi executado nem teve resultado conhecido.
+
+Antes de qualquer limpeza, preservar/exportar os backups necessários e não tocar nos dados originais do Suwayomi. Não orientar a apagar todos os dados do aplicativo como primeira ação. O teste deve distinguir:
+- build atual com obras antigas/importadas;
+- mesma build com biblioteca limpa e obras adicionadas novamente;
+- leitura de capítulos que funcionam e que falham;
+- idioma/Source ID exibido e efetivamente usado;
+- biblioteca pequena e biblioteca com muitas obras.
+
+**Gate de alteração funcional:** nenhum conserto amplo de extensão, migration, mudança de schema, troca automática de variante ou refatoração do leitor será iniciado apenas porque a obra é multilíngue ou foi importada. Primeiro reproduzir e localizar a falha específica; depois fazer a menor correção possível, com testes que protejam os fluxos atualmente funcionais.
