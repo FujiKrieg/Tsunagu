@@ -3432,3 +3432,30 @@ Corrigir isoladamente a transição/continuidade do Long Strip e aplicar o iníc
 4. Manter Biblioteca, Popular e Pesquisa Global fora deste bloco para preservar a velocidade confirmada pelo usuário.
 
 Setup integrado disponível: artifact `18241540419`, SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f`; SHAs e runs detalhados em `CURRENT_HANDOFF.md`.
+
+
+## Atualização — histórico enviado e experimento upstream 0.17 (30/12/2026)
+
+### Histórico recuperado
+Os arquivos `conversa 1.md` e `conversa 2.md` foram lidos integralmente. Eles são exportações da mesma conversa (mesmo ID, linhas e conteúdo; apenas horário de exportação diferente), não duas conversas independentes. A revisão está em `docs/CHAT_HISTORY_REVIEW_2026-12-30.md`. Não inferir uma segunda conversa ainda não recebida.
+
+O usuário descreveu que a pesquisa, a ficha, os capítulos e a identificação de idiomas das fontes tinham sido recuperados em grande parte; o defeito mais importante era a leitura de capítulos específicos que falhavam em obter/exibir páginas (`This chapter has no pages`) apesar de a mesma fonte/obra funcionar no Suwayomi. O caminho de adição diretamente pela busca de fonte também teve falha separada (`The source returned a different title. Nothing was added.`). Não voltar a tratar isso como quebra geral de todas as extensões.
+
+### Experimento isolado 0.17/0.10
+O upstream Moku 0.17/Tsunagu 0.10 está sendo adaptado seletivamente nas branches `experiment/upstream-0.17`, sem alterar `work/windows-desktop`, `main`, upstream, PRs ou dados do usuário.
+
+- Moku: prefetch de metadados por intenção, solicitação de capas na largura exibida e navegação de páginas grandes Single/Double.
+- Tsunagu: proxy de thumbnails redimensionadas e round-trip de backup para última página, histórico/duração e categorias vazias/ordem.
+- A virtualização própria da Biblioteca, o contrato de identidade e os IDs de variante `@sourceId` foram preservados. Não transplantar cegamente `package#sourceId` do upstream.
+- Moku frontend e Windows Rust CI passaram. Tsunagu sandbox passou; backend/cross-compile estava em andamento na última verificação e não deve ser declarado verde até a conclusão.
+
+### Itens abertos / critérios de aceite
+
+1. **Idioma e identidade na Biblioteca:** validar com a mesma extensão multilíngue que uma obra salva na variante PT-BR não apareça como salva na variante EN, e vice-versa. O catálogo de variants e IDs distintos não provam essa semântica de UI/status. A adaptação da tela de enable/disable por idioma ainda não foi feita.
+2. **Long Strip:** o retorno inesperado para páginas anteriores permanece um bug independente, confirmado pelo usuário. O novo pan de Single/Double não fecha esse item.
+3. **Capítulos sem páginas:** comparar a mesma obra/fonte/capítulo no Suwayomi e no Moku, registrando a chamada real de páginas, source ID, external ID, URL/quantidade e resultado de decode. Não alterar o pipeline geral de extensão sem evidência.
+4. **Adição pela busca:** investigar a rejeição `The source returned a different title` separadamente do leitor.
+5. **Backup:** confirmar o round-trip sintético e depois testar somente em perfil/banco descartável; nunca migrar ou usar o banco real do usuário como laboratório.
+6. **Setup:** nenhum Setup foi produzido neste experimento. Se for aprovado para build com a base upstream 0.17, usar a versão exclusiva `0.17.1`; consultar `docs/BUILD_VERSIONING_POLICY.md`.
+
+A matriz de prontidão contém o estado atualizado e os SHAs/Actions. Não declarar correção concluída por CI quando ainda faltar teste visual ou de aceitação no Windows.
