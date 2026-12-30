@@ -41,6 +41,23 @@ func TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable(t *testing.T) {
 
 	q := sqlcgen.New(conn)
 	resolver := &queryResolver{&Resolver{DB: conn, Q: q}}
+	// Simulate a database opened by a newer Moku build. These columns were
+	// appended after the approved #28 schema; source readers must project only
+	// the columns they understand instead of scanning SELECT *.
+	for _, query := range []string{
+		`ALTER TABLE media_sources ADD COLUMN repository_key TEXT`,
+			`ALTER TABLE media_sources ADD COLUMN repository_name TEXT`,
+	} {
+		if _, err := conn.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	storedSource, err := q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: "src.a", ExternalID: "/a"})
+	if err != nil || storedSource.ID != 1 {
+		t.Fatalf("GetMediaSourceByIdentity() = (%+v, %v), want source row 1 without forward-schema Scan errors", storedSource, err)
+	}
+
 	storedSourceRoute := "media-source-id:2"
 	emptyExternalID := ""
 
