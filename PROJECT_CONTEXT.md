@@ -5809,3 +5809,16 @@ O JSON schemaVersion 3 registra 969 requisições e 18 falhas agregadas, mas as 
 O Backend Log confirma resolução de variante para Manga Ball PT-BR (extension 103, Source ID 35546023386335815) e XCOMIC PT-BR (extension 198, Source ID 1660243857802336382). Registra também uma transação titles.ForSources status=body_error às 08:06:23.524 sem causa/request ID, relevante mas insuficiente para explicar The source returned a different title. A operação AddMediaToFolder teve 67 sucessos, zero falhas, média ~778 ms e pico ~11,25 s. O FlareSolverr falhou ao iniciar Chrome e encerrou com exit status 1; isso pode afetar fontes que dependem de challenge solving, mas ainda não está correlacionado ao capítulo que falha. O trecho de backend termina às 08:07:28 e o JSON foi gerado às 08:13:55 local, deixando um intervalo final sem log backend.
 
 Próximo gate: telemetria sanitizada/correlacionada no caminho capítulo → resolver Pages → GetPageURLs → URLs → HTTP/decode de imagens, e telemetria da comparação de identidade/título na adição pela busca. Sem refatoração geral de extensões ou alteração de schema baseada apenas nesse snapshot. Detalhes completos em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
+
+
+## Novo requisito e regressão — navegação contínua do leitor (30/12/2026)
+
+O usuário especificou que, ao mudar para qualquer outro capítulo, a posição inicial deve ser sempre a página 1. Isso inclui capítulo seguinte/anterior, seleção explícita e avanço automático no Long Strip. Não carregar para o novo capítulo o índice de página nem a âncora do capítulo anterior. Guardrail: reabrir o mesmo capítulo para retomar progresso deve continuar funcionando; o reset é somente para mudança de capítulo.
+
+O usuário confirmou que o leitor continua retrocedendo/reapresentando páginas perto do fim de um capítulo, especialmente quando o Long Strip avança automaticamente para o capítulo seguinte. O sintoma havia parecido ausente na leitura comum, mas foi reproduzido de novo. Tratar como regressão real e prioritária. Ainda não há evidência para atribuir a causa a scroll anchor, virtualização, índice global, duplicação de append, race assíncrona ou callbacks de progresso; são hipóteses a testar.
+
+A captura mais recente foi limpa para isolar o teste. O Session JSON gerado às 08:20:52 local registrou 5 requests: 4 UpdateReadingProgress (média 7,225 ms; máximo 8,8 ms) e um DownloaderStatus (4,2 ms), zero falhas e readerInteractions vazio. O backend tem métricas de Chapter.pageCount/readingProgress referentes à lista de capítulos, mas não mostra a ordem visual das páginas nem a causa do retorno. A telemetria atual é insuficiente para diagnosticar a transição.
+
+Não mexer genericamente em extensões, variants, busca, ficha ou capítulos. Instrumentar a transição do Long Strip com readerSessionId/navigationId, chapterId anterior/novo, motivo da transição, página/anchor antes/depois, itens inseridos/deduplicados, scroll restaurado e cancelamento de respostas/callbacks obsoletos. Matriz mínima e hipóteses estão em [docs/READER_NAVIGATION_REGRESSION_2026-12-30.md](docs/READER_NAVIGATION_REGRESSION_2026-12-30.md).
+
+Esta atualização é documental; nenhum código ou dado de leitura foi alterado.
