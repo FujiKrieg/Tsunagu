@@ -2434,3 +2434,14 @@ O JSON schemaVersion 3 registra 969 requisições e 18 falhas agregadas, mas as 
 O Backend Log confirma resolução de variante para Manga Ball PT-BR (extension 103, Source ID 35546023386335815) e XCOMIC PT-BR (extension 198, Source ID 1660243857802336382). Registra também uma transação titles.ForSources status=body_error às 08:06:23.524 sem causa/request ID, relevante mas insuficiente para explicar The source returned a different title. A operação AddMediaToFolder teve 67 sucessos, zero falhas, média ~778 ms e pico ~11,25 s. O FlareSolverr falhou ao iniciar Chrome e encerrou com exit status 1; isso pode afetar fontes que dependem de challenge solving, mas ainda não está correlacionado ao capítulo que falha. O trecho de backend termina às 08:07:28 e o JSON foi gerado às 08:13:55 local, deixando um intervalo final sem log backend.
 
 Próximo gate: telemetria sanitizada/correlacionada no caminho capítulo → resolver Pages → GetPageURLs → URLs → HTTP/decode de imagens, e telemetria da comparação de identidade/título na adição pela busca. Sem refatoração geral de extensões ou alteração de schema baseada apenas nesse snapshot. Detalhes completos em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
+
+
+## Atualização mais recente — navegação entre capítulos e retorno no Long Strip (30/12/2026)
+
+Novo requisito explícito: toda troca para outro capítulo (anterior, seguinte, seleção de capítulo ou avanço automático) começa na página 1 do novo capítulo. Não transportar a página/âncora do capítulo anterior. Reabrir o mesmo capítulo para retomar a leitura continua respeitando o progresso salvo.
+
+Novo bug confirmado manualmente: perto do fim de um capítulo, ao avançar automaticamente no Long Strip para o próximo, o leitor volta a apresentar/repetir páginas anteriores. Tratar como regressão prioritária separada do problema de capítulos sem páginas. A causa não foi determinada; não presumir que seja extensão, cache ou âncora sem rastrear a transição.
+
+O JSON limpo mais recente (08:20:52 local) registra 4 atualizações de progresso e 1 consulta DownloaderStatus, zero falhas e readerInteractions vazio. Portanto, não captura a rolagem nem a transição visual. Backend disponível até 08:18:25 local contém métricas da listagem de capítulos, não a timeline visual do leitor.
+
+Especificação, hipóteses, telemetria e testes: [docs/READER_NAVIGATION_REGRESSION_2026-12-30.md](docs/READER_NAVIGATION_REGRESSION_2026-12-30.md). Não houve alteração funcional nesta atualização.
