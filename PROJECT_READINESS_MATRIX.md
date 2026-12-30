@@ -938,4 +938,11 @@ SHAs: Moku 0b918d71342f5569372ca172387842106f5b6d31; Tsunagu 6db13ada751152436cd
 | Privacidade/overhead | Requisitos ainda não implementados | Ring buffer/sampling; não exportar URLs, tokens, cookies ou conteúdo; medir custo |
 
 Este gate é observabilidade primeiro: não autoriza alterar a lógica de scroll/leitor/Biblioteca nem remover extensão antes que o novo diagnóstico consiga diferenciar as causas.
+### Retificação — distinguir JSON geral do relatório dedicado da Biblioteca (30/12/2026)
+
+| Área | Estado técnico corrigido | Próximo gate |
+|---|---|---|
+| Biblioteca — telemetria de scroll | Coletor já existe em libraryScrollDiagnostics.ts e LibraryGrid.svelte; relatório dedicado separado exportado pelas Configurações de Desempenho. Registra virtual range, itens renderizados, scrollTop/delta/velocidade, frame gaps, long tasks e timings de imagem. O usuário ainda não forneceu esse arquivo. | Analisar moku-library-scroll-*.json antes de alterar. Só complementar cartão âncora/reflow se a evidência demonstrar a lacuna. |
+| Leitor — telemetria de scroll | performanceMetrics.ts registra seek e seleção de capítulo; PageView.measureScroll e LongstripViewer anchors não alimentam uma timeline de scroll no JSON atual. | Criar timeline frontend limitada para scroll/página/âncora/decode, com testes e overhead medido. |
+
 
