@@ -2260,3 +2260,39 @@ A documentação sincronizada em ambos os repositórios deve passar CI nos SHAs 
 - A exportação \`.mokuext\` continua limitada a extensões instaladas de repositórios remotos com identidade comprovada; não inclui Sideloaded sem proveniência, biblioteca, capítulos, progresso, capas ou configurações. O import pede confirmação porque contém código executável.
 - Próximos gates: terminar CI Tsunagu nos SHAs finais; validar round-trip de \`.mokuext\` e restore de extensões habilitadas/desabilitadas em fixture isolado, incluindo caminhos runtime; depois gerar um único Setup Windows x64. Só então solicitar ao usuário teste sobre a instalação Moku Test existente, sem outro diretório e sem apagar a biblioteca antes de preservar backups.
 
+## Validação final e fechamento do restore de extensões — 30/12/2026 UTC
+
+### CI final do Tsunagu
+- Tsunagu branch work/windows-desktop, SHA validado: 00b7b1fc8d5cf8bf1901c71072fc43201659e752.
+- PR CI run 52670019194: completed/success.
+- Job backend: go build ./..., go vet ./..., go test ./... e cross-compile terminaram success.
+- Job sandbox: Gradle test terminou success.
+- Durante o desenvolvimento, os runs 52667788166 e 52669223762 falharam somente em fixtures dos novos testes de caminho de artefato: primeiro o UUID de runtime do fixture não era RFC 4122 v4; depois a asserção ainda esperava o nome anterior em vez do UUID. Os fixtures foram corrigidos nos commits 5f244c1b38ce4ac4e801cabb82d754f41e419a16 e 00b7b1fc8d5cf8bf1901c71072fc43201659e752; a execução final confirmou todos os jobs.
+- O Magic Nix Cache reportou rate limiting transitório (HTTP 418/ResourceExhausted) e FlakeHub sem token em alguns runners; apesar dos avisos, a execução final concluiu os testes e cross-compile com sucesso. Não confundir esses avisos de cache com falha do código.
+
+### Restore e identidade dos binários
+- O restore portátil usa agora o ID local do sandbox para descarregar extensões existentes, instalar/carregar binários e nomear o arquivo em disco. O packageName declarado pelo APK não é mais usado como caminho mutável do runtime.
+- Extensões desativadas com binário são restauradas no caminho do runtime ID sem serem carregadas na JVM.
+- Se uma extensão desativada não aparecer mais no índice remoto, o import pode recriar metadados temporariamente na namespace Sideloaded e reassociá-los somente ao repositório cuja URL/repository_key foi verificada no pacote. Se já houver registro do mesmo packageName pertencente a outro repositório ou de origem desconhecida, o restore preserva o owner atual e não o sobrescreve.
+- A rota de restauração que baixa um APK/JAR do repositório quando o pacote não está embutido também carrega pela identidade local de runtime.
+- Helper portableExtensionArtifactPath e testes cobrem runtime legado ext-<rowID>, UUID persistido e rejeição de tipo/identidade inválidos.
+
+### Migração Suwayomi + Moku
+- O pacote independente .mokuext contém somente repositórios remotos usados por extensões instaladas e seus binários APK/JAR/JS verificados por SHA-256. Não contém .tachibk, mangás, capítulos, histórico, progresso, capas ou configurações.
+- A importação do .tachibk consulta ListExtensionsWithSourceIDForBackup, que faz LEFT JOIN de extension_source_variants e mapeia também Source IDs específicos de variantes de idioma, não somente o Source ID preferido do pacote.
+- O mapa só associa um Source ID quando há um único candidato. Se o backup antigo não permitir provar a origem ou o ID for ambíguo, a obra continua preservada como fonte não atribuída; não escolher repositório por título/nome de extensão.
+- Sequência prevista para a migração limpa: exportar o .mokuext do Moku atual; preservar o .tachibk atual do Suwayomi; depois de um Setup validado, restaurar primeiro repositórios/extensões e só então importar o .tachibk recém-exportado do Suwayomi. Não limpar a instalação ou a biblioteca antes de esses artefatos e o Setup estarem disponíveis e verificados.
+
+### Estado dos dois forks após este bloco
+- Moku code baseline com Long Strip histerese e redução de overscan da Biblioteca: a4ad87cb524716d3f88676484e68f126f517a14d. UI de export/import .mokuext em Settings/Storage: 31125c76e63970a8bc4ab2563f03472fde8286d9. A cabeça documental Moku anterior à próxima sincronização é 81507985300e3d307b5c34190aa463c29548319d.
+- Moku Desktop Validation run 52667125435: success. Windows Rust Validation run 52667125438: success.
+- Tsunagu code baseline validado: 00b7b1fc8d5cf8bf1901c71072fc43201659e752; final CI run 52670019194: success.
+- Nenhum Setup Windows x64 novo foi gerado até esta anotação. O workflow Windows Test Installer só dispara com mudança deliberada em .github/workflows/windows-test-build.yml; a próxima atualização dessa referência será usada para iniciar um build integrado que fixa os dois SHAs e exige CI success exato antes de compilar.
+- Nenhuma migration SQLite, alteração de Sync V2, merge da PR #1 ou modificação de dados do usuário/Suwayomi foi feita.
+
+### Validação manual pendente
+1. Testar o capítulo que funcionava no Suwayomi e retornava lista vazia no Moku, comparando Source direta, obra importada antiga e obra adicionada novamente com a Source já restaurada.
+2. Confirmar no Windows se Long Strip deixou de oscilar entre N e N-1 ao passar devagar/rápido pela fronteira das páginas. Single/Double não devem ser considerados cobertos por essa correção sem reprodução no modo correspondente.
+3. Avaliar a fluidez do scroll da Biblioteca após overscan Grade 2 / Lista 4. A CI não mede jank real, e demora de capa para carregar não é por si só falha.
+4. Exportar/importar .mokuext e verificar repositórios, binários, extensões habilitadas/desabilitadas e variants sem alterar a biblioteca. Só depois fazer a migração .tachibk em cópia/ambiente preservado.
+
