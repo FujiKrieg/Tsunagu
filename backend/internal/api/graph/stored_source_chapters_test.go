@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -56,6 +57,17 @@ func TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable(t *testing.T) {
 	storedSource, err := q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: "src.a", ExternalID: "/a"})
 	if err != nil || storedSource.ID != 1 {
 		t.Fatalf("GetMediaSourceByIdentity() = (%+v, %v), want source row 1 without forward-schema Scan errors", storedSource, err)
+	}
+
+	_, err = q.UpdateMediaSourceListing(ctx, sqlcgen.UpdateMediaSourceListingParams{
+		ExtensionID:   sql.NullInt64{Int64: 1, Valid: true},
+		ExtensionName: "A",
+		PackageName:   "src.a",
+		Title:         "Updated title",
+		ID:            1,
+	})
+	if err != nil {
+		t.Fatalf("UpdateMediaSourceListing() failed against forward-added columns: %v", err)
 	}
 
 	storedSourceRoute := "media-source-id:2"
