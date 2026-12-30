@@ -2374,3 +2374,16 @@ Não limpar AppData, não resetar biblioteca, não mexer em dados originais do S
 - Ordem: inventário somente leitura → round-trip .mokuext → reproduzir casos PT-BR/EN/ALL (obra nova vs importada) → corrigir a origem exata → completar round-trip .tachibk → CI/Setup único Windows x64 → validação isolada.
 - Nenhuma alteração funcional, migration real, limpeza de dados ou reset de perfil nesta etapa. Critérios e limitações no plano detalhado.
 
+
+
+## Retificação crítica do escopo — leitor e dados importados (30/12/2026)
+
+O usuário esclareceu que os fluxos de extensão já estão funcionais: pesquisar, abrir a obra/ficha, obter e exibir capítulos e selecionar/abrir o capítulo funcionam. **Não tratar o sistema geral de extensões como quebrado.** O sintoma restante é mais estreito: em algumas obras/capítulos, só quando entra na leitura de fato o leitor falha ao obter/mostrar páginas ou apresenta a mensagem de que não há páginas/capítulo disponível. O texto exato do erro ainda precisa ser capturado; o diagnóstico de `ErrNoPages` no backend é uma possibilidade técnica, não prova de que seja a mensagem/cause do caso relatado.
+
+A investigação deve começar no trecho capítulo selecionado → resolução da origem/capítulo → obtenção das URLs de páginas → carregamento das imagens no leitor. Capturar o erro exato e correlacionar request ID, Source ID/MediaSource, repository/package/runtime, cache, contagem de páginas e resultado empty/error/cancelled/timeout. Não alterar busca, cadastro de extensões, descoberta de fontes, ficha ou listagem de capítulos sem prova direta de regressão nesses fluxos.
+
+A divergência PT-BR/EN observada na Biblioteca é outro problema: o usuário suspeita que vínculos de obras antigas tenham sido contaminados por exportações/importações de versões anteriores problemáticas. Comparar registros importados antigos com obras adicionadas novamente; não concluir que a extensão atual esteja errada e não reassociar por título.
+
+O usuário planeja testar a build atual com a biblioteca esvaziada (após preservar backups), adicionar somente obras Manga Ball/X-Men e verificar idioma + leitura; em seguida adicionar várias obras para verificar rolagem e eventual relação entre volume da biblioteca e falha de leitura. Esse teste ainda não foi feito. Usar seus resultados como comparação, sem recomendar reset total de AppData nem tocar nos dados originais do Suwayomi.
+
+**Regra de não regressão:** nenhuma correção ampla/refatoração das extensões ou do leitor. Primeiro reproduzir o capítulo que falha e localizar a etapa exata; depois fazer a menor correção necessária e manter testes para os fluxos de pesquisa, adição, ficha e capítulos que já funcionam.
