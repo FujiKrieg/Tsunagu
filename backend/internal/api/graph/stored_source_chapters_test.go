@@ -70,6 +70,20 @@ func TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable(t *testing.T) {
 		t.Fatalf("UpdateMediaSourceListing() failed against forward-added columns: %v", err)
 	}
 
+	createdSource, err := q.CreateMediaSource(ctx, sqlcgen.CreateMediaSourceParams{
+		MediaID:       2,
+		Kind:          "extension",
+		ExtensionID:   sql.NullInt64{Int64: 1, Valid: true},
+		ExtensionName: "A",
+		PackageName:   "src.a",
+		ExternalID:    "/popular-new",
+		Title:         "Popular result",
+		Priority:      0,
+	})
+	if err != nil || createdSource.ID == 0 {
+		t.Fatalf("CreateMediaSource() failed against forward-added columns: (%+v, %v)", createdSource, err)
+	}
+
 	storedSourceRoute := "media-source-id:2"
 	emptyExternalID := ""
 
