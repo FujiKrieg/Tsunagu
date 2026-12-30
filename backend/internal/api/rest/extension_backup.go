@@ -90,6 +90,24 @@ func (h *ExtensionPackExportHandler) ServeHTTP(w http.ResponseWriter, r *http.Re
 	_, _ = w.Write(raw)
 }
 
+// portableExtensionArtifactPath mirrors ExtensionRegistry.targetFile: the
+// sandbox directory is keyed by the persisted row's local runtime ID, not APK
+// package metadata. Legacy databases without runtime_id use the stable ext-<rowID>
+// fallback supplied by RuntimeExtensionBaseID.
+func portableExtensionArtifactPath(dir string, extension sqlcgen.Extension, binaryType string) (string, error) {
+	if strings.TrimSpace(dir) == "" {
+		return "", fmt.Errorf("extension directory is empty")
+	}
+	if binaryType != "apk" && binaryType != "jar" && binaryType != "js" {
+		return "", fmt.Errorf("unsupported extension binary type %q", binaryType)
+	}
+	runtimeID := syncpkg.RuntimeExtensionBaseID(extension)
+	if runtimeID == "" {
+		return "", fmt.Errorf("extension %q has no valid local runtime ID", extension.PackageName)
+	}
+	return filepath.Join(dir, runtimeID+"."+binaryType), nil
+}
+
 type ExtensionPackImportHandler struct {
 	DB            *sql.DB
 	Q             *sqlcgen.Queries

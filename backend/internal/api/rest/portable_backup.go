@@ -708,9 +708,22 @@ LIMIT 1`, item.PackageName).Scan(&existingID, &existingURL, &existingKey, &exist
 		installed := false
 		binaryPath := ""
 
-		// Only unload the package after proving the current row belongs to this repository.
+		// The sandbox registry is keyed by the row's local runtime ID, never
+		// by packageName. Resolve the exact row before unloading an existing copy.
 		if existingOwner && clientErr == nil {
-			if _, unloadErr := client.UnloadExtension(ctx, item.PackageName); unloadErr != nil {
+			existingExtension, lookupErr := q.GetExtension(ctx, existingID)
+			if lookupErr != nil {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s runtime identity could not be read: %v", item.PackageName, lookupErr))
+				stats.failed++
+				continue
+			}
+			runtimeID := syncpkg.RuntimeExtensionBaseID(existingExtension)
+			if runtimeID == "" {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s has no valid local runtime identity; current installation was left untouched", item.PackageName))
+				stats.failed++
+				continue
+			}
+			if _, unloadErr := client.UnloadExtension(ctx, runtimeID); unloadErr != nil {
 				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s could not be replaced: %v", item.PackageName, unloadErr))
 				stats.failed++
 				continue
@@ -730,12 +743,15 @@ LIMIT 1`, item.PackageName).Scan(&existingID, &existingURL, &existingKey, &exist
 				continue
 			}
 			writeErr := os.WriteFile(tempPath, item.Bytes, 0o600)
+			var installedExtension sqlcgen.Extension
 			if writeErr == nil {
-				var result sqlcgen.Extension
-				result, writeErr = sy.InstallExtensionFile(ctx, client, tempPath)
-				if writeErr == nil && result.PackageName != item.PackageName {
-					writeErr = fmt.Errorf("binary package is %s, expected %s", result.PackageName, item.PackageName)
-					_, _ = client.UnloadExtension(ctx, result.PackageName)
+				installedExtension, writeErr = sy.InstallExtensionFile(ctx, client, tempPath)
+				if writeErr == nil && installedExtension.PackageName != item.PackageName {
+					writeErr = fmt.Errorf("binary package is %s, expected %s", installedExtension.PackageName, item.PackageName)
+					wrongRuntimeID := syncpkg.RuntimeExtensionBaseID(installedExtension)
+					if wrongRuntimeID != "" {
+						_, _ = client.UnloadExtension(ctx, wrongRuntimeID)
+					}
 				}
 			}
 			_ = os.Remove(tempPath)
@@ -744,32 +760,54 @@ LIMIT 1`, item.PackageName).Scan(&existingID, &existingURL, &existingKey, &exist
 				stats.failed++
 				continue
 			}
-			binaryPath = filepath.Join(extensionsDir, item.PackageName+"."+item.BinaryType)
+			binaryPath, err = portableExtensionArtifactPath(extensionsDir, installedExtension, item.BinaryType)
+			if err != nil {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s runtime artifact path could not be resolved: %v", item.PackageName, err))
+				stats.failed++
+				continue
+			}
 			installed = true
 		case len(item.Bytes) > 0:
+			// Disabled extensions still need a persistent artifact under the
+			// local runtime ID, but must not be loaded into the sandbox now.
+			var disabledExtension sqlcgen.Extension
+			if targetKey == repository.SideloadRepositoryKey {
+				disabledExtension, err = q.UpsertSideloadedExtension(ctx, sqlcgen.UpsertSideloadedExtensionParams{
+					RepositoryID: sideloadID, PackageName: item.PackageName, Name: item.Name,
+					Version: item.Version, ContentType: item.ContentType, Lang: item.Lang,
+				})
+			} else if existingOwner {
+				disabledExtension, err = q.GetExtension(ctx, existingID)
+			} else {
+				disabledExtension, err = q.GetExtensionByPackageName(ctx, item.PackageName)
+			}
+			if err != nil {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("disabled extension %s metadata could not be resolved: %v", item.PackageName, err))
+				stats.failed++
+				continue
+			}
+			if disabledExtension.RepositoryID != repositoryID {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("disabled extension %s metadata belongs to a different repository; it was left untouched", item.PackageName))
+				stats.failed++
+				continue
+			}
+			dest, pathErr := portableExtensionArtifactPath(extensionsDir, disabledExtension, item.BinaryType)
+			if pathErr != nil {
+				stats.warnings = append(stats.warnings, fmt.Sprintf("disabled extension %s runtime artifact path could not be resolved: %v", item.PackageName, pathErr))
+				stats.failed++
+				continue
+			}
 			if err := os.MkdirAll(extensionsDir, 0o755); err != nil {
 				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s could not be stored: %v", item.PackageName, err))
 				stats.failed++
 				continue
 			}
-			dest := filepath.Join(extensionsDir, item.PackageName+"."+item.BinaryType)
 			if err := os.WriteFile(dest, item.Bytes, 0o600); err != nil {
 				stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s could not be stored: %v", item.PackageName, err))
 				stats.failed++
 				continue
 			}
 			binaryPath = dest
-			if targetKey == repository.SideloadRepositoryKey {
-				_, err := q.UpsertSideloadedExtension(ctx, sqlcgen.UpsertSideloadedExtensionParams{
-					RepositoryID: sideloadID, PackageName: item.PackageName, Name: item.Name,
-					Version: item.Version, ContentType: item.ContentType, Lang: item.Lang,
-				})
-				if err != nil {
-					stats.warnings = append(stats.warnings, fmt.Sprintf("extension %s metadata could not be saved: %v", item.PackageName, err))
-					stats.failed++
-					continue
-				}
-			}
 			installed = true
 		case targetKey != repository.SideloadRepositoryKey:
 			result, err := sy.InstallExtension(ctx, item.PackageName)
