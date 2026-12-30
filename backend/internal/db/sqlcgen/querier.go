@@ -173,6 +173,9 @@ type Querier interface {
 	// Metadata matches whose names aren't recorded: those made before names were kept.
 	ListMetadataLinksWithoutNames(ctx context.Context, provider string) ([]ListMetadataLinksWithoutNamesRow, error)
 	ListQueuedDownloads(ctx context.Context) ([]Download, error)
+	ImportChapterHistory(ctx context.Context, arg ImportChapterHistoryParams) error
+	ListChapterHistoryByMedia(ctx context.Context, mediaID int64) ([]ListChapterHistoryByMediaRow, error)
+	ListReadingPagesByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingPage, error)
 	ListReadingProgressByChapterIDs(ctx context.Context, chapterIds []int64) ([]ReadingProgress, error)
 	// Progress on the title's chapter list: copies mirrored onto chapters another source serves are left out.
 	ListReadingProgressByMedia(ctx context.Context, mediaID int64) ([]ReadingProgress, error)
@@ -257,6 +260,7 @@ type Querier interface {
 	SetMediaSourcePriority(ctx context.Context, arg SetMediaSourcePriorityParams) error
 	SetNovelChapterContentPath(ctx context.Context, arg SetNovelChapterContentPathParams) error
 	SetReadingPage(ctx context.Context, arg SetReadingPageParams) error
+	SetReadingProgressTime(ctx context.Context, arg SetReadingProgressTimeParams) error
 	SetSetting(ctx context.Context, arg SetSettingParams) error
 	SyncKeyTaken(ctx context.Context, key sql.NullString) (bool, error)
 	TouchMediaViewed(ctx context.Context, id int64) error
