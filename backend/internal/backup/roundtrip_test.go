@@ -1,6 +1,7 @@
 package backup_test
 
 import (
+	"strings"
 	"context"
 	"database/sql"
 	"path/filepath"
@@ -344,4 +345,87 @@ func TestUnavailableSourceExportImportRoundTrip(t *testing.T) {
 	if err != nil || len(progress) != 1 || !progress[0].Completed {
 		t.Fatalf("re-imported reading progress = %+v, err=%v", progress, err)
 	}
+}
+
+func TestARestoredBackupExportsTheSameReadingState(t *testing.T) {
+	ctx := context.Background()
+	q := openTestDB(t)
+	mustCreateExtension(t, q, "com.example.state", 7)
+	scanB := "B"
+	in := &mihonpb.Backup{
+		Categories: []*mihonpb.BackupCategory{
+			{Name: "Later", Order: 5},
+			{Name: "Empty", Order: 1},
+			{Name: "Reading", Order: 3},
+		},
+		Manga: []*mihonpb.BackupManga{{
+			Source: 7, Url: "/m", Title: "M", Favorite: true,
+			Categories: []int64{5},
+			Chapters: []*mihonpb.BackupChapter{
+				{Url: "/c1", Name: "Chapter 1", ChapterNumber: 1, SourceOrder: 4, Read: true},
+				{Url: "/c2", Name: "Chapter 2", ChapterNumber: 2, SourceOrder: 3, LastPageRead: 4},
+				{Url: "/c3", Name: "Chapter 3", ChapterNumber: 3, SourceOrder: 2},
+				{Url: "/c3b", Name: "Chapter 3", ChapterNumber: 3, SourceOrder: 1, Scanlator: &scanB, Read: true},
+				{Url: "/c4", Name: "Chapter 4", ChapterNumber: 4, SourceOrder: 0, Read: true},
+			},
+			History: []*mihonpb.BackupHistory{
+				{Url: "/c4", LastRead: 1_700_000_000_000, ReadDuration: 600_000},
+				{Url: "/c2", LastRead: 1_700_000_500_000, ReadDuration: 60_000},
+			},
+		}},
+	}
+	if _, err := backup.Import(ctx, q, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := backup.Export(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var names []string
+	for _, c := range out.Categories {
+		names = append(names, c.Name)
+	}
+	if strings.Join(names, ",") != "Empty,Reading,Later" {
+		t.Fatalf("categories = %v, want Empty,Reading,Later", names)
+	}
+	m := out.Manga[0]
+	if len(m.Categories) != 1 || out.Categories[indexOfOrder(out.Categories, m.Categories[0])].Name != "Later" {
+		t.Fatalf("title's categories = %v in %v, want Later", m.Categories, out.Categories)
+	}
+	want := map[string]*mihonpb.BackupChapter{}
+	for _, c := range in.Manga[0].Chapters {
+		want[c.Url] = c
+	}
+	for _, c := range m.Chapters {
+		w := want[c.Url]
+		if c.Read != w.Read || c.LastPageRead != w.LastPageRead {
+			t.Errorf("%s: read=%v page=%d, want read=%v page=%d", c.Url, c.Read, c.LastPageRead, w.Read, w.LastPageRead)
+		}
+	}
+	history := map[string]*mihonpb.BackupHistory{}
+	for _, h := range m.History {
+		history[h.Url] = h
+	}
+	for _, w := range in.Manga[0].History {
+		h := history[w.Url]
+		if h == nil || h.LastRead != w.LastRead || h.ReadDuration != w.ReadDuration {
+			t.Errorf("history for %s = %+v, want %+v", w.Url, h, w)
+		}
+	}
+	if again, err := backup.Import(ctx, q, out); err != nil || again.MangaImported != 1 {
+		t.Fatalf("re-import: %+v, %v", again, err)
+	}
+	if again, _ := backup.Export(ctx, q); len(again.Manga[0].History) != len(m.History) {
+		t.Fatalf("re-importing doubled the history: %d entries, want %d", len(again.Manga[0].History), len(m.History))
+	}
+}
+
+func indexOfOrder(cats []*mihonpb.BackupCategory, order int64) int {
+	for i, c := range cats {
+		if c.Order == order {
+			return i
+		}
+	}
+	return -1
 }
