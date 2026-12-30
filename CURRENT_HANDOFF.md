@@ -2524,3 +2524,29 @@ G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e f
 ### Achado arquitetural confirmado — variante PT-BR/EN e status da Biblioteca
 
 O código atual explica o indicador de Biblioteca compartilhado entre idiomas: `backend/internal/titles/titles.go:create()` usa `GetMediaByExtensionID(... LegacySourceID: 0)` para reutilizar o mesmo `Media` quando o mesmo pacote/extensão retorna o mesmo external ID em outra variante; o comentário explícito trata a variante como outra fonte do mesmo título, não como outra linha da Biblioteca. `Media.inLibrary` pertence ao `Media`, e `MediaSource` não tem um campo de estado salvo próprio. Assim, a variante EN consultada pode herdar `inLibrary=true` quando apenas a variante PT-BR foi salva. Isso não cumpre a semântica do Suwayomi relatada pelo usuário. Nenhuma correção foi feita ainda: separar exige desenho de identidade/estado por variante e migração preservando capítulo, progresso, download, tracker, pastas e Sync. Não resolver com um override superficial de UI.
+
+## Avaliação manual do upstream Moku 0.17 — nova referência de aceitação (30/12/2026)
+
+O usuário testou manualmente o Moku upstream 0.17 e aprovou um conjunto específico de comportamentos. O registro detalhado e os critérios estão em [docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md](docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md), com cópia idêntica em Moku e Tsunagu.
+
+**Pontos positivos aprovados para estudo/port seletivo:**
+- Mesma obra da mesma extensão salva por variantes de idioma diferentes aparece como entradas independentes na Biblioteca.
+- Filtro Language na navegação por Source, menu de contexto pelo botão direito e descoberta das extensões instaladas que possuem obras.
+- Agrupamento de versões do mesmo capítulo com expansor/contagem e escolha da versão exata.
+- Biblioteca com ambiência/descrição melhoradas, capas disponíveis rapidamente e scroll sem espera gradual por novas levas.
+- Popular Right Now carrega conteúdo/capas muito mais rápido.
+- Progresso de leitura da obra e do capítulo.
+
+**Requisitos que acompanham esses pontos:**
+- Preferências globais de idioma selecionáveis e ordenadas.
+- Language=ALL agrega as variantes dentro do escopo global e respeita a ordem; PT-BR e EN isolam somente cada idioma. Inglês deve ser explícito e nunca ser tratado como ALL ou ficar escondido nele.
+- Mostrar origem e idioma efetivos na página da obra e em cada versão de capítulo.
+- Ao abrir a página da obra, reutilizar e exibir imediatamente a capa já cacheada na Biblioteca.
+- A identidade da variante precisa permanecer correta na Biblioteca, capítulos, leitor e progresso.
+
+**Não aprovado/incerto:**
+- A Pesquisa Global do upstream continua ruim e lenta; não portá-la como melhoria.
+- A navegação de página e Long Strip continuam exigindo validação separada; não assumir correção nem transplantar o leitor inteiro.
+- O usuário não aprovou uma integração ampla de tudo do upstream.
+
+**Estado:** evidência manual de aceitação do upstream, não prova de implementação no fork. Nenhum código funcional ou Setup foi alterado por este feedback. A próxima integração deve comparar os símbolos/commits upstream exatos e portar os mecanismos mínimos que produzem os comportamentos aprovados.
