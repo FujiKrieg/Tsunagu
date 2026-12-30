@@ -3278,4 +3278,30 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 2. Confirmar no Windows se Long Strip deixou de oscilar entre N e N-1 ao passar devagar/rápido pela fronteira das páginas. Single/Double não devem ser considerados cobertos por essa correção sem reprodução no modo correspondente.
 3. Avaliar a fluidez do scroll da Biblioteca após overscan Grade 2 / Lista 4. A CI não mede jank real, e demora de capa para carregar não é por si só falha.
 4. Exportar/importar .mokuext e verificar repositórios, binários, extensões habilitadas/desabilitadas e variants sem alterar a biblioteca. Só depois fazer a migração .tachibk em cópia/ambiente preservado.
+## Feedback e requisito de instrumentação — sessão 30/12/2026
+
+### Sintomas relatados / observados
+- **Leitor Long Strip:** o usuário continua relatando que a página ativa/posição visual recua durante a rolagem contínua (por exemplo, avançar uma página e retornar à anterior repetidamente). O JSON recebido não contém a timeline que permitiria diagnosticar: há apenas dois eventos seek, não eventos de scroll.
+- **Biblioteca:** a experiência visual fica irregular enquanto o usuário percorre a Biblioteca. O usuário esclareceu que não é somente a velocidade da rolagem; a apresentação dos itens/cartões junto com o scroll parece estranha. Os dois frame gaps parciais do JSON (277,8 ms e 189,7 ms) não têm contexto suficiente.
+- **Capítulos/páginas antigas:** continuam pendentes os casos em que obra/capítulo importados não resolvem páginas, embora a mesma origem funcione no Suwayomi. O backend atual contabiliza Chapter/Chapters sem falhas, mas não distingue suficientemente inventário vazio de sucesso com páginas.
+- **Home:** Backend Log registrou navigation_route_missing e Home.Root render failed 500; o usuário testou botões e navegação e não percebeu falha visual. Tratar como anomalia não reproduzida, não como regressão confirmada.
+- **Kagane:** startup reportou metadado instalado sem JAR local (missing-local-extension-jar). O usuário não conseguiu localizar Kagane na lista de extensões e suspeita de remoção do repositório; causa ainda desconhecida. Não remover registros automaticamente.
+- **Capas/TLS:** erros de origem 403/404/DNS e uma falha TLS foram observados, sem correlação suficiente com o bug de leitura.
+
+### Requisito P0 — melhorar observabilidade antes de corrigir por tentativa
+1. JSON/frontend: timeline amostrada do leitor com página física, linha de leitura, posição e dimensões do viewport, origem do movimento, captura/restauração de âncora, lifecycle/load/decode de imagens, append de capítulos e respostas stale.
+2. JSON/frontend: timeline da Biblioteca com janela virtualizada, range visível, contagem de cartões montados, estabilidade de um cartão âncora, posição/geometria, reflow/ResizeObserver, lifecycle/decode de capas, frame gaps e long tasks.
+3. Backend: trace de cada resolução de capítulo/página que inclua request ID, IDs internos de mídia/capítulo, MediaSource/Source ID, extension/runtime ID, origem da obra (busca/importação/retomada), etapas/durações, quantidade de resultados e estado explícito para vazio, erro, cancelamento, retry e resposta obsoleta.
+4. Correlação: diagnosticSessionId e requestId compartilhados pelo JSON e Backend Log; Build SHA Moku/Tsunagu, timestamps de parede/monotônicos e indicação de truncamento.
+5. Segurança/performance: nunca exportar URL completa de capítulo/página/capa, query strings, cookies, tokens, credenciais ou conteúdo; usar ring buffers limitados, sampling/throttling e medir overhead.
+
+### Ordem recomendada
+- Auditar coletores/exportadores já existentes antes de duplicar instrumentação.
+- Implementar timeline do leitor e testes de ordenação/estado pós-Promise.
+- Implementar timeline visual da Biblioteca e testes de virtualização/reflow/âncora.
+- Propagar IDs de sessão/request pelo frontend/API/sandbox e instrumentar resolução de páginas/capítulos no backend.
+- Monitorar a Home com destino de navegação e stack sanitizada; só corrigir funcionalmente quando reproduzível.
+- Identificar a origem do registro Kagane (catálogo, banco, binário e UI) antes de qualquer limpeza.
+
+**Status:** requisito aceito para investigação e implementação futura; não implementado neste registro documental.
 
