@@ -218,6 +218,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer unlockCover()
 
 	ctx := r.Context()
+	width := thumbWidth(r)
 
 	// "original" skips cover_override so the picker can show and restore the source's cover; it shares the entry id, so it needs its own cache slot.
 	original := r.URL.Query().Get("source") == "original"
@@ -229,7 +230,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !original && entry.CoverLocalPath.Valid && entry.CoverLocalPath.String != "" {
-		if serveCover(w, entry.CoverLocalPath.String) {
+		if serveCover(w, entry.CoverLocalPath.String, width) {
 			logCoverSourcePerf(entryID, "cover_local_path", "cache_hit", started)
 			return
 		}
@@ -281,7 +282,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		destName += "-original"
 	}
 	if original {
-		if p := freshCachedCover(h.CoverCacheDir, destName); p != "" && serveCover(w, p) {
+		if p := freshCachedCover(h.CoverCacheDir, destName); p != "" && serveCover(w, p, width) {
 			logCoverSourcePerf(entryID, "original_cache", "cache_hit", started)
 			return
 		}
@@ -360,7 +361,7 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if !serveCover(w, localPath) {
+	if !serveCover(w, localPath, width) {
 		logCoverSourcePerf(entryID, selectedSource, "read_error", started)
 		http.Error(w, "reading fetched cover failed", http.StatusInternalServerError)
 		return
@@ -368,8 +369,27 @@ func (h *CoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	logCoverSourcePerf(entryID, selectedSource, "downloaded_"+fetchMethod, started)
 }
 
-func serveCover(w http.ResponseWriter, path string) bool {
-	data, ct, ok := readCachedCover(path)
+// thumbWidth reads ?w= from the client and snaps it to a bounded cache width.
+func thumbWidth(r *http.Request) int {
+	n, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	return image.SnapWidth(n)
+}
+
+// thumbOf returns a cached resized copy when requested, falling back to the original.
+func thumbOf(path string, width int) string {
+	if width == 0 {
+		return path
+	}
+	resized, err := image.Thumbnail(path, width)
+	if err != nil {
+		log.Printf("cover thumbnail %s: %v", path, err)
+		return path
+	}
+	return resized
+}
+
+func serveCover(w http.ResponseWriter, path string, width int) bool {
+	data, ct, ok := readCachedCover(thumbOf(path, width))
 	if !ok {
 		return false
 	}
@@ -520,7 +540,7 @@ func (h *RemoteCoverProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	data, ct, ok := readCachedCover(localPath)
+	data, ct, ok := readCachedCover(thumbOf(localPath, thumbWidth(r)))
 	if !ok {
 		http.Error(w, "reading fetched cover failed", http.StatusInternalServerError)
 		return
