@@ -2342,3 +2342,17 @@ A documentação sincronizada em ambos os repositórios deve passar CI nos SHAs 
 5. Relatar apenas qual modo/ação reproduz o salto ou a página divergente; não é necessário enviar banco, backup ou log para continuar a análise.
 
 Não limpar AppData, não resetar biblioteca, não mexer em dados originais do Suwayomi, não alterar extensões de terceiros, não mergear PR #1 e não iniciar migrations adicionais sem os gates definidos.
+## Telemetria reforçada — leitor, Biblioteca e resolução de páginas (30/12/2026)
+
+- Novo diagnóstico compartilhado: docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md nos dois repositórios. Ele registra o JSON schemaVersion 3, Backend Log, observações do usuário, limites das evidências e requisitos de telemetria.
+- O JSON atual não registra scroll real do leitor: os dois eventos são seek Long Strip. O campo pageAfter foi capturado imediatamente após disparar uma operação assíncrona e não prova falha de navegação.
+- A Biblioteca tem somente duas amostras parciais de frame gap (277,8 ms e 189,7 ms), sem contexto da virtualização, cartões montados, imagens/decode, reflow ou posição do item âncora. A queixa do usuário é de irregularidade visual da Biblioteca durante a rolagem, não apenas de velocidade do scroll.
+- Próxima etapa de observabilidade: JSON/frontend deve registrar timelines limitadas de scroll/página/âncora/imagens do leitor e virtualização/cartões/imagens/reflow da Biblioteca. Backend deve correlacionar resolução de capítulo/página, MediaSource/Source ID/extension/runtime e resultados vazios/erros/cancelamentos. Os dois arquivos devem compartilhar diagnosticSessionId e requestId.
+- Home: o log tem rejeições navigation_route_missing e mensagens Home.Root render failed 500, mas o usuário verificou os botões e relatou Home normal, sem sintoma visível. Classificar como anomalia não reproduzida; não declarar Home quebrada.
+- Kagane: startup encontrou metadado extension_id=1840 sem JAR local (missing-local-extension-jar). O usuário não conseguiu localizar Kagane na lista de extensões. Não foi confirmado que o repositório a removeu; não houve remoção nem limpeza de registro.
+- Variantes PT-BR de Manga Ball e XCOMIC aparecem no registry. Isso não prova a identidade correta de obras antigas já salvas na Biblioteca.
+- Falhas de capas 403/404/DNS e uma falha TLS foram registradas separadamente; não atribuir essas falhas ao problema de páginas sem request ID correlacionado.
+- Código ainda não alterado nesta etapa documental. Nenhuma migration, alteração no perfil de usuário/Suwayomi, remoção de extensão ou novo Setup.
+- Correção documental: artifact ID GitHub 18208338092 aparece na metadata anterior, mas o arquivo não foi baixado para /mnt/data; o caminho sandbox anteriormente fornecido não estava verificado. Não reutilizar esse link nem afirmar verificação local do Setup. O Backend Log atual também não contém Build SHA, portanto o binário testado não está identificado por commit.
+- Fonte detalhada e ordem de implementação: docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
+
