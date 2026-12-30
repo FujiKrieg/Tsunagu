@@ -5734,4 +5734,9 @@ O Session Performance JSON geral não contém toda a telemetria visual da Biblio
 O coletor em libraryScrollDiagnostics.ts, integrado em LibraryGrid.svelte, já registra range virtualizado, quantidade de itens renderizados, scrollTop/delta/velocidade, histogramas de frame gap, long tasks e timings/erros de recursos de imagens. Usa limites de sessões/amostras e amostragem de frames para controlar custo.
 
 Não reimplementar essa parte antes de analisar o relatório dedicado. O arquivo ainda não foi enviado nesta sessão. Investigar somente lacunas demonstráveis, como posição de cartão âncora e motivo de reflow. A lacuna mais clara está no leitor: a página ativa é calculada durante o scroll e âncoras/imagens são gerenciadas, mas esses eventos não são incluídos no JSON como timeline.
+## Resposta vazia de páginas e sucesso GraphQL — distinção de telemetria (30/12/2026)
+
+No Tsunagu, GetPageURLs converte resposta vazia da extensão em ErrNoPages para que titles.Try tente candidatos alternativos da mesma língua. Quando todos os candidatos retornam vazio, chapterResolver.Pages transforma o sentinel em []string{}, nil. O campo GraphQL pode então concluir sem erro enquanto a UI recebe zero páginas.
+
+Consequência: Chapter/GraphQL com zero falhas não comprova que a fonte retornou páginas. O Backend Log deve registrar tentativa por candidato, identidade MediaSource/Source/extension/runtime, contagem, cache hit/miss, vazio versus erro/cancelamento e motivo de fallback, usando request ID e fingerprints seguras. A descoberta está detalhada em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md; ela explica a observabilidade insuficiente, mas não prova por si só qual obra importada está incorreta.
 
