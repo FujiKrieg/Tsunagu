@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import java.util.concurrent.ConcurrentHashMap
 
 class PageResolutionTest {
     @Test
@@ -43,7 +44,7 @@ class PageResolutionTest {
             Page(index = 1, imageUrl = "https://example.test/page-2"),
             Page(index = 2),
         )
-        val resolvedIndexes = mutableSetOf<Int>()
+        val resolvedIndexes = ConcurrentHashMap.newKeySet<Int>()
 
         val resolved = resolvePageURLs(pages) { page ->
             resolvedIndexes.add(page.index)
