@@ -2521,3 +2521,6 @@ G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e f
 4. A rejeição de adição via Source search continua trilha separada.
 5. Backup round-trip precisa passar CI e depois teste apenas em perfil descartável.
 6. Não criar Setup até todos os gates e a validação visual. Se a base upstream 0.17 for aprovada para um Setup próprio, usar `0.17.1`, conforme `docs/BUILD_VERSIONING_POLICY.md`.
+### Achado arquitetural confirmado — variante PT-BR/EN e status da Biblioteca
+
+O código atual explica o indicador de Biblioteca compartilhado entre idiomas: `backend/internal/titles/titles.go:create()` usa `GetMediaByExtensionID(... LegacySourceID: 0)` para reutilizar o mesmo `Media` quando o mesmo pacote/extensão retorna o mesmo external ID em outra variante; o comentário explícito trata a variante como outra fonte do mesmo título, não como outra linha da Biblioteca. `Media.inLibrary` pertence ao `Media`, e `MediaSource` não tem um campo de estado salvo próprio. Assim, a variante EN consultada pode herdar `inLibrary=true` quando apenas a variante PT-BR foi salva. Isso não cumpre a semântica do Suwayomi relatada pelo usuário. Nenhuma correção foi feita ainda: separar exige desenho de identidade/estado por variante e migração preservando capítulo, progresso, download, tracker, pastas e Sync. Não resolver com um override superficial de UI.
