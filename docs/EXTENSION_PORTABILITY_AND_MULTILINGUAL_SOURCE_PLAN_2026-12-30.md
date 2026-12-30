@@ -1,0 +1,170 @@
+# Plano — portabilidade de repositórios/extensões e identidade de variantes multilíngues (30/12/2026)
+
+## Objetivo
+
+Preparar uma migração segura Suwayomi → Moku e corrigir a resolução de obras associadas a variantes de idioma de extensões multilíngues, sem perder repositórios, binários, fontes, capítulos, progresso ou histórico.
+
+São duas frentes relacionadas, mas com contratos diferentes:
+
+1. Portabilidade de repositórios/extensões: exportar e restaurar os repositórios remotos e binários das extensões instaladas, sem misturar o pacote com a biblioteca.
+2. Identidade das obras/fontes multilíngues: manter cada obra, capítulo, páginas, cabeçalho, retomada e progresso vinculados à variante exata de origem (PT-BR, EN, ALL etc.).
+
+Não assumir que todas as extensões estão afetadas. A primeira investigação deve priorizar extensões que publicam mais de uma variante/source ID, começando pelos casos observados pelo usuário e pelos registros PT-BR de Manga Ball e XCOMIC encontrados na sessão.
+
+## 1. Estado já implementado e limites conhecidos
+
+### 1.1 Pacote independente .mokuext
+
+No baseline Moku 31125c76e63970a8bc4ab2563f03472fde8286d9 / Tsunagu 00b7b1fc8d5cf8bf1901c71072fc43201659e752 já existe a interface em Configurações → Armazenamento → Backup, com Exportar extensões instaladas e Importar pacote de extensões.
+
+O endpoint POST /api/extensions/export-pack constrói um ZIP .mokuext com:
+- metadados de repositórios remotos e repository_key verificável;
+- extensões instaladas associadas a esses repositórios;
+- versão, idioma, Source ID preferido, tipo de binário e estado enabled/disabled;
+- APK/JAR/JS e SHA-256 no manifesto.
+
+O importador valida formato, caminho, identidade do repositório e SHA-256 antes de restaurar. A importação pede confirmação porque o pacote contém código executável. O restore já usa runtime ID local para gravar/carregar os artefatos e conserva extensões desativadas sem carregá-las na JVM.
+
+Limites atuais:
+- O pacote independente inclui os repositórios associados às extensões instaladas exportadas; ainda não garante todos os repositórios remotos configurados que não tenham extensão instalada.
+- Extensões Sideloaded sem origem remota comprovada não entram no pacote.
+- Se uma extensão marcada como instalada não tiver APK/JAR/JS legível no diretório ou cache esperado, a exportação falha em vez de gerar um pacote silenciosamente incompleto. O estado de Kagane observado no startup pode ser relevante para essa pré-verificação, mas não se deve removê-la nem ignorar o erro automaticamente.
+- O formato .mokuext é separado de .tachibk: não contém biblioteca, capítulos, progresso, capas, histórico ou configurações.
+- O manifesto independente armazena a identidade principal da extensão. É necessário validar que, depois de restaurar o binário e carregar a extensão, todas as variantes de idioma são novamente enumeradas/persistidas pelo sandbox; não presumir que o Source ID preferido seja a lista completa de variantes.
+- O banco ainda tem UNIQUE(package_name) em extensions e PK histórica (package_name, source_id) em extension_source_variants. A identidade por repositório foi parcialmente adicionada, mas o suporte completo a dois registros de extensão com o mesmo packageName em repositórios diferentes continua gated.
+
+### 1.2 .tachibk e backup completo
+
+O .tachibk é o backup Mihon/Suwayomi da biblioteca. Ele não contém a identidade do repositório nem o package name da extensão em cada obra; a relação legada usa um Source ID numérico.
+
+O importador já:
+- consulta extensões e variantes de idioma com Source ID;
+- associa um Source ID somente quando há um candidato único;
+- remove candidatos ambíguos do mapa, preservando a obra como origem não atribuída;
+- conserva o legacy_source_id para possível reassociação futura, sem escolher repositório apenas pelo título ou nome de extensão.
+
+O exportador atual de .tachibk cria capítulos com read/bookmark, número, ordem e data de upload; porém ainda não preenche last_page_read nem date_fetch e não exporta BackupHistory da obra. Esse round-trip precisa ser concluído antes de uma migração limpa que dependa de preservar exatamente página lida e histórico.
+
+O pacote completo .mokubackup é outro formato: agrega biblioteca, capas, repositórios, extensões, variantes/proveniência de fonte e configurações. Não confundir esse formato com o pacote somente de extensões ou com .tachibk.
+
+## 2. Hipótese de trabalho para obras que abrem na variante errada ou não carregam capítulos/páginas
+
+O problema pode estar concentrado em extensões que publicam várias variantes de idioma dentro do mesmo APK/JAR, mas isso ainda não foi demonstrado para todas as extensões ou para todas as obras.
+
+Causas a distinguir por evidência:
+1. obra adicionada pela variante PT-BR, mas a obra persistida aponta para outro Source ID ou MediaSource;
+2. obra importada de .tachibk, cujo Source ID não pôde ser relacionado de forma unívoca ao repositório/extensão atual;
+3. metadata de variante ausente/desatualizada ou não reidratada depois de reinstalar/restaurar a extensão;
+4. URL/ID de obra ou capítulo legado que não corresponde ao identificador usado pela fonte atual;
+5. extensão realmente indisponível, removida, sem binário ou com falha de rede;
+6. colisão de identidade entre repositórios que compartilham packageName/Source ID.
+
+Uma lista GraphQL vazia não prova erro HTTP: o Tsunagu pode esgotar candidatos permitidos e retornar zero páginas como resultado vazio normal. O diagnóstico deve registrar a fonte/variante efetivamente tentada e a contagem de páginas.
+
+## 3. Plano de execução
+
+### Fase A — inventário somente leitura e proteção dos dados
+
+1. Capturar estado atual dos repositórios: URL canônica, repository_key, nome, conteúdo, archived/active.
+2. Capturar estado de extensões: packageName, repositório proprietário, runtime ID local, versão instalada/disponível, installed, enabled, binário legível e tipos presentes.
+3. Para cada extensão multilíngue, inventariar todas as variantes publicadas/persistidas: source ID, idioma, nome, preferred, available, repository_key e owner extension_id.
+4. Para as obras afetadas, inventariar cada MediaSource: media_id, source row ID, extension_id, package, repository_key, legacy/source ID, external ID e número de capítulos associados. Usar fingerprints no relatório compartilhável; não exportar credenciais nem URLs completas.
+5. Separar obras adicionadas diretamente no Moku de obras importadas do Suwayomi; nunca inferir origem apenas pelo título.
+6. Gerar e preservar cópias verificadas dos artefatos existentes antes de qualquer teste: .mokuext, .tachibk e, quando necessário, .mokubackup. Validar manifesto, SHA-256, conteúdo e tamanho. Não limpar AppData, não resetar biblioteca e não modificar a instalação original do Suwayomi.
+
+Saída: tabela de proveniência por extensão/variante/obra, com itens resolvidos, ambíguos e sem binário destacados.
+
+### Fase B — fechar a portabilidade de repositórios e extensões
+
+1. Definir o contrato do .mokuext para incluir todos os repositórios remotos configurados que o usuário deseja transportar, inclusive os que ainda não tenham extensão instalada; manter a associação exata de cada extensão ao repositório proprietário.
+2. Fazer uma pré-verificação antes de gerar o arquivo: repositórios sem identidade verificável, extensões instaladas sem binário, Sideloaded sem proveniência, colisão de package e artefatos ausentes devem aparecer como avisos explícitos. Não criar um pacote parcialmente válido sem informar o que ficou de fora.
+3. Confirmar que extensões instaladas e desativadas são preservadas como estados distintos. Verificar se binários restaurados para extensões desativadas permanecem no caminho runtime correto e não são carregados na JVM.
+4. Confirmar a reidratação de todas as variantes source ID/language quando o binário é carregado; não depender apenas do source ID preferido do manifesto.
+5. Testar repositório removido/fora do ar, extensão removida do índice, binário embutido, binário ausente, checksum inválido, arquivo adulterado e pacote antigo. Falhar fechado e manter a instalação atual intacta em caso de erro.
+6. Fazer round-trip em fixtures descartáveis: export → validar arquivo/manifest/SHA → importar → comparar repositórios, extensão, estado enabled/disabled, runtime IDs, variantes e disponibilidade.
+7. Manter .mokuext independente do backup da biblioteca. Não incluir capítulos, leitura ou progresso nesse pacote.
+
+Saída: pacote verificável de repositórios/extensões, com relatório explícito de qualquer item não transportável e teste automatizado de ida e volta.
+
+### Fase C — mapear as extensões multilíngues e reproduzir a falha
+
+1. Começar apenas por extensões que realmente publicam múltiplas variantes e pelos casos já observados pelo usuário. Não generalizar a todas as extensões.
+2. Em cada extensão selecionada, testar separadamente cada variante que a extensão oferece: PT-BR, EN, ALL ou outra língua real.
+3. Para uma mesma obra disponível em duas variantes, registrar os resultados separados e verificar o Source ID exato retornado na busca.
+4. Executar a cadeia completa: pesquisa na variante → adicionar à biblioteca → fechar/reabrir ficha → listar capítulos → abrir capítulo → receber URLs/imagens reais → progresso → retomar em Home/Recentes.
+5. Repetir com três origens: obra nova adicionada diretamente, obra antiga importada e, quando possível, a mesma obra adicionada novamente após a extensão/restauração correta.
+6. Fazer comparação controlada com Suwayomi usando a mesma extensão, mesma variante, mesma obra e mesmo capítulo. Uma fonte funcionando no Suwayomi não prova, por si só, que a identidade persistida no Moku esteja correta.
+
+Saída: reprodução determinística e tabela que mostra em qual transição o Source ID, idioma, MediaSource, external ID ou chapter ID diverge.
+
+### Fase D — corrigir a identidade da variante em toda a cadeia
+
+1. Usar a identidade composta da origem: repository_key + packageName + Source ID; associar o runtime ID apenas à linha local da extensão que realmente a possui.
+2. Ao adicionar uma obra pela busca, persistir a variante/source ID exatos, não somente a extensão-base ou idioma preferido do pacote.
+3. Ao abrir uma obra da biblioteca, resolver a MediaSource persistida exata. A escolha não pode ser alterada pelo idioma global, pela variante preferida do APK ou pela primeira fonte da lista.
+4. Ao abrir capítulo por Home/Recentes/leitor, resolver a origem do capítulo/progresso salvo, mesmo se ela não for a variante ativa na ficha.
+5. O cabeçalho do leitor, nome/ícone/idioma da fonte, inventário de capítulos, páginas, retomada e progresso devem se referir à mesma MediaSource.
+6. Fallback só pode seguir candidatos comprovados e permitidos da mesma língua/repositório. Registrar cada candidato, resultado vazio/erro, quantidade de páginas e motivo da troca.
+7. Para .tachibk, associar automaticamente apenas quando Source ID e proveniência permitirem uma relação inequívoca. Quando o backup não contém repositório/package e há mais de um candidato, preservar a obra como não atribuída e apresentar aviso; nunca selecionar por nome/título.
+8. Obras antigas só podem ser reparadas automaticamente quando houver evidência exata (legacy source ID, repository_key, package e external ID compatíveis). Casos ambíguos ficam preservados para revisão explícita; não mover capítulos/progresso entre fontes apenas porque os títulos coincidem.
+
+### Fase E — identidade composta e migração de banco, somente se necessária
+
+O código já persiste repository_key em extension_source_variants e media_sources e usa essa proveniência em parte das consultas/religações. Porém, extensions ainda mantém UNIQUE(package_name), e extension_source_variants mantém PK package_name/source_id. Isso limita a coexistência completa de pacotes iguais vindos de repositórios distintos.
+
+1. Primeiro provar se os casos observados são variantes diferentes dentro de uma mesma extensão ou colisões do mesmo packageName em repositórios distintos.
+2. Se for necessária identidade multi-repositório completa, desenhar a mudança de schema/queries/triggers/runtime/backup em um único bloco arquitetural.
+3. Testar rebuild/upgrade/downgrade em bases SQLite sintéticas com duplicatas, variantes, títulos, capítulos, progresso, downloads e FKs.
+4. Demonstrar que provenance ambígua nunca é reassociada automaticamente e que o rollback restaura o estado original.
+5. Nenhuma migration será aplicada ao banco real do usuário nesta etapa de investigação.
+
+### Fase F — completar o round-trip do .tachibk
+
+1. Exportar/importar lastPageRead e dateFetch dos capítulos.
+2. Exportar/importar BackupHistory por obra, preservando timestamps/duração e evitando duplicação em reimportações.
+3. Testar read/bookmark, número/ordem/data de upload, tracking, categorias, IDs de origem e compatibilidade com versões antigas.
+4. Comparar o arquivo exportado campo a campo com o backup original e reimportar em fixture limpo; medir explicitamente campos preservados, omitidos e ambíguos.
+5. Não usar .mokuext como substituto de .tachibk: cada arquivo tem seu payload específico.
+
+### Fase G — validação integrada no Windows e migração limpa
+
+Somente depois das fases anteriores:
+1. CI verde para os SHAs exatos de Moku e Tsunagu, incluindo Moku Desktop, Windows Rust, Go/backend e Gradle/sandbox.
+2. Gerar um único Setup Windows x64 .exe; verificar manifesto, SHAs, checksum e que o artefato local foi realmente baixado e testado.
+3. No perfil Moku Test isolado, importar primeiro .mokuext (repositórios e extensões) e confirmar variantes; depois importar .tachibk e verificar as obras/progresso. Não apagar a biblioteca antes de comparar os resultados.
+4. Validar PT-BR/EN/ALL em cada extensão multilíngue selecionada; verificar busca, biblioteca, ficha, capítulos, páginas reais, cabeçalho, progresso e retomada.
+5. Somente após aceite e artefatos verificados considerar qualquer migração limpa. A instalação normal do Suwayomi e seus dados originais permanecem intactos durante todos os testes.
+
+## 4. Matriz de aceitação
+
+| Caso | Resultado exigido |
+|---|---|
+| .mokuext com repositórios remotos usados e não usados | Todos os repositórios incluídos conforme o contrato acordado; sem owner inventado |
+| Extensão habilitada | Binário instalado/carregado e owner/repositório preservados |
+| Extensão desabilitada | Binário preservado no runtime ID correto, sem carregar na JVM |
+| Extensão multilíngue | Todas as variantes disponíveis são enumeradas e mantêm Source ID + idioma |
+| Busca PT-BR | Resultados e obra persistida vinculados ao Source ID PT-BR |
+| Busca EN | Resultados e obra persistida vinculados ao Source ID EN |
+| Busca ALL | Mantém o escopo ALL, sem substituir PT-BR/EN silenciosamente |
+| Obra importada com Source ID único | Só é ligada à variante cujo Source ID exato corresponde |
+| Obra importada com Source ID ambíguo/sem proveniência | Permanece preservada e não atribuída; nenhum vínculo aleatório |
+| Reabrir Biblioteca/Home/Recentes | Mesma fonte, capítulo e progresso salvos |
+| Abrir capítulo | Recebe páginas reais da variante selecionada; vazio e erro são diferenciados |
+| Falha/remoção temporária de extensão | Inventário/progresso persistidos não somem; operações remotas mostram indisponibilidade |
+| Round-trip .tachibk | read, bookmark, lastPageRead, dateFetch e BackupHistory preservados conforme contrato |
+| Reimportar o mesmo pacote | Sem duplicar repositórios, extensões, obras, capítulos ou histórico |
+
+## 5. Guardrails
+
+- Nunca tocar em main/upstream, nunca mergear Tsunagu PR #1 sem aprovação explícita.
+- Não editar extensões de terceiros nem alterar o Suwayomi original.
+- Não resetar AppData, remover extensão, apagar biblioteca, recriar perfil ou executar migration real como parte do diagnóstico.
+- Não inferir associação por nome da obra, nome visível da extensão ou idioma preferido.
+- Não trocar PT-BR por EN, EN por PT-BR ou ALL por outra variante como fallback global.
+- Preservar dados ambíguos sem reassociar; preferir aviso claro a falsa recuperação.
+- Não misturar o escopo do .mokuext, .tachibk e .mokubackup.
+- Atualizar CURRENT_HANDOFF, PROJECT_CONTEXT, USER_FEEDBACK_AND_REMEDIATION_PLAN, PROJECT_READINESS_MATRIX e DOCUMENTATION_INDEX a cada marco real. Código/testes/CI devem ser a prova; documentação não significa implementação.
+
+## 6. Estado nesta data
+
+Este arquivo é um plano de execução, não uma declaração de conclusão. A portabilidade .mokuext já está implementada em parte e tem teste de round-trip do formato/manifesto; ainda exige validação integrada da restauração. A importação .tachibk já consulta Source IDs de variantes e falha fechada para IDs ambíguos; o round-trip de página lida/data de fetch/histórico permanece incompleto. A seleção de origem exata já foi implementada em partes do Moku/Tsunagu, mas os casos reais multilíngues/obras antigas ainda precisam de reprodução e validação end-to-end. Nenhuma alteração funcional é autorizada apenas por este plano.
