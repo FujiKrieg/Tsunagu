@@ -289,28 +289,31 @@ LIMIT ?2;
 -- A chapter number is read once any scanlator's release of it is.
 -- Build the completed source/chapter-number set once instead of searching chapters
 -- again for every row in the unread count. Unnumbered chapters retain their own IDs.
-WITH completed_source_chapters AS (
+WITH target_media AS (
+    SELECT id FROM media WHERE id IN (sqlc.slice('media_ids'))
+),
+completed_source_chapters AS (
     SELECT DISTINCT
         r.media_id,
         r.source_id,
         CASE WHEN r.number > 0 THEN r.number ELSE -r.id END AS chapter_key
-    FROM reading_progress rp
-    JOIN chapters r ON r.id = rp.chapter_id
+    FROM target_media tm
+    JOIN chapters r ON r.media_id = tm.id
+    JOIN reading_progress rp ON rp.chapter_id = r.id AND rp.completed = TRUE
     JOIN active_sources a ON a.media_id = r.media_id AND a.source_id = r.source_id
-    WHERE rp.completed = TRUE
 ),
 unread_chapter_numbers AS (
     SELECT DISTINCT
         c.media_id,
         CASE WHEN c.number > 0 THEN c.number ELSE -c.id END AS chapter_key
-    FROM chapters c
+    FROM target_media tm
+    JOIN chapters c ON c.media_id = tm.id
     JOIN active_sources a ON a.media_id = c.media_id AND a.source_id = c.source_id
     LEFT JOIN completed_source_chapters done
         ON done.media_id = c.media_id
         AND done.source_id = c.source_id
         AND done.chapter_key = CASE WHEN c.number > 0 THEN c.number ELSE -c.id END
-    WHERE c.media_id IN (sqlc.slice('media_ids'))
-      AND done.media_id IS NULL
+    WHERE done.media_id IS NULL
 )
 SELECT media_id, COUNT(*) AS unread_count
 FROM unread_chapter_numbers
