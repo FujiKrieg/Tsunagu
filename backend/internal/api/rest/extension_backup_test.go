@@ -23,13 +23,14 @@ func TestPortableExtensionArtifactPathUsesLocalRuntimeIdentity(t *testing.T) {
 
 func TestPortableExtensionArtifactPathUsesPersistedRuntimeID(t *testing.T) {
 	const directory = "test-extensions"
+	const runtimeID = "a8c1e8f4-6d2b-4d5c-9b3e-17a2c84f10ab"
 	got, err := portableExtensionArtifactPath(directory, sqlcgen.Extension{
-		ID: 42, RuntimeID: "a8c1e8f4-6d2b-4d5c-9b3e-17a2c84f10ab", PackageName: "eu.example.reader",
+		ID: 42, RuntimeID: runtimeID, PackageName: "eu.example.reader",
 	}, "jar")
 	if err != nil {
 		t.Fatalf("portableExtensionArtifactPath returned error: %v", err)
 	}
-	want := filepath.Join(directory, "runtime-a8c1.jar")
+	want := filepath.Join(directory, runtimeID+".jar")
 	if got != want {
 		t.Fatalf("artifact path = %q, want %q", got, want)
 	}
