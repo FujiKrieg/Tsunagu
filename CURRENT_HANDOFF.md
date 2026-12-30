@@ -2355,4 +2355,10 @@ Não limpar AppData, não resetar biblioteca, não mexer em dados originais do S
 - Código ainda não alterado nesta etapa documental. Nenhuma migration, alteração no perfil de usuário/Suwayomi, remoção de extensão ou novo Setup.
 - Correção documental: artifact ID GitHub 18208338092 aparece na metadata anterior, mas o arquivo não foi baixado para /mnt/data; o caminho sandbox anteriormente fornecido não estava verificado. Não reutilizar esse link nem afirmar verificação local do Setup. O Backend Log atual também não contém Build SHA, portanto o binário testado não está identificado por commit.
 - Fonte detalhada e ordem de implementação: docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
+### Retificação — telemetria existente da Biblioteca (30/12/2026)
+- O Session Performance Measurements JSON fornecido tinha somente duas amostras agregadas library.scroll.frame_gap; isso não significa que o Moku não tenha um relatório detalhado.
+- Já existe relatório separado em Configurações → Desempenho → Scroll da Biblioteca → Download. O arquivo moku-library-scroll-*.json inclui libraryScroll + appPerformance.
+- O coletor existente registra range virtualizado, quantidade renderizada, scrollTop/delta/velocidade, frame gaps, long tasks e timing/erros de imagens. Inspecionado em libraryScrollDiagnostics.ts, LibraryGrid.svelte e PerformanceSettings.svelte.
+- O relatório dedicado ainda não foi recebido; analisá-lo antes de alterar a coleta da Biblioteca. Possíveis lacunas no código atual: cartão âncora estável e causa explícita de reflow/layout.
+- Já no leitor, o JSON atual registra seek/seleção de capítulo, mas PageView.measureScroll e LongstripViewer.captureAnchor/restoreAnchor não produzem uma timeline equivalente. Priorizar essa instrumentação sem alterar a lógica de rolagem.
 
