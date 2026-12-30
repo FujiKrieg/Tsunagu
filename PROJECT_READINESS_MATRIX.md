@@ -1073,3 +1073,20 @@ Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.
 ### PT-BR/EN — bloqueio arquitetural confirmado (30/12/2026)
 
 A distinção de `SourceID` e a tabela `extension_source_variants` não garantem salvamento independente. Em `titles.create()`, o Tsunagu procura qualquer variante por pacote + external ID (`LegacySourceID: 0`) e anexa o idioma adicional como nova `MediaSource` do mesmo `Media`. Como `Media.inLibrary` é title-level e `MediaSource` não possui flag de Biblioteca por variante, o resultado da outra língua pode herdar `inLibrary=true`. Isso explica o sintoma reportado e é incompatível com a semântica exigida do Suwayomi. Correção bloqueada até desenhar a identidade/estado de Biblioteca por variante e uma migração que preserve dados dependentes; não basta alterar o rótulo de idioma ou o indicador visual.
+
+## Feedback manual do usuário sobre o Moku upstream 0.17 (30/12/2026)
+
+| Área | Resultado no upstream observado pelo usuário | Direção para o fork |
+|---|---|---|
+| Biblioteca por idioma | Mesma obra salva por outra variante da mesma extensão aparece como entrada independente | Estudar e portar identidade/estado por variante; criar testes PT-BR x EN em salvar, lista, reabrir e progresso |
+| Language / fontes | Filtro Language permite ALL e variantes; botão direito tem ações úteis | Portar filtro/context menu; explicitar EN como idioma próprio; ALL deve agregar, não substituir EN |
+| Preferências globais | Usuário quer lista ordenada de idiomas no nível do aplicativo | Implementar somente depois de mapear API, persistência e precedência com o filtro por Source |
+| Capítulos alternativos | Versões do mesmo capítulo aparecem agrupadas com contagem e expansor | Portar agrupamento e seleção da versão exata, exibindo idioma e origem |
+| Biblioteca / capas | Capas rapidamente disponíveis, scroll preparado, melhor ambiência e descrição | Estudar cache/prefetch e preservar a apresentação aprovada |
+| Ficha da obra | Capa já carregada na Biblioteca deveria aparecer imediatamente ao abrir detalhes | Reutilizar capa cacheada antes de aguardar outros metadados |
+| Popular Right Now | Conteúdo/capas carregaram muito mais rápido no teste | Estudar as mudanças upstream relevantes sem perder cancelamento/concorrência |
+| Progresso | Indicadores de progresso de obra e capítulo foram aprovados | Portar com identidade/progresso coerentes por variante |
+| Pesquisa Global | Usuário continua considerando qualidade ruim e lentidão | Não portar como melhoria |
+| Reader / Long Strip | Seleção/navegação ainda incerta no teste | Continuar como gate separado; sem aprovação geral do leitor |
+
+O detalhamento e os critérios estão em docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md. Nenhum destes itens está marcado como implementado no fork apenas porque foi observado no upstream. A integração permanece seletiva e exige inspeção do código, testes e aceite visual no Windows.
