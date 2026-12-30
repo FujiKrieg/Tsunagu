@@ -2482,3 +2482,11 @@ Especificação, hipóteses, telemetria e testes: [docs/READER_NAVIGATION_REGRES
 4. Repetir G1/F1 (refresh remoto com sucesso e falha), G2/F4 (variante não ativa em Home/Recentes), G3/F3 (origem exata da Biblioteca) e G4 (capítulos persistidos sem extensão disponível).
 
 G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e foram auditados/preservados; nenhum foi declarado fechado por um teste Windows nesta rodada. G5 (`.tachibk` com progresso/histórico completo), ADR-0001 e Sync V2 continuam pendentes/gated. A migration 0046 existente foi apenas inspecionada; nenhum banco real foi migrado. Nenhum dado/backup do usuário ou Suwayomi, extensão de terceiros, Biblioteca, Popular, Pesquisa Global, `main`, upstream ou PR #1 foi alterado.
+
+## Regra permanente — versão exclusiva por Setup (30/12/2026)
+
+- A política canônica está em [docs/BUILD_VERSIONING_POLICY.md](docs/BUILD_VERSIONING_POLICY.md).
+- O Setup entregue nesta rodada continua identificado como `0.16.0`, com Moku `dba30c9fc3d7f62d204afa3c9b07ab84e22d6879`, Tsunagu `ddd4ce57ea7a33bd4554c7c9a906f4d381586592` e SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f`.
+- Próximo Setup na linha `0.16.x`: `0.16.1`. Se a base oficial `0.17.0` for adotada depois, o primeiro Setup próprio será `0.17.1`.
+- A versão precisa ser igual no About do aplicativo, metadados do Windows, nome do Setup e manifesto. Cada recompilação/rollback que produza um Setup novo consome um número novo.
+- O último build funcional anterior ao Setup `0.16.0` ainda não foi identificado. Não fazer rollback automático para #28 nem presumir outro SHA; confirmar pelo MD da conversa de testes que o usuário vai anexar.
