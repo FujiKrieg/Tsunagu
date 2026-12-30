@@ -197,3 +197,41 @@ Antes de qualquer limpeza, preservar/exportar os backups necessários e não toc
 - biblioteca pequena e biblioteca com muitas obras.
 
 **Gate de alteração funcional:** nenhum conserto amplo de extensão, migration, mudança de schema, troca automática de variante ou refatoração do leitor será iniciado apenas porque a obra é multilíngue ou foi importada. Primeiro reproduzir e localizar a falha específica; depois fazer a menor correção possível, com testes que protejam os fluxos atualmente funcionais.
+
+
+
+## Atualização do plano após teste limpo executado (30/12/2026)
+
+
+## Resultado do teste em instalação realmente limpa e nova ordem de prioridades (30/12/2026)
+
+Este registro supersede o status anterior que dizia que o teste de biblioteca limpa ainda seria executado: o usuário já desinstalou o Moku Test e removeu os dados do perfil, reinstalou a mesma build e repetiu os fluxos.
+
+### Resultado confirmado pelo usuário
+
+- **Leitura de capítulos — prioridade máxima:** o erro continua em algumas obras mesmo no perfil limpo. A mensagem relatada é **`This chapter has no pages`**. A obra abre, detalhes aparecem, capítulos são listados e o capítulo pode ser aberto; a falha só aparece na leitura real, quando o leitor deveria receber/exibir páginas. O usuário confirmou que a mesma extensão/caso funciona no Suwayomi standalone. Isso mostra que dados antigos importados não são condição necessária para reproduzir o erro. Ainda não prova qual camada do Moku/Tsunagu falha.
+- **Idioma das fontes:** no perfil limpo, as extensões estão retornando/apresentando corretamente os idiomas. Não reabrir uma correção geral de idioma/variantes sem nova evidência. A proveniência de obras antigas importadas continua sendo uma questão separada para a etapa de migração.
+- **Adicionar pela busca da própria source:** ao tentar adicionar um resultado por esse fluxo, o usuário recebe **`The source returned a different title. Nothing was added.`**. Ocorre tanto escolhendo uma pasta quanto usando Saved All; nada é adicionado.
+- **Adicionar pela ficha da obra:** abrir a página real da obra e usar Add to Library funciona e permite escolher uma pasta. Porém, essa rota não oferece a opção Saved All, diferentemente do fluxo que abre a janela de escolha.
+- **Popular Right Now / preview:** pelo preview, Add to folder adiciona corretamente. Portanto, os caminhos de adição não falham todos da mesma forma; não refatorar o mecanismo comum sem identificar exatamente a diferença entre as rotas.
+- **Adição lenta e janela bloqueante:** algumas adições, especialmente observadas pelo usuário no XComic, levam aproximadamente 10 segundos; Manga Ball foi rápido. Durante a espera, a janela/modal mantém o usuário preso e impede continuar usando o aplicativo. Separar o tempo de resposta da extensão do bloqueio da interface: a melhoria desejada é executar a operação sem congelar/bloquear o restante da UI, com estado de progresso/resultado e proteção contra duplicação. Não atribuir automaticamente a demora ao Moku, pois pode variar conforme a extensão.
+- **Scroll da Biblioteca:** adicionar cerca de 30 obras não reproduziu o problema de scroll nesta sessão. O cenário anterior tinha aproximadamente 200 obras e não foi repetido; o resultado com 30 itens é inconclusivo para o caso de grande volume.
+- **Preview longo:** textos extensos de source/autor/artista/scanlator no preview de Popular Right Now podem ocupar visualmente espaço excessivo. O usuário pediu truncamento com reticências, mas classificou isso como polimento futuro, fora do escopo atual.
+- **Seleção múltipla para testes:** adicionar muitas obras uma a uma é demorado; seleção múltipla/bulk add poderia facilitar testes de volume, mas não é prioridade de implementação agora.
+
+### Ordem de execução confirmada
+
+1. **P0 — corrigir a falha real de páginas do capítulo.** Reproduzir um capítulo que falha no perfil limpo e no Suwayomi; traçar capítulo selecionado → MediaSource/Source ID efetivo → chamada de páginas da extensão → URLs retornadas → carregamento HTTP/decodificação das imagens. Distinguir zero URLs retornadas pela extensão, resolução da origem/capítulo incorreta, erro/cancelamento/timeout e falha ao obter imagens. A mensagem `This chapter has no pages` deve ser rastreada até o ponto que a produz; não tratar como simples erro de UI.
+2. **P1 — corrigir o caminho de Add from Source/Search** que retorna `The source returned a different title. Nothing was added.`, preservando os caminhos que já funcionam. Comparar a identidade/título do objeto clicado com o objeto entregue ao comando de adição; proteger Saved All e seleção de pasta com testes separados.
+3. **P1/P2 — corrigir a experiência de adição lenta.** Desacoplar a espera do trabalho da janela/modal quando isso puder ser feito sem perder estado/resultado, permitir navegação no restante do app e impedir adições duplicadas. Não esconder erros nem afirmar sucesso antes de a operação confirmar.
+4. **P2 — retomar a validação de migração/portabilidade:** testar .mokuext e repositórios/extensões em fixture/perfil isolado; depois importar o .tachibk exportado do Suwayomi e comparar integralmente as obras, Source IDs/idiomas, capítulos, progresso e histórico, identificando ausências/ambiguidades sem alterar o Suwayomi original.
+5. **Depois de estabilidade e migração aprovadas:** recuperar funcionalidades antigas perdidas no rollback e considerar melhorias solicitadas. Preview com reticências e seleção múltipla ficam no backlog, não entram na correção P0.
+
+### Guardrails de não regressão
+
+- O perfil limpo mostrou que o erro de páginas persiste sem depender da biblioteca antiga. Não usar isso como motivo para reset adicional, migration ou apagar os dados do Suwayomi.
+- Não mexer genericamente nas extensões, descoberta de fontes, busca, listagem de capítulos, idioma das variantes ou fluxo de leitura que já funciona. A correção deve tocar somente a transição comprovadamente defeituosa.
+- Os caminhos de adição por ficha e Popular Right Now que funcionam precisam continuar funcionando; corrigir a janela de busca sem quebrar os outros caminhos.
+- O teste de 30 obras não autoriza marcar scroll como resolvido; o teste equivalente a aproximadamente 200 obras continua pendente.
+- Nenhuma melhoria cosmética ou funcionalidade nova deve tomar prioridade antes de P0 e dos gates de migração definidos acima.
+
