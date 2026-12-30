@@ -3169,3 +3169,54 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 - PT-BR, EN and ALL remain independent. No global language fallback; same-known-language fallback is not relaxed.
 - Moku code SHA `9e18f35623fddc31be83e721362879994a1a63a2`: Desktop run `52648158485` and Windows Rust run `52648158509`, both success. Tsunagu test SHA `d04c4ee97a8b09855113bb3fa9306524ecdf1b03`: sandbox/Gradle and Go build/vet/test green in run `52648640903`; cross-compile was active at note time and final documentation SHA requires its own CI.
 - Still open: manual Windows reader modes, N/T selection, decode/reflow, chapter switch and exact resume; G1–G4 on real sources. No database migration or real DB changes; no third-party extensions, Suwayomi data or backups edited. F2/G6, G5/.tachibk, ADR-0001 and Sync V2 remain gated.
+
+
+## Continuação de trabalho — leitor, páginas vazias e pacote separado de extensões (30/12/2026 UTC)
+
+### Contexto confirmado pelo teste manual mais recente
+- O usuário confirmou que a maioria das Sources instaladas agora retorna conteúdo corretamente e que uma consulta direta à Source seleciona resultados em PT-BR.
+- Uma obra/capítulo que falha ao abrir pelo Moku funciona na mesma Source pelo Suwayomi. Isso separa a capacidade da Source de servir o conteúdo do caminho específico usado pelo Moku para resolver a obra/capítulo importado.
+- A biblioteca atual pode conter identidades/URLs preservadas por uma exportação antiga, feita quando a identificação das extensões estava incorreta. Essa hipótese é plausível e deve ser testada comparando uma obra importada com a mesma obra adicionada diretamente; ainda não está provada para cada título.
+- Não limpar a instalação atual, não apagar a biblioteca e não solicitar novo endereço/perfil para o usuário nesta etapa. Preservar os dados atuais até o novo fluxo de exportação/importação passar os testes.
+
+### Correções de leitor e resolução de páginas implementadas
+- Moku commit `164c91c81c9bb71b9b7cde21e0940c72541bd9a2` acrescentou histerese à seleção do slot ativo em Long Strip: oscilações pequenas perto da divisa entre páginas mantêm temporariamente a página já rastreada; movimentos deliberados de várias páginas continuam podendo saltar diretamente ao slot de destino. PageView e LongstripViewer recebem o índice ativo anterior para usar a mesma regra.
+- Moku commit `2678219601de558f1d3cdd9d5b93844bb6412f53` corrigiu o caso de início de capítulo em que um retorno antecipado da primeira página ignorava a histerese.
+- Testes Moku adicionados para oscilações N/N-1 e saltos intencionais. A execução Moku Desktop Validation `52665286587` concluiu success: diagnósticos Svelte/TypeScript, verificações de tradução, 593 testes unitários e build frontend de produção passaram. A execução Windows Rust Validation `52665286616` concluiu success.
+- Tsunagu commit `3e2d8b177a61477f7fa08524b593570481752835` mudou o resolver GraphQL de páginas: uma lista vazia agora é tratada como falha daquela tentativa dentro de `titles.Try`, permitindo tentar alternativas de idioma já aprovadas pelo filtro da fonte. Se todas as candidatas retornarem vazio, o resolver devolve a lista vazia normal para a interface, sem expor o sentinel interno.
+- Testes Tsunagu cobrem preservação da lista de URLs/ordem e classificação de uma lista vazia como tentativa repetível. O fallback continua restrito às variantes com idioma conhecido e exatamente igual; não deve trocar PT-BR por EN, nem usar ALL/unknown como autorização de fallback.
+- Limite do que foi comprovado: histerese foi implementada na seleção/tracking do Long Strip; ainda não demonstra que qualquer oscilação visual no Single/Double foi resolvida. A confirmação visual em uso real no Windows continua pendente.
+
+### Pacote de extensões sem biblioteca
+- Tsunagu commit `4421782e3b1d45c17142c68f41498e796938867f` adicionou o formato independente `.mokuext` (`moku-extension-pack`, versão 1), com manifest, URLs/chaves verificadas dos repositórios remotos utilizados e binários APK/JAR/JS das extensões instaladas. Cada binário é verificado por SHA-256.
+- O pacote não contém `.tachibk`, obras, capítulos, progresso, histórico, capas ou configurações do Moku. O import usa somente o fluxo existente de restauração de repositórios/extensões e não executa importação de biblioteca.
+- A exportação seleciona apenas repositórios remotos cuja identidade está comprovada e que sejam usados por extensões instaladas. Extensões Sideloaded sem proveniência demonstrável são excluídas; binário instalado ausente/ilegível bloqueia a exportação para não produzir um pacote incompleto.
+- O leitor do formato valida tamanho, contagem, caminhos, symlinks, metadados dos repositórios, correspondência entre URL e repository_key, arquivos declarados e SHA-256. O limite atual é 250 extensões, 100 repositórios e o limite global do arquivo portátil.
+- Novos testes verificam round-trip, ausência de biblioteca/configurações/capas e rejeição de extensão sem binário.
+- Rotas registradas: `POST /api/extensions/export-pack` e `POST /api/extensions/import-pack`.
+- Moku commit `31125c76e63970a8bc4ab2563f03472fde8286d9` adicionou em Armazenamento os comandos Exportar extensões instaladas e Importar pacote de extensões. A importação pede confirmação explícita porque o arquivo contém código executável e recarrega a lista de extensões instaladas.
+- Limitação arquitetural não resolvida por este pacote: o banco/fluxo de extensões ainda não concluiu a coexistência integral de duas linhas com o mesmo packageName em repositórios distintos. `.mokuext` não habilita essa arquitetura por si só; a origem ambígua não deve ser assumida nem movida automaticamente.
+
+### CI observado nesta etapa
+- Moku Desktop Validation no SHA `2678219601de558f1d3cdd9d5b93844bb6412f53`: run `52665286587`, success.
+- Windows Rust Validation no mesmo SHA: run `52665286616`, success.
+- Tsunagu CI push no SHA `4421782e3b1d45c17142c68f41498e796938867f`: run `52665058732` foi cancelado antes de iniciar jobs; isso não é aprovação.
+- Tsunagu CI do evento pull_request na PR #1, mesmo SHA: run `52665065442`; sandbox/Gradle concluiu success e backend estava em execução no momento deste registro. Atualizar a conclusão final somente depois de confirmar o resultado do backend e cross-compile.
+- Nenhum Setup Windows integrado novo foi gerado nesta etapa. Nenhuma instalação do usuário, biblioteca real, banco real ou dados originais do Suwayomi foram alterados.
+- Nenhuma migration SQLite, mudança de schema ou ativação do Moku Sync V2 foi feita.
+
+### Validação manual e itens ainda abertos
+1. Comparar a mesma obra/capítulo da Source em três caminhos: catálogo direto do Moku, obra antiga importada e obra nova adicionada manualmente. Registrar sourceId/variant, externalId da obra/capítulo e resultado sem registrar tokens/cookies.
+2. Reproduzir um capítulo vazio conhecido no Suwayomi e no Moku. Se o Moku tentou fonte própria e alternativa PT-BR e ambas retornaram vazio, investigar diferença entre URL/capítulo salvo e a URL usada no Suwayomi; não atribuir automaticamente à extensão.
+3. Validar Long Strip com rolagem lenta, roda/trackpad, parada e inversão junto à fronteira; conferir se o índice/progresso ainda salta para trás. Identificar explicitamente o modo de leitura quando ocorrer.
+4. Fazer exportação `.mokuext` numa cópia de teste, inspecionar manifest e arquivos, importar em um perfil de teste existente e confirmar repositórios, variantes e extensões sem alterar a biblioteca. Não pedir ao usuário para limpar/resetar até passar o round-trip em fixture e CI.
+5. O engasgo do scroll da Biblioteca/capas continua pendente e separado da histerese do leitor. Demora para carregar uma capa não é falha por si só; medir jank durante scroll com muitas linhas e cache frio/quente.
+6. O round-trip `.tachibk` ainda precisa comparar campo a campo `lastPageRead`, `dateFetch` e `BackupHistory`; o pacote `.mokuext` não cobre esses dados.
+7. Somente depois de CI Tsunagu verde e validação automatizada do pacote, gerar um novo Setup Windows x64 integrado. Não publicar/entregar ZIP portátil, build Linux/macOS ou artefato portátil; o entregável do projeto continua sendo Setup `.exe`.
+
+### Registro técnico dos comandos/ações desta etapa
+- Consulta dos heads de `work/windows-desktop`, leitura dos fontes pelos caminhos GitHub e inspeção dos diffs antes de cada escrita.
+- Commits Moku: `164c91c8`, `26782196`, `31125c76`.
+- Commits Tsunagu: `3e2d8b17`, `4421782e`.
+- Actions Moku: `52665063379` (primeira execução, falha somente no novo teste de histerese), `52665286587` (Desktop Validation success), `52665286616` (Windows Rust Validation success).
+- Actions Tsunagu: `52665058732` (push cancelado sem jobs), `52665065442` (PR #1; sandbox success e backend pendente no snapshot).
