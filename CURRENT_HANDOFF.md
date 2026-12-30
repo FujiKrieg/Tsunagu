@@ -2365,4 +2365,12 @@ Não limpar AppData, não resetar biblioteca, não mexer em dados originais do S
 - Código Tsunagu atual retorna []string{}, nil em chapterResolver.Pages quando a origem do capítulo e todas as alternativas de mesma língua retornam lista vazia. O pagecache converte a lista vazia da extensão em ErrNoPages para permitir fallback; depois de esgotar os candidatos, GraphQL entrega lista vazia normal.
 - Por isso, Chapter com zero falhas contabilizadas no JSON não prova que as páginas foram recebidas. A nova telemetria backend deve registrar cada candidato/Source/MediaSource/runtime tentado, quantidade de URLs, cache hit/miss, vazio/erro/cancelamento e motivo do fallback, por request ID correlacionado.
 - Detalhes e referências de código em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md. Isso explica a lacuna do contador, mas não identifica ainda qual obra antiga tem identidade incorreta.
+## Plano ativo — portabilidade e fontes multilíngues (30/12/2026)
+- Plano detalhado criado em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md, compartilhado nos dois forks.
+- Separar três arquivos/contratos: .mokuext (repositórios + binários instalados), .tachibk (biblioteca Mihon/Suwayomi) e .mokubackup (backup completo Moku). Não confundir um com outro.
+- .mokuext já tem UI e endpoints; no estado atual leva repositórios associados às extensões instaladas, binários APK/JAR/JS com SHA-256 e estado enabled/disabled. Falta validar restore end-to-end e decidir a inclusão dos repositórios remotos ainda não usados por extensões instaladas.
+- Foco da correção de obras: extensões multilíngues, sem presumir que todas as fontes estejam afetadas. Preservar repository_key + packageName + Source ID e MediaSource exata ao pesquisar, adicionar, abrir Biblioteca, listar capítulos, ler páginas, retomar e gravar progresso.
+- Importação .tachibk associa Source ID somente quando único; ambiguidade deve continuar não atribuída. Exportação atual ainda não preenche lastPageRead/dateFetch nem BackupHistory; corrigir e testar round-trip antes de migração limpa.
+- Ordem: inventário somente leitura → round-trip .mokuext → reproduzir casos PT-BR/EN/ALL (obra nova vs importada) → corrigir a origem exata → completar round-trip .tachibk → CI/Setup único Windows x64 → validação isolada.
+- Nenhuma alteração funcional, migration real, limpeza de dados ou reset de perfil nesta etapa. Critérios e limitações no plano detalhado.
 
