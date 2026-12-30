@@ -944,5 +944,11 @@ Este gate é observabilidade primeiro: não autoriza alterar a lógica de scroll
 |---|---|---|
 | Biblioteca — telemetria de scroll | Coletor já existe em libraryScrollDiagnostics.ts e LibraryGrid.svelte; relatório dedicado separado exportado pelas Configurações de Desempenho. Registra virtual range, itens renderizados, scrollTop/delta/velocidade, frame gaps, long tasks e timings de imagem. O usuário ainda não forneceu esse arquivo. | Analisar moku-library-scroll-*.json antes de alterar. Só complementar cartão âncora/reflow se a evidência demonstrar a lacuna. |
 | Leitor — telemetria de scroll | performanceMetrics.ts registra seek e seleção de capítulo; PageView.measureScroll e LongstripViewer anchors não alimentam uma timeline de scroll no JSON atual. | Criar timeline frontend limitada para scroll/página/âncora/decode, com testes e overhead medido. |
+### Resultado vazio de páginas — semântica GraphQL confirmada (30/12/2026)
+
+| Evidência | Consequência | Gate |
+|---|---|---|
+| Tsunagu converte zero URLs em ErrNoPages para tentar variantes permitidas; após esgotar candidatos vazios, chapterResolver.Pages retorna []string{}, nil | GraphQL pode registrar sucesso mesmo quando o leitor recebe zero páginas | Telemetria por candidato com identidade source-scoped, cache hit/miss, pages_count e resultado empty/error/cancelled/timeout |
+| Chapter sem falha no JSON | Não prova que páginas foram obtidas | Não usar o contador agregado como critério; correlacionar request ID e tentativa de fonte |
 
 
