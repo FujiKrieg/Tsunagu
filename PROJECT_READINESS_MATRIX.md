@@ -1070,3 +1070,6 @@ Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.
 - Tsunagu CI: run [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171) — success em sandbox, backend build/vet/test e cross-compile.
 
 **Critério de saída:** não promover, mesclar ou gerar Setup do experimento até todos os checks terminarem, os testes de backup/identidade passarem e a validação visual de Single, Double e Long Strip confirmar que a experiência original não regrediu. A semântica PT-BR/EN na Biblioteca e o retorno de páginas no Long Strip permanecem gates separados.
+### PT-BR/EN — bloqueio arquitetural confirmado (30/12/2026)
+
+A distinção de `SourceID` e a tabela `extension_source_variants` não garantem salvamento independente. Em `titles.create()`, o Tsunagu procura qualquer variante por pacote + external ID (`LegacySourceID: 0`) e anexa o idioma adicional como nova `MediaSource` do mesmo `Media`. Como `Media.inLibrary` é title-level e `MediaSource` não possui flag de Biblioteca por variante, o resultado da outra língua pode herdar `inLibrary=true`. Isso explica o sintoma reportado e é incompatível com a semântica exigida do Suwayomi. Correção bloqueada até desenhar a identidade/estado de Biblioteca por variante e uma migração que preserve dados dependentes; não basta alterar o rótulo de idioma ou o indicador visual.
