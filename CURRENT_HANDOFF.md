@@ -2150,3 +2150,39 @@ Aceite manual Windows permanece pendente. Não instalar Moku normal junto do Mok
 - PT-BR, EN and ALL remain independent scopes. No global PT-BR-to-EN fallback was introduced. Existing same-known-language fallback remains restricted; ALL/unknown do not authorize it.
 - One isolated Windows x64 Setup is requested after exact-SHA CI for manual Windows acceptance. Setup generation is not reader acceptance.
 - Still open: manual Single/Double/Long Strip checks for pages 1/7/last, late image decode, chapter switches and exact source/chapter/progress resume; manual G1–G4 checks with real sources. F2/G6, G5/.tachibk, ADR-0001 and Sync V2 remain separate gates. No migrations, real database writes, third-party extension edits, Suwayomi data/backup edits, main/upstream changes or PR #1 merge. Library, Library scroll, Popular and Global Search were untouched.
+
+## Continuidade — correções comprovadas de leitor e retoma de variante (30/12/2026)
+
+### Código Moku
+
+- SHA do código validado: 90e82e5aebcde6819584aa02c5c4ba7c2f50ccfc na branch work/windows-desktop.
+- A chave de cache das páginas em Double agora inclui identidade da obra/capítulo, números físicos e URLs correspondentes. Isso impede que um spread numericamente igual de outro capítulo reutilize uma imagem resolvida anterior.
+- Removido o descarte de páginas de borda por proporção extrema, tanto no carregamento corrente quanto no prefetch adjacente. A lista completa devolvida pela fonte permanece em ordem; o contrato REST de página segue 1-based, com URL em índice N - 1. Nenhum offset/array foi invertido.
+- Teste integrado adicional compara as URLs originais das páginas físicas 1, 7 e 10 nos modos Single, Double e Long Strip. Double aponta para o spread que contém N; Long Strip resolve dentro do chunk exato do capítulo.
+- Ao retomar capítulo de uma fonte não ativa, a rota do leitor marca a MediaSource exata do capítulo como ativa somente no snapshot em memória. O rótulo/cabeçalho acompanha a fonte real do capítulo sem mudar a preferência persistida da Biblioteca.
+- A correção anterior de âncora do Long Strip (regra comum para página sob a linha de leitura) foi preservada. Não foi comprovada outra causa de salto só por inspeção; scroll ainda exige teste manual em WebView2.
+
+### CI Moku
+
+- Moku Desktop Validation run 52653782090, no SHA de código acima: success. Svelte/TypeScript, i18n, 591/591 testes e build frontend de produção passaram.
+- Windows Rust Validation run 52653782135, no mesmo SHA: success. Testes Windows da biblioteca Tauri passaram.
+- As falhas intermediárias de CI eram regressões nos novos passos de validação (referência de função de prefetch remanescente, parâmetro nullable e fixture de teste sem ID); foram corrigidas sem remover testes. O SHA final acima é o validado.
+
+### Tsunagu / backend e diagnóstico runtime
+
+- SHA de código preservado: e80ae9a3ff5de7e422ad137809a10abeb61cfda4; nenhum código Tsunagu foi alterado neste marco.
+- A causa histórica compatível com sql: expected 20 destination arguments in Scan, not 18 era o uso de SELECT * FROM media_sources em scanners construídos para 18 colunas após o schema crescer para 20. A implementação atual usa colunas explícitas e o teste sintético TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable percorre a consulta de capítulos por MediaSource persistida com extensão removida.
+- O log enviado identifica o processo como Tsunagu dev (unknown); isso não corresponde ao backend versionado que o workflow integrado compila como 0.6.0-test. É um sinal de possível binário/dev runtime diferente ou antigo, mas não prova sozinho de onde veio o erro. O novo Setup precisa confirmar o comportamento; até lá, não declarar a falha runtime encerrada.
+- Os erros e cancelamentos de Popular do JSON não foram modificados nesta rodada. Popular, Home, Biblioteca (incluindo scroll) e Pesquisa Global permaneceram intocados para preservar o desempenho já obtido.
+
+### P0 G1–G4 e gates restantes
+
+- G1/F1: mantido refresh source-scoped forçado e verificação de falha/cancelamento na ficha; testes unitários existentes cobrem os modos e o tratamento de origem local/offline. Requer teste manual com fontes reais.
+- G2/F4: a retomada consulta o capítulo/MediaSource persistidos exatos; o cabeçalho do leitor agora também representa essa mesma origem no snapshot local. Requer teste Home/Recentes com variante não ativa e conferência de página/progresso.
+- G3/F3: a Biblioteca resolve a origem salva antes de qualquer seleção de rota de extensão e falha fechada quando a origem está ausente/ambígua. Requer teste real no Windows.
+- G4: inventário de capítulos persistidos continua consultável pelo ID da linha MediaSource mesmo com extensão indisponível; teste sintético também confirma que não há vazamento entre obras. Conteúdo de página não baixado continua dependendo de fonte online.
+- F2/G6, G5/.tachibk, implementação completa de ADR-0001 e Moku Sync V2 continuam fora deste marco; nenhum schema, migration, backup ou banco real foi modificado, e Sync V2 permanece desabilitado.
+
+### Próximo gate
+
+A documentação sincronizada em ambos os repositórios deve passar CI nos SHAs finais. Só então executar um Setup integrado Windows x64. Não houve ainda teste runtime manual nem aceite visual do leitor. Validar no Setup Single/Double/Long Strip, N/T (primeira/intermediária/última), decode tardio, trocas de capítulo, scroll, retomada Home/Recentes, refresh remoto e leitura da origem salva/offline. Setup/CI verdes não substituem esse aceite.
