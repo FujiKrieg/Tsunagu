@@ -3459,3 +3459,6 @@ O upstream Moku 0.17/Tsunagu 0.10 está sendo adaptado seletivamente nas branche
 6. **Setup:** nenhum Setup foi produzido neste experimento. Se for aprovado para build com a base upstream 0.17, usar a versão exclusiva `0.17.1`; consultar `docs/BUILD_VERSIONING_POLICY.md`.
 
 A matriz de prontidão contém o estado atualizado e os SHAs/Actions. Não declarar correção concluída por CI quando ainda faltar teste visual ou de aceitação no Windows.
+### Achado confirmado — variantes de idioma compartilham estado de Biblioteca (30/12/2026)
+
+O código de `titles.create()` reaproveita o mesmo `Media` para variantes do mesmo pacote e external ID, anexando a nova língua como `MediaSource`. O campo GraphQL `Media.inLibrary` permanece pertencente ao título, sem estado de Biblioteca individual em `MediaSource`. Isso pode fazer a busca/ficha da variante EN indicar que está salva quando só a PT-BR foi adicionada. O comportamento não deve ser considerado corrigido pela existência de `@sourceId` ou pela UI de idiomas do upstream. A solução requer decisão arquitetural e migração preservando capítulos, progresso, downloads, trackers, pastas e Sync. Nenhum ajuste superficial foi aplicado.
