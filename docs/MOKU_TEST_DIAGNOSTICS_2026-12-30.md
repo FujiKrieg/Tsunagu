@@ -218,4 +218,27 @@ O coletor existente não registra uma caixa/posição de um cartão âncora est�
 No código de Reader, performanceMetrics.ts aceita ReaderSeekDiagnostic e ReaderChapterSelectionDiagnostic. PageView.measureScroll calcula e atualiza a página ativa em Long Strip, mas não envia uma timeline de scroll para o relatório. LongstripViewer captura/restaura âncoras e resolve/decodifica imagens de forma assíncrona, mas esses eventos não são registrados em uma timeline de diagnóstico. Essa é a lacuna primária para o próximo ciclo.
 
 **Decisão atual:** não duplicar nem reescrever a instrumentação da Biblioteca antes de examinar o relatório dedicado. Priorizar desenho/testes de telemetria para scroll, página ativa, âncora e decode no leitor.
+## Descoberta de implementação — por que Chapter pode ser sucesso GraphQL com zero páginas (30/12/2026)
+
+A inspeção do Tsunagu no baseline 6db13ada751152436cd2832763a579683cdc2b2c confirmou o comportamento que explica a aparente contradição no JSON:
+
+- backend/internal/sandbox/pagecache.go: GetPageURLs transforma uma resposta de sucesso da extensão com lista vazia em ErrNoPages; essa resposta vazia não é armazenada no cache.
+- backend/internal/api/graph/schema.resolvers.go, chapterResolver.Pages: a resolução de páginas passa por titles.Try, que tenta a origem associada ao capítulo e as alternativas de mesma língua autorizadas.
+- backend/internal/api/graph/chapter_pages.go: requireNonEmptyChapterPages converte lista vazia em sentinel errEmptyChapterPageList para a tentativa poder falhar e seguir para alternativa.
+- Se todas as tentativas terminarem sem páginas, chapterResolver.Pages converte errEmptyChapterPageList em []string{}, nil. Portanto, o campo GraphQL Pages retorna vazio sem erro GraphQL. A operação Chapter pode ser contabilizada como sucesso mesmo que o leitor exiba a mensagem de que o capítulo não possui páginas.
+- Se houver erro de fonte não classificado como lista vazia, o resolver retorna erro fetching page list; o caminho de erro fica distinto da lista vazia.
+- A chave atual do cache de lista de páginas é composta por extensionID, sourceEntryID e sourceChapterID. O diagnóstico deve mostrar se houve cache hit/miss e registrar uma fingerprint não reversível desses IDs no trace, para comparar capítulo importado versus capítulo recém-adicionado sem expor os IDs/URLs brutos.
+
+### Telemetria backend necessária nesse caminho
+
+Registrar por tentativa de titles.Try, com request/trace ID:
+1. media/chapter interno (hash/fingerprint anonimizada), MediaSource/Source ID, extension/runtime e identidade de entrada/capítulo (fingerprints).
+2. Origem da resolução: obra importada, pesquisa direta, inventory local ou retomada, quando o chamador souber.
+3. Candidato/ordem de tentativa e resultado: pages_count, empty, success, error class, timeout, cancelled ou stale; registrar também se o resultado veio do page cache.
+4. Motivo do fallback para outra variante de mesma língua e motivo de encerramento da cadeia.
+5. Duração por etapa (API → resolver → cache/sandbox RPC → chamada da extensão → resolução das páginas).
+
+Não registrar URL completa, título, query strings, cookies, tokens, headers de autenticação nem conteúdo da página. Com essa diferenciação, um capítulo vazio não será confundido com uma chamada que falhou, e poderemos verificar se as obras antigas resolvem para a mesma identidade de origem que uma entrada nova.
+
+Essa é uma explicação confirmada pelo código sobre a contabilização de sucesso/zero páginas; ainda não identifica qual entrada antiga do usuário está incorreta.
 
