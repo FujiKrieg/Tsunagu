@@ -47,3 +47,86 @@ func TestLibraryPagesReturnEveryTitleOnce(t *testing.T) {
 		}
 	}
 }
+
+
+func TestLibraryDoesNotHideContentRankedTitles(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	ctx := context.Background()
+	for _, item := range []struct {
+		externalID string
+		title      string
+		rank       int
+	}{
+		{externalID: "blocked-moderate", title: "Moderate-ranked title", rank: 1},
+		{externalID: "blocked-strict", title: "Strict-ranked title", rank: 2},
+	} {
+		if _, err := conn.ExecContext(ctx, `INSERT INTO media (external_id, content_type, title, added_at, content_block_rank)
+			VALUES (?, 'manga', ?, '2026-01-01 00:00:00', ?)`, item.externalID, item.title, item.rank); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := New(conn, sqlcgen.New(conn), t.TempDir(), t.TempDir())
+	inLibrary := true
+	rows, total, err := s.QueryLibrary(ctx, LibraryQuery{InLibrary: &inLibrary, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 2 || len(rows) != 2 {
+		t.Fatalf("library returned %d rows (total %d), want both ranked titles", len(rows), total)
+	}
+}
+
+
+func TestLibraryPageReturnsHydratedRowsAndCount(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "library-page.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+
+	ctx := context.Background()
+	result, err := conn.ExecContext(ctx, `
+		INSERT INTO media (
+			external_id, content_type, title, description, status, author, artist, added_at
+		) VALUES (?, 'manga', ?, ?, ?, ?, ?, '2026-01-01 00:00:00')
+	`, "library-page-entry", "Portuguese title", "Portuguese synopsis", "COMPLETED", "Author", "Artist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(conn, sqlcgen.New(conn), t.TempDir(), t.TempDir())
+	inLibrary := true
+	rows, total, err := s.QueryLibrary(ctx, LibraryQuery{InLibrary: &inLibrary, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("library page returned %d rows (total %d), want 1 row (total 1)", len(rows), total)
+	}
+	got := rows[0]
+	if got.ID != id || got.Title != "Portuguese title" ||
+		!got.Description.Valid || got.Description.String != "Portuguese synopsis" ||
+		!got.Status.Valid || got.Status.String != "COMPLETED" ||
+		!got.Author.Valid || got.Author.String != "Author" ||
+		!got.Artist.Valid || got.Artist.String != "Artist" {
+		t.Fatalf("library page returned incomplete media metadata: %+v", got)
+	}
+
+	empty, emptyTotal, err := s.QueryLibrary(ctx, LibraryQuery{
+		InLibrary: &inLibrary, Limit: 10, Offset: 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(empty) != 0 || emptyTotal != 1 {
+		t.Fatalf("out-of-range page returned %d rows (total %d), want 0 rows and total 1", len(empty), emptyTotal)
+	}
+}

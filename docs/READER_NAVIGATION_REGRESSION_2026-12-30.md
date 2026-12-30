@@ -1,0 +1,87 @@
+# Regressão de navegação do leitor — Long Strip e início de capítulo (30/12/2026)
+
+## Estado
+
+Este documento registra dois requisitos independentes. Nenhum deles foi corrigido nesta etapa; trata-se de documentação baseada no relato manual do usuário e na telemetria disponível.
+
+- **Requisito de navegação entre capítulos:** quando a leitura muda para outro capítulo, a nova leitura começa na página 1, seja ao avançar, voltar, selecionar outro capítulo ou avançar automaticamente no modo contínuo.
+- **Bug de retorno/repetição no Long Strip:** confirmado manualmente pelo usuário. Ao chegar perto do fim de um capítulo e a leitura contínua avançar/carregar o capítulo seguinte, o leitor volta a apresentar páginas anteriores em vez de continuar em sequência.
+
+## 1. Requisito: cada troca de capítulo começa na página 1
+
+Exemplo: o leitor está na página 20 de um capítulo com aproximadamente 40 páginas. Ao avançar para o capítulo seguinte, deve abrir na página 1 desse novo capítulo; não deve reutilizar o índice 20, tentar encontrar a página 20 equivalente ou restaurar a âncora do capítulo anterior. A mesma regra vale ao navegar para o capítulo anterior.
+
+Aplicar a regra às transições:
+- capítulo seguinte;
+- capítulo anterior;
+- seleção explícita de outro capítulo;
+- avanço automático do Long Strip/infinite scroll.
+
+**Não confundir com retomada:** reabrir o mesmo capítulo para continuar a leitura deve preservar o progresso salvo desse capítulo. O reset para a página 1 é uma regra de troca de capítulo, não uma ordem para apagar histórico/progresso persistido.
+
+## 2. Bug confirmado: leitor volta/reapresenta páginas anteriores
+
+O usuário inicialmente acreditou que o problema anterior de retorno de páginas havia desaparecido durante a leitura comum, mas reproduziu novamente. O relato mais claro foi perto do fim de um capítulo, quando o leitor contínuo avançou/carregou o capítulo seguinte; a partir dessa transição, o conteúdo voltou a páginas anteriores/repetiu o trecho em vez de manter a sequência descendente.
+
+O sintoma deve ser tratado como regressão real do leitor, não como preferência. O usuário pediu que seja corrigido com prioridade.
+
+Ainda não está estabelecido se o gatilho é exclusivamente a transição automática, se também ocorre ao navegar manualmente ou se depende de determinada obra/fonte. A reprodução manual descrita está associada à proximidade do fim do capítulo e à passagem automática para o seguinte.
+
+## 3. Hipóteses de investigação — não são causas confirmadas
+
+Inspecionar o ciclo completo do Long Strip, em particular:
+- preservação/restauração de scroll anchor entre capítulos;
+- reaproveitamento de índice de página global quando deveria ser local ao capítulo;
+- virtualização e estabilidade das keys dos itens (chapterId + pageIndex);
+- concatenação/deduplicação das páginas do capítulo atual e do seguinte;
+- ordenação de respostas assíncronas e descarte de resultados atrasados do capítulo anterior;
+- callbacks de progresso de leitura atrasados que possam restaurar estado antigo;
+- gatilhos repetidos de carregamento automático perto do fim do capítulo.
+
+Não assumir que qualquer hipótese acima é a causa antes de reproduzir e rastrear a transição.
+
+## 4. Contrato de implementação e não regressão
+
+1. Ao entrar em outro capítulo, inicializar a posição visual na página 1 daquele capítulo. Nunca transportar a posição numérica nem a âncora do capítulo anterior.
+2. Dentro do mesmo capítulo, preservar o comportamento normal de navegação e progresso.
+3. A retomada de um capítulo reaberto deve continuar respeitando o progresso salvo.
+4. No Long Strip, manter a ordem de páginas monotônica: páginas do capítulo atual, depois página 1 do próximo capítulo, depois as páginas seguintes. Não reinserir páginas já exibidas nem voltar para um capítulo anterior por causa de resposta assíncrona atrasada.
+5. Uma mudança de capítulo invalida callbacks/carregamentos da geração anterior quando eles não pertencem mais ao capítulo ativo.
+6. Atualizações de progresso de um capítulo antigo não podem sobrescrever o estado visual/progresso do capítulo atual.
+7. Não alterar genericamente descoberta de extensões, idioma/source variants, busca, cadastro, ficha da obra ou listagem de capítulos para corrigir esse problema.
+
+## 5. Matriz mínima de testes
+
+- Abrir capítulo A, ir até a página 20 e avançar manualmente: capítulo B deve começar na página 1.
+- A partir do capítulo B, voltar manualmente ao capítulo A: deve começar na página 1, conforme a preferência explícita do usuário.
+- Abrir capítulo e avançar por Long Strip até o fim: capítulo seguinte deve começar na página 1.
+- Repetir o avanço automático próximo ao limite entre capítulos e verificar que a sequência não retrocede nem repete páginas antigas.
+- Simular resposta tardia de carregamento/progresso do capítulo A depois de o capítulo B estar ativo; a resposta antiga não deve alterar a posição do leitor B.
+- Fechar e reabrir o mesmo capítulo com progresso salvo: a retomada deve continuar funcionando, sem reset indevido.
+- Repetir em mais de uma fonte/obra, sem assumir que o bug pertence à extensão.
+
+## 6. Telemetria necessária
+
+A sessão fornecida não registrou a timeline visual do leitor. A próxima instrumentação deve registrar, com timestamps e um readerSessionId/navigationId correlacionável:
+- chapterId anterior e novo;
+- motivo da transição (next, previous, chapter_picker, auto_append, resume);
+- página/índice e anchor antes/depois da transição;
+- intervalo local de páginas por capítulo e tamanho da lista;
+- capítulos e páginas inseridos/removidos/deduplicados;
+- posição de scroll e anchor restaurados, identificando a origem;
+- início/fim/cancelamento de carregamentos e geração ativa;
+- callbacks de progresso aplicados ou ignorados por pertencerem a capítulo/generation obsoletos.
+
+Não registrar URLs completas, cookies, tokens, cabeçalhos de autenticação nem conteúdo das páginas.
+
+## 7. Evidência da sessão de 30/12/2026
+
+O JSON schemaVersion 3 gerado às 08:20:52.535 (horário local) contém 5 requisições: 4 UpdateReadingProgress (média 7,225 ms, máximo 8,8 ms) e 1 DownloaderStatus (4,2 ms). failedRequests é zero e readerInteractions está vazio. Isso confirma que houve gravações rápidas de progresso, mas não permite reconstruir a rolagem, a transição automática nem o retorno visual de páginas.
+
+O Backend Log disponível cobre aproximadamente 07:55:31–08:18:25 local. Ele contém medições dos campos de listagem de capítulos (Chapter.pageCount, Chapter.readingProgress etc.), não uma timeline de páginas efetivamente exibidas no leitor. O resumo foi gerado às 08:20:52 local; portanto, não há correlação suficiente entre as ações visuais descritas e os eventos backend.
+
+**Conclusão:** o bug está confirmado pelo relato manual, mas a causa ainda não está localizada. A telemetria atual não deve ser interpretada como prova de que o leitor não retrocedeu.
+
+## 8. Escopo desta atualização
+
+Somente documentação e registro de requisitos. Nenhum código funcional, schema, banco de dados ou progresso de leitura foi alterado nesta etapa.

@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -10,6 +11,10 @@ import (
 
 const pageListTTL = 15 * time.Minute
 const pageListTimeout = time.Minute
+
+// ErrNoPages marks a successful source call that returned no page URLs.
+// Serving treats this as a failed source and can try a same-language alternative.
+var ErrNoPages = errors.New("source returned no pages")
 
 type pageListEntry struct {
 	urls []string
@@ -83,9 +88,10 @@ func (c *Client) GetPageURLs(ctx context.Context, extensionID, sourceEntryID, so
 			return nil, err
 		}
 		urls := pl.GetPageUrls()
-		if len(urls) > 0 {
-			pageListPut(key, urls)
+		if len(urls) == 0 {
+			return nil, ErrNoPages
 		}
+		pageListPut(key, urls)
 		return urls, nil
 	})
 	if err != nil {

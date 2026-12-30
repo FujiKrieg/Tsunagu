@@ -48,9 +48,16 @@ func (r *mutationResolver) AddMediaSource(ctx context.Context, mediaID string, e
 	// Detached from the request: stopping halfway leaves a source without chapters.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationTimeout)
 	defer cancel()
-	m, err := r.Sy.AttachSource(ctx, c, id, ext.PackageName, externalID, makeActive != nil && *makeActive, force != nil && *force)
+	m, err := r.Sy.AttachSourceByVariantID(ctx, c, id, ext.ID, ext.SourceID, externalID, makeActive != nil && *makeActive, force != nil && *force)
 	if err != nil {
 		return nil, err
+	}
+	if makeActive != nil && *makeActive {
+		if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	} else {
+		r.queueLibraryCover(m)
 	}
 	return toMedia(m, r.MediaDir), nil
 }
@@ -62,6 +69,9 @@ func (r *mutationResolver) SetActiveMediaSource(ctx context.Context, sourceID st
 	}
 	m, err := r.Sy.SetActiveSource(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
 		return nil, err
 	}
 	return toMedia(m, r.MediaDir), nil
@@ -82,6 +92,9 @@ func (r *mutationResolver) ReorderMediaSources(ctx context.Context, mediaID stri
 	if err != nil {
 		return nil, err
 	}
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+		return nil, err
+	}
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -90,9 +103,20 @@ func (r *mutationResolver) RemoveMediaSource(ctx context.Context, sourceID strin
 	if err != nil {
 		return nil, err
 	}
+	source, err := r.Q.GetMediaSource(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	m, err := r.Sy.RemoveSource(ctx, id, r.Dm.DeleteChapters)
 	if err != nil {
 		return nil, err
+	}
+	if source.Priority == 0 {
+		if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	} else {
+		r.queueLibraryCover(m)
 	}
 	return toMedia(m, r.MediaDir), nil
 }
@@ -102,8 +126,20 @@ func (r *mutationResolver) SplitMediaSource(ctx context.Context, sourceID string
 	if err != nil {
 		return nil, err
 	}
+	source, err := r.Q.GetMediaSource(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	m, err := r.Sy.SplitSource(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	// Splitting changes the active-source cover on both the title being split
+	// and the newly created title.
+	if err := r.refreshLibraryCover(ctx, source.MediaID); err != nil {
+		return nil, err
+	}
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
 		return nil, err
 	}
 	return toMedia(m, r.MediaDir), nil
@@ -120,6 +156,10 @@ func (r *mutationResolver) MergeMedia(ctx context.Context, intoMediaID string, f
 	}
 	m, err := r.Sy.MergeTitles(ctx, into, from, force != nil && *force)
 	if err != nil {
+		return nil, err
+	}
+	// MergeTitles may change which source supplies the surviving title's cover.
+	if err := r.refreshLibraryCover(ctx, m.ID); err != nil {
 		return nil, err
 	}
 	return toMedia(m, r.MediaDir), nil

@@ -61,4 +61,20 @@ class PersistentCookieStoreTest {
         assertEquals("Solver Browser", second.userAgent(source))
         assertNull(second.userAgent("https://other.example/".toHttpUrl()))
     }
+    @Test
+    fun replacesAnExistingCookieFileOnRepeatedWrites() {
+        val file = Files.createTempDirectory("cookies-replace").resolve("cookies.json").toFile()
+        val store = PersistentCookieStore(file)
+        store.addAll(source, listOf(cookie("clearance", "source.example")))
+        store.setUserAgent(source, "First Browser")
+
+        store.addAll(source, listOf(cookie("clearance", "source.example", expiresAt = System.currentTimeMillis() + 120_000)))
+        store.setUserAgent(source, "Second Browser")
+
+        val reloaded = PersistentCookieStore(file)
+        assertEquals(listOf("clearance"), reloaded.get(source).map { it.name })
+        assertEquals("Second Browser", reloaded.userAgent(source))
+        assertTrue(file.isFile)
+    }
+
 }

@@ -108,27 +108,46 @@ func (s *Serving) alternates(ctx context.Context, chapterID int64, own Fetch, ha
 	return out, nil
 }
 
+func sameFetchRoute(a, b Fetch) bool {
+	return a.ExtensionPackageName == b.ExtensionPackageName &&
+		a.SourceEntryID == b.SourceEntryID &&
+		a.SourceChapterID == b.SourceChapterID
+}
+
 func (s *Serving) Candidates(ctx context.Context, chapterID int64) ([]Fetch, error) {
 	own, haveOwn, err := s.own(ctx, chapterID)
 	if err != nil {
 		return nil, err
 	}
-	var out []Fetch
-	if f, ok := s.remembered(chapterID); ok {
-		out = append(out, f)
-	}
-	if haveOwn {
-		out = append(out, own)
-	}
 	alts, err := s.alternates(ctx, chapterID, own, haveOwn)
 	if err != nil {
 		return nil, err
+	}
+
+	var out []Fetch
+	if remembered, ok := s.remembered(chapterID); ok {
+		// The fallback cache is only a hint. Revalidate it against current,
+		// language-filtered alternatives before using it for downloads.
+		valid := false
+		for _, alt := range alts {
+			if sameFetchRoute(remembered, alt) {
+				out = append(out, remembered)
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			s.forget(chapterID)
+		}
+	}
+	if haveOwn {
+		out = append(out, own)
 	}
 	out = append(out, alts...)
 	if len(out) == 0 {
 		return nil, fmt.Errorf("chapter %d: %w", chapterID, ErrNoSource)
 	}
-	// The remembered source is also the chapter's own or one of its alternates; each is tried once.
+
 	seen := make(map[[3]string]bool, len(out))
 	uniq := out[:0]
 	for _, f := range out {
@@ -143,9 +162,6 @@ func (s *Serving) Candidates(ctx context.Context, chapterID int64) ([]Fetch, err
 
 // Current is how a chapter is being fetched now: the source serving it instead of its own, else its own.
 func (s *Serving) Current(ctx context.Context, chapterID int64) (Fetch, error) {
-	if f, ok := s.remembered(chapterID); ok {
-		return f, nil
-	}
 	c, err := s.Candidates(ctx, chapterID)
 	if err != nil {
 		return Fetch{}, err
@@ -165,43 +181,82 @@ func (s *Serving) Worked(chapterID int64, f Fetch) {
 func Try[T any](ctx context.Context, s *Serving, chapterID int64, fn func(Fetch) (T, error)) (T, Fetch, error) {
 	var zero T
 	var firstErr error
-	if f, ok := s.remembered(chapterID); ok {
-		if v, err := fn(f); err == nil {
-			return v, f, nil
-		} else if ctx.Err() != nil {
-			return zero, f, ctx.Err()
-		}
-		s.forget(chapterID)
-	}
 	own, haveOwn, err := s.own(ctx, chapterID)
 	if err != nil {
 		return zero, Fetch{}, err
 	}
+
+	remembered, hasRemembered := s.remembered(chapterID)
+	var alts []Fetch
+	altsLoaded := false
+	if hasRemembered {
+		// A remembered fallback may outlive a source-language or availability
+		// change. Validate it before the cached route can serve another chapter.
+		alts, err = s.alternates(ctx, chapterID, own, haveOwn)
+		altsLoaded = true
+		if err != nil {
+			s.forget(chapterID)
+			firstErr = err
+		} else {
+			valid := false
+			for _, alt := range alts {
+				if sameFetchRoute(remembered, alt) {
+					valid = true
+					break
+				}
+			}
+			if valid {
+				if v, fetchErr := fn(remembered); fetchErr == nil {
+					return v, remembered, nil
+				} else {
+					if ctx.Err() != nil {
+						return zero, remembered, ctx.Err()
+					}
+					firstErr = fetchErr
+				}
+			}
+			if !valid || firstErr != nil {
+				s.forget(chapterID)
+			}
+		}
+	}
+
 	if haveOwn {
-		v, err := fn(own)
-		if err == nil {
+		v, ownErr := fn(own)
+		if ownErr == nil {
 			return v, own, nil
 		}
 		if ctx.Err() != nil {
 			return zero, own, ctx.Err()
 		}
-		firstErr = err
+		if firstErr == nil {
+			firstErr = ownErr
+		}
 	}
-	alts, err := s.alternates(ctx, chapterID, own, haveOwn)
-	if err != nil {
-		return zero, own, err
+
+	if !altsLoaded {
+		alts, err = s.alternates(ctx, chapterID, own, haveOwn)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			alts = nil
+		}
 	}
-	for _, f := range alts {
-		v, err := fn(f)
-		if err == nil {
-			s.remember(chapterID, f)
-			return v, f, nil
+	for _, alt := range alts {
+		if hasRemembered && sameFetchRoute(alt, remembered) {
+			continue
+		}
+		v, fetchErr := fn(alt)
+		if fetchErr == nil {
+			s.remember(chapterID, alt)
+			return v, alt, nil
 		}
 		if ctx.Err() != nil {
-			return zero, f, ctx.Err()
+			return zero, alt, ctx.Err()
 		}
 		if firstErr == nil {
-			firstErr = err
+			firstErr = fetchErr
 		}
 	}
 	if firstErr == nil {

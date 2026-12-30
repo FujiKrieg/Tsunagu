@@ -21,6 +21,8 @@ func ExtFromContentType(ct string) string {
 		return ".webp"
 	case strings.Contains(ct, "gif"):
 		return ".gif"
+	case strings.Contains(ct, "svg"):
+		return ".svg"
 	default:
 		return ".jpg"
 	}
@@ -101,7 +103,7 @@ const MaxImageBytes = 32 << 20
 
 var errTooLarge = errors.New("image is larger than the size limit")
 
-var imageExts = []string{".jpg", ".png", ".webp", ".gif"}
+var imageExts = []string{".jpg", ".png", ".webp", ".gif", ".svg"}
 
 func writeAtomic(path string, r io.Reader) error {
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.part")

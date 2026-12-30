@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,8 +31,9 @@ type Engine struct {
 	// wall overrides the time local changes are stamped with; tests use it to stage concurrent edits.
 	wall     func() int64
 	resolve  resolveState
-	resolver Resolver
-	notify   notifier
+	resolver     Resolver
+	libraryAdded func(int64)
+	notify       notifier
 	// newOps is set while a write stores ops this instance hadn't seen; guarded by mu.
 	newOps bool
 	// remoteChanged tells the runner applied ops may have left titles to fetch.
@@ -78,6 +80,94 @@ func (n *notifier) broadcast() {
 
 // SetResolver lets the runner fetch library titles this instance doesn't have yet.
 func (e *Engine) SetResolver(r Resolver) { e.resolver = r }
+
+// SetLibraryAddedHook queues a title after remote sync has committed it into the Library.
+// The hook is installed once during server startup, before the sync runner starts.
+func (e *Engine) SetLibraryAddedHook(hook func(int64)) { e.libraryAdded = hook }
+
+func (e *Engine) notifyLibraryAdded(ids []int64) {
+	if e.libraryAdded == nil {
+		return
+	}
+	for _, id := range ids {
+		e.libraryAdded(id)
+	}
+}
+
+// libraryAddedMediaIDs resolves changed library keys after projection and returns
+// only titles that are now present in the Library on this device.
+func libraryAddedMediaIDs(ctx context.Context, q querier, targets []target) ([]int64, error) {
+	seen := make(map[int64]struct{})
+	ids := make([]int64, 0, len(targets))
+	for _, t := range targets {
+		var candidates []int64
+		switch t.kind {
+		case KindLibrary:
+			in, err := present(ctx, q, KindLibrary, t.key, t.field)
+			if err != nil {
+				return nil, err
+			}
+			if !in {
+				continue
+			}
+			id, ok, err := resolveMedia(ctx, q, t.field)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				candidates = append(candidates, id)
+			}
+		case KindTitleOrder:
+			// Reordering sources can change the active cover even though the
+			// title's library membership did not change.
+			id, ok, err := resolveMedia(ctx, q, t.key)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				candidates = append(candidates, id)
+			}
+		case KindTitleSource:
+			// A source can move between titles (including a split). Refresh both
+			// the title whose membership changed and the title now owning the source.
+			if id, ok, err := resolveMedia(ctx, q, t.key); err != nil {
+				return nil, err
+			} else if ok {
+				candidates = append(candidates, id)
+			}
+			if id, ok, err := mediaBySource(ctx, q, t.field); err != nil {
+				return nil, err
+			} else if ok {
+				candidates = append(candidates, id)
+			}
+		default:
+			continue
+		}
+		for _, id := range candidates {
+			var saved bool
+			if err := q.QueryRowContext(ctx, `SELECT added_at IS NOT NULL FROM media WHERE id = ?`, id).Scan(&saved); err != nil {
+				return nil, err
+			}
+			if !saved {
+				continue
+			}
+			if t.kind == KindTitleSource || t.kind == KindTitleOrder {
+				// The active source/ordering may have changed. Never let the
+				// warmer satisfy this request from a stale cover_local_path.
+				if _, err := q.ExecContext(ctx, `UPDATE media SET cover_local_path = NULL WHERE id = ?`, id); err != nil {
+					return nil, fmt.Errorf("invalidate synced cover for media %d: %w", id, err)
+				}
+			}
+			if _, exists := seen[id]; exists {
+				continue
+			}
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, nil
+}
 
 // SetSyncPort records the port the peer listener took and starts the firewall check, so the first status has it.
 func (e *Engine) SetSyncPort(port int) {
@@ -188,26 +278,60 @@ func (e *Engine) meta(ctx context.Context, q querier, key string) (string, error
 }
 
 // Holds SQLite's write lock so no writer slips in between projecting and clearing.
-func (e *Engine) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
+func (e *Engine) write(ctx context.Context, operation string, fn func(tx *sql.Tx) error) error {
+	started := time.Now()
+	var mutexWait, beginDuration, bodyDuration, commitDuration time.Duration
+	status := "success"
+	defer func() {
+		total := time.Since(started)
+		if status != "success" || total >= 100*time.Millisecond ||
+			mutexWait >= 50*time.Millisecond || beginDuration >= 50*time.Millisecond ||
+			bodyDuration >= 100*time.Millisecond || commitDuration >= 50*time.Millisecond {
+			log.Printf("sqlite_tx_perf subsystem=mokusync operation=%s status=%s mutex_wait_ms=%d begin_ms=%d body_ms=%d commit_ms=%d total_ms=%d",
+				operation, status, mutexWait.Milliseconds(), beginDuration.Milliseconds(),
+				bodyDuration.Milliseconds(), commitDuration.Milliseconds(), total.Milliseconds())
+		}
+	}()
+
+	mutexStarted := time.Now()
 	e.mu.Lock()
+	mutexWait = time.Since(mutexStarted)
 	defer e.mu.Unlock()
+
+	beginStarted := time.Now()
 	tx, err := e.db.BeginTx(ctx, nil)
+	beginDuration = time.Since(beginStarted)
 	if err != nil {
+		status = "begin_error"
 		return fmt.Errorf("begin sync tx: %w", err)
 	}
 	defer tx.Rollback()
+
+	bodyStarted := time.Now()
 	if _, err := tx.ExecContext(ctx, `UPDATE sync_meta SET value = value WHERE key = 'node'`); err != nil {
+		bodyDuration = time.Since(bodyStarted)
+		status = "lock_error"
 		return fmt.Errorf("lock sync tx: %w", err)
 	}
 	e.newOps = false
 	if err := fn(tx); err != nil {
+		bodyDuration = time.Since(bodyStarted)
+		status = "body_error"
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO sync_meta (key, value) VALUES ('clock', ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, e.hlc.Last().String()); err != nil {
+		bodyDuration = time.Since(bodyStarted)
+		status = "clock_error"
 		return fmt.Errorf("save clock: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
+	bodyDuration = time.Since(bodyStarted)
+
+	commitStarted := time.Now()
+	err = tx.Commit()
+	commitDuration = time.Since(commitStarted)
+	if err != nil {
+		status = "commit_error"
 		return err
 	}
 	if e.newOps {
@@ -276,23 +400,53 @@ func enqueueExisting(ctx context.Context, db querier) error {
 	return nil
 }
 
+// captureBatchSize bounds how long background capture holds SQLite's writer lock.
+const captureBatchSize = 128
+
 // Capture turns local writes recorded by the triggers into ops. It returns how many ops it created.
+// Each transaction handles a bounded batch, then yields to library and reader writes before continuing.
 func (e *Engine) Capture(ctx context.Context) (int, error) {
-	// Checked before taking the write lock, so an idle library costs one read per tick.
-	var pending bool
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sync_dirty)`).Scan(&pending); err != nil {
-		return 0, fmt.Errorf("check sync_dirty: %w", err)
+	totalOps := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return totalOps, err
+		}
+
+		// Checked before taking the write lock, so an idle library costs one read per tick.
+		var pending bool
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sync_dirty)`).Scan(&pending); err != nil {
+			return totalOps, fmt.Errorf("check sync_dirty: %w", err)
+		}
+		if !pending {
+			return totalOps, nil
+		}
+
+		var batchOps, batchRows int
+		started := time.Now()
+		err := e.write(ctx, "capture", func(tx *sql.Tx) error {
+			var err error
+			batchOps, batchRows, err = e.captureBatch(ctx, tx, captureBatchSize)
+			return err
+		})
+		if err != nil {
+			return totalOps, err
+		}
+		totalOps += batchOps
+		if elapsed := time.Since(started); elapsed >= 100*time.Millisecond {
+			log.Printf("sqlite_capture_batch_perf rows=%d ops=%d duration_ms=%d status=success",
+				batchRows, batchOps, elapsed.Milliseconds())
+		}
+		if batchRows < captureBatchSize {
+			return totalOps, nil
+		}
+
+		// Release the sync mutex and give interactive writers a turn between batches.
+		select {
+		case <-ctx.Done():
+			return totalOps, ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
-	if !pending {
-		return 0, nil
-	}
-	n := 0
-	err := e.write(ctx, func(tx *sql.Tx) error {
-		var err error
-		n, err = e.capture(ctx, tx)
-		return err
-	})
-	return n, err
 }
 
 type dirtyRow struct {
@@ -303,25 +457,44 @@ type dirtyRow struct {
 
 type target struct{ kind, key, field string }
 
+// capture keeps the full dirty queue in one transaction when Apply must order
+// local edits before projecting incoming peer operations.
 func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, kind, key, field, op, recorded_at FROM sync_dirty ORDER BY id`)
+	n, _, err := e.captureBatch(ctx, tx, 0)
+	return n, err
+}
+
+// captureBatch processes at most limit dirty rows. A zero limit preserves the
+// full-queue behavior required by Apply; background Capture passes a small limit.
+func (e *Engine) captureBatch(ctx context.Context, tx *sql.Tx, limit int) (int, int, error) {
+	query := `SELECT id, kind, key, field, op, recorded_at FROM sync_dirty ORDER BY id`
+	var args []any
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		return 0, fmt.Errorf("read sync_dirty: %w", err)
+		return 0, 0, fmt.Errorf("read sync_dirty: %w", err)
 	}
 	var dirty []dirtyRow
 	for rows.Next() {
 		var d dirtyRow
 		if err := rows.Scan(&d.id, &d.kind, &d.key, &d.field, &d.op, &d.recordedAt); err != nil {
 			rows.Close()
-			return 0, err
+			return 0, 0, err
 		}
 		dirty = append(dirty, d)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return 0, 0, err
+	}
 	if err := rows.Close(); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if len(dirty) == 0 {
-		return 0, nil
+		return 0, 0, nil
 	}
 
 	n := 0
@@ -369,14 +542,16 @@ func (e *Engine) capture(ctx context.Context, tx *sql.Tx) (int, error) {
 			}
 		}
 		if err != nil {
-			return n, err
+			return n, 0, err
 		}
 		n += made
 	}
+	// The selected rows are the lowest IDs, so this removes exactly this batch.
+	// A concurrent writer cannot insert while this write transaction is held.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sync_dirty WHERE id <= ?`, dirty[len(dirty)-1].id); err != nil {
-		return n, fmt.Errorf("clear sync_dirty: %w", err)
+		return n, 0, fmt.Errorf("clear sync_dirty: %w", err)
 	}
-	return n, nil
+	return n, len(dirty), nil
 }
 
 func (e *Engine) captureChapter(ctx context.Context, tx *sql.Tx, d dirtyRow, wall int64) (int, error) {
@@ -529,8 +704,37 @@ func (e *Engine) emit(ctx context.Context, tx *sql.Tx, op Op, wall int64) error 
 }
 
 // Apply merges ops from another instance and writes the results into the library.
+// applyAndCollectLibraryChanges applies an incoming delta and identifies saved
+// titles whose covers must be warmed. Call notifyLibraryAdded only after the
+// surrounding database transaction commits.
+func (e *Engine) applyAndCollectLibraryChanges(ctx context.Context, tx *sql.Tx, ops []Op) ([]int64, error) {
+	if err := e.apply(ctx, tx, ops); err != nil {
+		return nil, err
+	}
+	if e.libraryAdded == nil {
+		return nil, nil
+	}
+	targets := make([]target, 0, len(ops))
+	for _, op := range ops {
+		switch op.Kind {
+		case KindLibrary, KindTitleSource, KindTitleOrder:
+			targets = append(targets, target{kind: op.Kind, key: op.Key, field: op.Field})
+		}
+	}
+	return libraryAddedMediaIDs(ctx, tx, targets)
+}
+
 func (e *Engine) Apply(ctx context.Context, ops []Op) error {
-	return e.write(ctx, func(tx *sql.Tx) error { return e.apply(ctx, tx, ops) })
+	var libraryIDs []int64
+	err := e.write(ctx, "apply", func(tx *sql.Tx) error {
+		var err error
+		libraryIDs, err = e.applyAndCollectLibraryChanges(ctx, tx, ops)
+		return err
+	})
+	if err == nil {
+		e.notifyLibraryAdded(libraryIDs)
+	}
+	return err
 }
 
 func (e *Engine) apply(ctx context.Context, tx *sql.Tx, ops []Op) error {
@@ -811,7 +1015,8 @@ func opsSince(ctx context.Context, q querier, vv VersionVector, limit int) ([]Op
 }
 
 func (e *Engine) ProjectAll(ctx context.Context) error {
-	return e.write(ctx, func(tx *sql.Tx) error {
+	var libraryIDs []int64
+	err := e.write(ctx, "project_all", func(tx *sql.Tx) error {
 		if _, err := e.capture(ctx, tx); err != nil {
 			return err
 		}
@@ -841,9 +1046,20 @@ func (e *Engine) ProjectAll(ctx context.Context) error {
 				return err
 			}
 		}
+		if e.libraryAdded != nil {
+			var queueErr error
+			libraryIDs, queueErr = libraryAddedMediaIDs(ctx, tx, targets)
+			if queueErr != nil {
+				log.Printf("moku-sync: collect projected library cover warmup IDs: %v", queueErr)
+			}
+		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM sync_dirty WHERE id > ?`, baseline)
 		return err
 	})
+	if err == nil {
+		e.notifyLibraryAdded(libraryIDs)
+	}
+	return err
 }
 
 func splitKey(key string, parts int) ([]string, bool) {

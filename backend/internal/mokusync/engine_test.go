@@ -2,6 +2,9 @@ package mokusync
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -402,5 +405,167 @@ func TestSmallBatchesStillConverge(t *testing.T) {
 	a.syncWith(b)
 	if d := diff(a.libraryState(), b.libraryState()); d != "" {
 		t.Fatalf("libraries differ:\n%s", d)
+	}
+}
+
+func TestCompactDeletesRemovalTombstonesInBoundedBatches(t *testing.T) {
+	n := newNode(t, "a", nil)
+	const total = compactBatchSize*2 + 5
+	addRemovals := func(first, count int) {
+		t.Helper()
+		for i := first; i < first+count; i++ {
+			tag := fmt.Sprintf("compact-tag-%03d", i)
+			n.exec(`INSERT INTO sync_set_removed (tag) VALUES (?)`, tag)
+			n.exec(`INSERT INTO sync_ops (origin, seq, clock, kind, key, field, type, value, tags)
+				VALUES (?, ?, ?, 'library', ?, 'membership', 'remove', NULL, ?)`,
+				n.e.node, i, fmt.Sprintf("clock-%03d", i), fmt.Sprintf("key-%03d", i), fmt.Sprintf("[\"%s\"]", tag))
+		}
+	}
+	addRemovals(1, total)
+
+	first, cursor, more, err := n.e.compactBatch(n.ctx, compactCursor{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != compactBatchSize || !more || !cursor.valid {
+		t.Fatalf("first compact batch = (%d, more=%v, cursor=%+v), want a full batch and a valid continuation", first, more, cursor)
+	}
+	second, cursor, more, err := n.e.compactBatch(n.ctx, cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second != compactBatchSize || !more {
+		t.Fatalf("second compact batch = (%d, more=%v), want another full batch", second, more)
+	}
+	third, _, more, err := n.e.compactBatch(n.ctx, cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third != 5 || more {
+		t.Fatalf("final compact batch = (%d, more=%v), want 5 and done", third, more)
+	}
+	var remaining int
+	for _, table := range []string{"sync_ops", "sync_set_removed"} {
+		query := "SELECT COUNT(*) FROM " + table
+		if table == "sync_ops" {
+			query += " WHERE type = 'remove'"
+		}
+		if err := n.db.QueryRowContext(n.ctx, query).Scan(&remaining); err != nil {
+			t.Fatal(err)
+		}
+		if remaining != 0 {
+			t.Errorf("%s contains %d stale rows after cursor batches, want 0", table, remaining)
+		}
+	}
+
+	// Also exercise the public compaction loop, which follows cursors and releases
+	// the transaction between each full batch.
+	addRemovals(total+1, compactBatchSize+1)
+	dropped, err := n.e.Compact(n.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := compactBatchSize + 1; dropped != want {
+		t.Fatalf("Compact removed %d records, want %d", dropped, want)
+	}
+	for _, table := range []string{"sync_ops", "sync_set_removed"} {
+		query := "SELECT COUNT(*) FROM " + table
+		if table == "sync_ops" {
+			query += " WHERE type = 'remove'"
+		}
+		if err := n.db.QueryRowContext(n.ctx, query).Scan(&remaining); err != nil {
+			t.Fatal(err)
+		}
+		if remaining != 0 {
+			t.Errorf("%s contains %d stale rows after Compact, want 0", table, remaining)
+		}
+	}
+}
+
+
+func TestRemoteLibraryAddQueuesCoverWarmupAfterApply(t *testing.T) {
+	source := newNode(t, "source", nil)
+	target := newNode(t, "target", nil)
+
+	var queued []int64
+	target.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+
+	source.setInLibrary(2, true)
+	source.capture()
+	source.syncWith(target)
+
+	if !target.inLibrary(2) {
+		t.Fatal("remote library addition was not projected on target")
+	}
+	var mediaID int64
+	if err := target.db.QueryRowContext(target.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 1 || queued[0] != mediaID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
+	}
+}
+
+
+func TestRemoteTitleOrderChangeQueuesCoverWarmup(t *testing.T) {
+	n := newNode(t, "target", nil)
+	n.setInLibrary(2, true)
+	if _, err := n.e.Capture(n.ctx); err != nil {
+		t.Fatal(err)
+	}
+	var mediaID int64
+	if err := n.db.QueryRowContext(n.ctx, `SELECT id FROM media WHERE external_id = ?`, mediaExt(2)).Scan(&mediaID); err != nil {
+		t.Fatal(err)
+	}
+	// The title has two sources and a persisted cover from the old active source.
+	n.exec(`INSERT INTO media_sources
+		(media_id, kind, extension_id, extension_name, package_name, external_id, title, priority)
+		VALUES (?, 'extension', 1, 'Example', 'example.alt', '/title/2-alt', 'Alternate', 1)`, mediaID)
+	n.exec(`UPDATE media SET cover_local_path = '/old/cover.jpg' WHERE id = ?`, mediaID)
+	// Persist the two-source order locally first; the simulated remote op must
+	// have a strictly newer HLC so it wins the register deterministically.
+	if _, err := n.e.Capture(n.ctx); err != nil {
+		t.Fatal(err)
+	}
+	n.wall += 10_000
+
+	var queued []int64
+	n.e.SetLibraryAddedHook(func(id int64) { queued = append(queued, id) })
+	order, err := json.Marshal([]string{
+		"example.alt" + KeySep + "/title/2-alt",
+		"example.source" + KeySep + "/title/2",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := Op{
+		Origin: "remote-device",
+		Seq:    1,
+		Clock:  n.e.hlc.Now(n.wall).String(),
+		Kind:   KindTitleOrder,
+		Key:    mediaKey(2),
+		Field:  "order",
+		Type:   OpSet,
+		Value:  order,
+	}
+	if err := n.e.Apply(n.ctx, []Op{op}); err != nil {
+		t.Fatal(err)
+	}
+	var firstPackage string
+	if err := n.db.QueryRowContext(n.ctx, `SELECT package_name FROM media_sources WHERE media_id = ? ORDER BY priority LIMIT 1`, mediaID).Scan(&firstPackage); err != nil {
+		t.Fatal(err)
+	}
+	if firstPackage != "example.alt" {
+		t.Fatalf("active source package = %q, want example.alt", firstPackage)
+	}
+	var localPath sql.NullString
+	if err := n.db.QueryRowContext(n.ctx, `SELECT cover_local_path FROM media WHERE id = ?`, mediaID).Scan(&localPath); err != nil {
+		t.Fatal(err)
+	}
+	if localPath.Valid && localPath.String != "" {
+		t.Fatalf("stale cover cache path was not invalidated: %q", localPath.String)
+	}
+	if len(queued) != 1 || queued[0] != mediaID {
+		t.Fatalf("queued cover IDs = %v, want [%d]", queued, mediaID)
 	}
 }

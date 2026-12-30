@@ -1,8 +1,12 @@
 package metadata
 
 import (
+	"context"
+	"path/filepath"
 	"testing"
 
+	"tsunagu/backend/internal/db"
+	"tsunagu/backend/internal/db/sqlcgen"
 	"tsunagu/backend/internal/titlematch"
 )
 
@@ -55,4 +59,196 @@ func TestCleanDescription(t *testing.T) {
 	if got := cleanDescription(in); got != want {
 		t.Errorf("cleanDescription = %q, want %q", got, want)
 	}
+}
+
+
+func TestApplyCandidateRefreshesMetadataDerivedCoverWithoutDiscardingImportedOrExplicitCovers(t *testing.T) {
+	const previous = "https://metadata.example/old-cover.jpg"
+	const current = "https://metadata.example/new-cover.jpg"
+
+	cases := []struct {
+		name             string
+		coverPath        string
+		localCover       string
+		coverOverride    string
+		wantCoverPath    string
+		wantLocalCover   string
+	}{
+		{
+			name:           "replaceable backend cache is invalidated",
+			localCover:     "covers/101.jpg",
+			wantCoverPath:  current,
+		},
+		{
+			name:           "portable imported cover is retained",
+			localCover:     "covers/moku-archive-cover.png",
+			wantCoverPath:  current,
+			wantLocalCover: "covers/moku-archive-cover.png",
+		},
+		{
+			name:           "explicit source cover is retained",
+			coverPath:      "https://source.example/cover.jpg",
+			localCover:     "covers/103.jpg",
+			wantCoverPath:  "https://source.example/cover.jpg",
+			wantLocalCover: "covers/103.jpg",
+		},
+		{
+			name:           "user override and its cache are retained",
+			localCover:     "covers/104.jpg",
+			coverOverride:  "https://user.example/custom.jpg",
+			wantCoverPath:  "",
+			wantLocalCover: "covers/104.jpg",
+		},
+		{
+			name:           "metadata-derived cover path and proxy cache are refreshed",
+			coverPath:      previous,
+			localCover:     "covers/105.webp",
+			wantCoverPath:  current,
+		},
+		{
+			name:           "metadata-derived path with imported cover keeps local bytes",
+			coverPath:      previous,
+			localCover:     "covers/moku-archive-cover.jpg",
+			wantCoverPath:  current,
+			wantLocalCover: "covers/moku-archive-cover.jpg",
+		},
+	}
+
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "metadata-cover.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			q := sqlcgen.New(conn)
+			ctx := context.Background()
+			mediaID := int64(101 + i)
+
+			_, err = conn.ExecContext(ctx, `
+INSERT INTO media (
+  id, extension_name, external_id, content_type, title,
+  cover_path, cover_local_path, cover_override
+) VALUES (?, 'Test', ?, 'manga', 'Example', ?, ?, ?)`,
+				mediaID, tc.name, nullableTestValue(tc.coverPath), nullableTestValue(tc.localCover), nullableTestValue(tc.coverOverride))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(ctx, `
+INSERT INTO metadata_links (media_id, provider, provider_id, provider_url, cover_url, confidence)
+VALUES (?, 'anilist', 'old-id', 'https://metadata.example/old', ?, 1)`, mediaID, previous); err != nil {
+				t.Fatal(err)
+			}
+
+			manager := NewManager(conn, q)
+			got, err := manager.applyCandidate(ctx, mediaID, "anilist", Candidate{
+				ProviderID: "new-id",
+				URL:        "https://metadata.example/new",
+				CoverURL:   current,
+			}, 0.95, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.CoverPath.Valid && got.CoverPath.String != tc.wantCoverPath {
+				t.Errorf("cover_path = %q, want %q", got.CoverPath.String, tc.wantCoverPath)
+			}
+			if !got.CoverPath.Valid && tc.wantCoverPath != "" {
+				t.Errorf("cover_path is NULL, want %q", tc.wantCoverPath)
+			}
+			if got.CoverLocalPath.Valid && got.CoverLocalPath.String != tc.wantLocalCover {
+				t.Errorf("cover_local_path = %q, want %q", got.CoverLocalPath.String, tc.wantLocalCover)
+			}
+			if !got.CoverLocalPath.Valid && tc.wantLocalCover != "" {
+				t.Errorf("cover_local_path is NULL, want %q", tc.wantLocalCover)
+			}
+		})
+	}
+}
+
+func nullableTestValue(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+
+// A cover discovered by the automatic metadata backfill must enter the durable
+// cache queue even when no GraphQL mutation initiated the metadata update.
+func TestApplyCandidateQueuesOnlySavedTitleCovers(t *testing.T) {
+	for _, saved := range []bool{false, true} {
+		name := "not in library"
+		if saved {
+			name = "saved in library"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn, err := db.Open(filepath.Join(t.TempDir(), "metadata-warmup.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+
+			q := sqlcgen.New(conn)
+			ctx := context.Background()
+			var addedAt any
+			if saved {
+				addedAt = "2026-12-27 00:00:00"
+			}
+			const mediaID = int64(901)
+			_, err = conn.ExecContext(ctx, `
+				INSERT INTO media (
+					id, extension_name, external_id, content_type, title,
+					cover_path, added_at
+				) VALUES (?, 'Test', '/work', 'manga', 'Saved title',
+					'https://metadata.example/old.jpg', ?)
+			`, mediaID, addedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := conn.ExecContext(ctx, `
+				INSERT INTO metadata_links (
+					media_id, provider, provider_id, provider_url, cover_url, confidence
+				) VALUES (?, 'anilist', 'old-id', 'https://metadata.example/work',
+					'https://metadata.example/old.jpg', 1)
+			`, mediaID); err != nil {
+				t.Fatal(err)
+			}
+
+			warmed := make(chan int64, 1)
+			manager := NewManager(conn, q)
+			manager.SetCoverWarmer(coverWarmupRecorder{ids: warmed})
+			if _, err := manager.applyCandidate(ctx, mediaID, "anilist", Candidate{
+				ProviderID: "new-id",
+				URL:        "https://metadata.example/work",
+				CoverURL:   "https://metadata.example/new.jpg",
+			}, 0.99, false); err != nil {
+				t.Fatal(err)
+			}
+
+			if saved {
+				select {
+				case got := <-warmed:
+					if got != mediaID {
+						t.Fatalf("queued media ID = %d, want %d", got, mediaID)
+					}
+				default:
+					t.Fatal("updated saved cover was not queued for warmup")
+				}
+			} else {
+				select {
+				case got := <-warmed:
+					t.Fatalf("non-library title %d was queued for cover warmup", got)
+				default:
+				}
+			}
+		})
+	}
+}
+
+type coverWarmupRecorder struct {
+	ids chan<- int64
+}
+
+func (r coverWarmupRecorder) Queue(mediaID int64) {
+	r.ids <- mediaID
 }

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -95,8 +96,18 @@ func (r *chapterResolver) Pages(ctx context.Context, obj *model.Chapter) ([]stri
 		return nil, fmt.Errorf("sandbox unavailable: %w", err)
 	}
 	urls, _, err := titles.Try(ctx, r.serving(), chID, func(f titles.Fetch) ([]string, error) {
-		return client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+		resolved, fetchErr := client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+		if fetchErr != nil {
+			return nil, fetchErr
+		}
+		return requireNonEmptyChapterPages(resolved)
 	})
+	if errors.Is(err, errEmptyChapterPageList) {
+		// Try has already tested the chapter's own source and every allowed
+		// same-language alternate. Keep the normal empty-page UI after all
+		// candidates returned no pages instead of exposing an internal sentinel.
+		return []string{}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching page list: %w", err)
 	}
@@ -189,7 +200,8 @@ func (r *mediaResolver) ChapterCount(ctx context.Context, obj *model.Media) (int
 	if err != nil {
 		return 0, err
 	}
-	return LoadersFromContext(ctx).ChapterCountByMedia.Load(ctx, id)
+	metrics, err := LoadersFromContext(ctx).ChapterMetricsByMedia.Load(ctx, id)
+	return metrics.ChapterCount, err
 }
 
 func (r *mediaResolver) UnreadCount(ctx context.Context, obj *model.Media) (int32, error) {
@@ -197,7 +209,8 @@ func (r *mediaResolver) UnreadCount(ctx context.Context, obj *model.Media) (int3
 	if err != nil {
 		return 0, err
 	}
-	return LoadersFromContext(ctx).UnreadCountByMedia.Load(ctx, id)
+	metrics, err := LoadersFromContext(ctx).ChapterMetricsByMedia.Load(ctx, id)
+	return metrics.UnreadCount, err
 }
 
 func (r *mediaResolver) DownloadedCount(ctx context.Context, obj *model.Media) (int32, error) {
@@ -205,7 +218,8 @@ func (r *mediaResolver) DownloadedCount(ctx context.Context, obj *model.Media) (
 	if err != nil {
 		return 0, err
 	}
-	return LoadersFromContext(ctx).DownloadedCountByMedia.Load(ctx, id)
+	metrics, err := LoadersFromContext(ctx).ChapterMetricsByMedia.Load(ctx, id)
+	return metrics.DownloadedCount, err
 }
 
 func (r *mediaResolver) BookmarkedCount(ctx context.Context, obj *model.Media) (int32, error) {
@@ -213,7 +227,8 @@ func (r *mediaResolver) BookmarkedCount(ctx context.Context, obj *model.Media) (
 	if err != nil {
 		return 0, err
 	}
-	return LoadersFromContext(ctx).BookmarkedCountByMedia.Load(ctx, id)
+	metrics, err := LoadersFromContext(ctx).ChapterMetricsByMedia.Load(ctx, id)
+	return metrics.BookmarkedCount, err
 }
 
 func (r *mediaResolver) NextUnreadChapter(ctx context.Context, obj *model.Media) (*model.Chapter, error) {
@@ -443,11 +458,26 @@ func (r *mutationResolver) AddMediaToFolder(ctx context.Context, mediaID string,
 	if err != nil {
 		return false, err
 	}
-	c, err := r.Sc.Ensure(ctx)
+	media, err := r.Q.GetMedia(ctx, mid)
 	if err != nil {
+		return false, fmt.Errorf("get media %d for foldering: %w", mid, err)
+	}
+	var c *sandbox.Client
+	// The sandbox is only needed when adding a not-yet-enriched remote title.
+	// Existing library entries and local titles can be foldered without starting it.
+	if !media.AddedAt.Valid && !media.DetailsFetchedAt.Valid && media.ExtensionID.Valid {
+		c, err = r.Sc.Ensure(ctx)
+		if err != nil {
+			return false, err
+		}
+	}
+	if err := r.Sy.AddMediaToFolder(ctx, c, mid, fid); err != nil {
 		return false, err
 	}
-	return true, r.Sy.AddMediaToFolder(ctx, c, mid, fid)
+	if saved, loadErr := r.Q.GetMedia(ctx, mid); loadErr == nil {
+		r.queueLibraryCover(saved)
+	}
+	return true, nil
 }
 
 func (r *mutationResolver) RemoveMediaFromFolder(ctx context.Context, mediaID string, folderID string) (bool, error) {
@@ -656,10 +686,10 @@ func (r *mutationResolver) SetSourcePreference(ctx context.Context, extensionID 
 	if err != nil {
 		return nil, err
 	}
-	if err := c.SetSourcePreference(ctx, ext.PackageName, key, value); err != nil {
+	if err := c.SetSourcePreference(ctx, runtimeExtensionID(ext), key, value); err != nil {
 		return nil, err
 	}
-	resp, err := c.GetSourcePreferences(ctx, ext.PackageName)
+	resp, err := c.GetSourcePreferences(ctx, runtimeExtensionID(ext))
 	if err != nil {
 		return nil, err
 	}
@@ -667,36 +697,70 @@ func (r *mutationResolver) SetSourcePreference(ctx context.Context, extensionID 
 }
 
 func (r *mutationResolver) InstallExtension(ctx context.Context, packageName string) (*model.Extension, error) {
-	ext, err := r.Sy.InstallExtension(ctx, packageName)
+	target, err := r.resolveExtension(ctx, packageName)
 	if err != nil {
 		return nil, err
 	}
+	stageStarted := time.Now()
 	c, err := r.Sc.Ensure(ctx)
+	logExtensionPerf("install", "sandbox_ensure", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
+	stageStarted = time.Now()
+	prepared, err := r.Sy.PrepareExtensionArtifactByID(ctx, target.ID)
+	logExtensionPerf("install", "artifact_prepare", stageStarted, err)
+	if err != nil {
+		return nil, err
+	}
+	ext := prepared.Extension
+	stageStarted = time.Now()
 	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
-		ExtensionId: ext.PackageName,
+		ExtensionId: runtimeExtensionBaseID(ext),
 		JarPath:     ext.JarPath.String,
 		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
 		Lang:        ext.Lang,
 	}})
+	if err == nil && !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
+		err = fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
+	}
+	logExtensionPerf("install", "sandbox_load", stageStarted, err)
 	if err != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			err = errors.Join(err, rollbackErr)
+		}
 		return nil, err
 	}
-	ext = r.persistSupportsLatest(ctx, ext, loaded)
+	stageStarted = time.Now()
+	persisted, persistErr := r.Sy.CommitExtensionArtifact(ctx, prepared, loaded.GetExtensions())
+	logExtensionPerf("install", "atomic_install_commit", stageStarted, persistErr)
+	if persistErr != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			persistErr = errors.Join(persistErr, rollbackErr)
+		}
+		return nil, persistErr
+	}
+	ext = persisted
 	if r.Ms != nil {
+		stageStarted = time.Now()
 		r.Ms.ExtensionsChanged()
+		logExtensionPerf("install", "catalog_notify", stageStarted, nil)
 	}
 	return toExtension(ext, r.MediaDir), nil
 }
 
 func (r *mutationResolver) InstallExternalExtension(ctx context.Context, url string) (*model.Extension, error) {
+	stageStarted := time.Now()
 	c, err := r.Sc.Ensure(ctx)
+	logExtensionPerf("install_external", "sandbox_ensure", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
+	stageStarted = time.Now()
 	ext, err := r.Sy.InstallExternalExtension(ctx, c, url)
+	logExtensionPerf("install_external", "download_and_register", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
@@ -704,14 +768,27 @@ func (r *mutationResolver) InstallExternalExtension(ctx context.Context, url str
 }
 
 func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName string) (*model.Extension, error) {
-	c, err := r.Sc.Ensure(ctx)
+	target, err := r.resolveExtension(ctx, packageName)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.UnloadExtension(ctx, packageName); err != nil {
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
+	stageStarted := time.Now()
+	c, err := r.Sc.Ensure(ctx)
+	logExtensionPerf("uninstall", "sandbox_ensure", stageStarted, err)
+	if err != nil {
 		return nil, err
 	}
-	ext, err := r.Sy.UninstallExtension(ctx, packageName)
+	stageStarted = time.Now()
+	_, err = c.UnloadExtension(ctx, runtimeExtensionBaseID(target))
+	logExtensionPerf("uninstall", "sandbox_unload", stageStarted, err)
+	if err != nil {
+		return nil, err
+	}
+	stageStarted = time.Now()
+	ext, err := r.Sy.UninstallExtensionByIDLocked(ctx, target.ID)
+	logExtensionPerf("uninstall", "database_uninstall", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
@@ -719,29 +796,93 @@ func (r *mutationResolver) UninstallExtension(ctx context.Context, packageName s
 }
 
 func (r *mutationResolver) UpdateExtension(ctx context.Context, packageName string) (*model.Extension, error) {
+	target, err := r.resolveExtension(ctx, packageName)
+	if err != nil {
+		return nil, err
+	}
+	stageStarted := time.Now()
 	c, err := r.Sc.Ensure(ctx)
+	logExtensionPerf("update", "sandbox_ensure", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
-	// Download first so a failure leaves the working version loaded.
-	ext, err := r.Sy.UpdateExtension(ctx, packageName)
+	unlock := r.Sy.LockExtensionLifecycle(target.ID)
+	defer unlock()
+	stageStarted = time.Now()
+	prepared, err := r.Sy.PrepareExtensionArtifactByID(ctx, target.ID)
+	logExtensionPerf("update", "artifact_prepare", stageStarted, err)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.UnloadExtension(ctx, packageName); err != nil {
-		return nil, err
-	}
+	ext := prepared.Extension
+	stageStarted = time.Now()
 	loaded, err := c.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
-		ExtensionId: ext.PackageName,
+		ExtensionId: runtimeExtensionBaseID(ext),
 		JarPath:     ext.JarPath.String,
 		ContentType: sandbox.ContentTypeToProto(ext.ContentType),
 		Lang:        ext.Lang,
 	}})
+	if err == nil && !sandbox.ContainsLoadedExtension(loaded, runtimeExtensionBaseID(ext)) {
+		err = fmt.Errorf("sandbox returned no usable source variants for extension %q", ext.PackageName)
+	}
+	logExtensionPerf("update", "sandbox_load", stageStarted, err)
 	if err != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			err = errors.Join(err, rollbackErr)
+		}
 		return nil, err
 	}
-	ext = r.persistSupportsLatest(ctx, ext, loaded)
-	return toExtension(ext, r.MediaDir), nil
+	stageStarted = time.Now()
+	persisted, persistErr := r.Sy.CommitExtensionArtifact(ctx, prepared, loaded.GetExtensions())
+	logExtensionPerf("update", "atomic_update_commit", stageStarted, persistErr)
+	if persistErr != nil {
+		if rollbackErr := r.restoreExtensionAfterFailedReplacement(ctx, c, prepared); rollbackErr != nil {
+			persistErr = errors.Join(persistErr, rollbackErr)
+		}
+		return nil, persistErr
+	}
+	return toExtension(persisted, r.MediaDir), nil
+}
+
+// restoreExtensionAfterFailedReplacement preserves the last known-good runtime
+// when a staged install/update fails sandbox validation or its atomic DB commit.
+func (r *mutationResolver) restoreExtensionAfterFailedReplacement(
+	ctx context.Context,
+	client *sandbox.Client,
+	prepared syncpkg.PreparedExtensionArtifact,
+) error {
+	runtimeID := runtimeExtensionBaseID(prepared.Extension)
+	previous := prepared.Previous
+	if previous.Installed && previous.JarPath.Valid && strings.TrimSpace(previous.JarPath.String) != "" {
+		loaded, err := client.LoadExtensions(ctx, []*sandboxv1.ExtensionToLoad{{
+			ExtensionId: runtimeID,
+			JarPath:     previous.JarPath.String,
+			ContentType: sandbox.ContentTypeToProto(previous.ContentType),
+			Lang:        previous.Lang,
+		}})
+		if err == nil && sandbox.ContainsLoadedExtension(loaded, runtimeID) {
+			log.Printf("extension_lifecycle rollback=restored extension_id=%d package=%q", previous.ID, previous.PackageName)
+			return nil
+		}
+		if err == nil {
+			err = fmt.Errorf("sandbox returned no usable sources while restoring previous artifact")
+		}
+		_, unloadErr := client.UnloadExtension(ctx, runtimeID)
+		if unloadErr != nil {
+			err = errors.Join(err, fmt.Errorf("unload failed replacement runtime: %w", unloadErr))
+		}
+		if markErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, previous.ID); markErr != nil {
+			err = errors.Join(err, fmt.Errorf("mark unavailable after failed runtime rollback: %w", markErr))
+		}
+		return fmt.Errorf("restore previous artifact for extension %q: %w", previous.PackageName, err)
+	}
+	if _, err := client.UnloadExtension(ctx, runtimeID); err != nil {
+		return fmt.Errorf("remove uncommitted runtime for extension %q: %w", prepared.Extension.PackageName, err)
+	}
+	if markErr := r.Q.MarkExtensionSourceVariantsUnavailableByExtensionID(ctx, previous.ID); markErr != nil {
+		return fmt.Errorf("mark source variants unavailable after failed first install: %w", markErr)
+	}
+	return nil
 }
 
 func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inLibrary bool) (*model.Media, error) {
@@ -759,6 +900,9 @@ func (r *mutationResolver) SetInLibrary(ctx context.Context, mediaID string, inL
 	m, err := r.Sy.SetInLibrary(ctx, c, id, inLibrary)
 	if err != nil {
 		return nil, err
+	}
+	if inLibrary {
+		r.queueLibraryCover(m)
 	}
 	return toMedia(m, r.MediaDir), nil
 }
@@ -1181,8 +1325,9 @@ func (r *mutationResolver) ImportMihonBackup(ctx context.Context, name string) (
 	if err != nil {
 		return nil, err
 	}
-	// Imported titles arrive unranked, and an unranked title passes every content filter.
-	go func() { _ = r.Cf.RecomputeAll(context.Background()) }()
+	if err := r.queueAllLibraryCovers(ictx); err != nil {
+		log.Printf("cover warmup after Mihon backup import: %v", err)
+	}
 	return &model.BackupImportResult{
 		MangaImported:      int32(res.MangaImported),
 		MangaSkipped:       int32(res.MangaSkipped),
@@ -1257,6 +1402,10 @@ func (r *mutationResolver) SetMediaCover(ctx context.Context, mediaID string, ur
 	if err != nil {
 		return nil, err
 	}
+	previous, err := r.Q.GetMedia(ctx, mid)
+	if err != nil {
+		return nil, err
+	}
 	var arg sql.NullString
 	if url != nil && *url != "" {
 		arg = sql.NullString{String: *url, Valid: true}
@@ -1265,6 +1414,12 @@ func (r *mutationResolver) SetMediaCover(ctx context.Context, mediaID string, ur
 	if err != nil {
 		return nil, err
 	}
+	// The mutation clears cover_local_path in SQLite; also remove the obsolete
+	// file so a new cover cannot leave a stale durable copy behind.
+	if previous.CoverLocalPath.Valid && previous.CoverLocalPath.String != "" {
+		_ = os.Remove(previous.CoverLocalPath.String)
+	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -1286,6 +1441,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if entry.ExtensionID.Valid {
 		if c, cerr := r.Sc.Ensure(ctx); cerr == nil {
 			if refreshed, rerr := r.Sy.RefreshMetadata(ctx, c, id, false); rerr == nil {
+				r.queueLibraryCover(refreshed)
 				return toMedia(refreshed, r.MediaDir), nil
 			}
 		}
@@ -1294,6 +1450,7 @@ func (r *mutationResolver) RefetchMediaCover(ctx context.Context, mediaID string
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(m)
 	return toMedia(m, r.MediaDir), nil
 }
 
@@ -1422,6 +1579,9 @@ func (r *mutationResolver) CreateTrackerStub(ctx context.Context, trackerKey str
 		}
 	}
 
+	// Updating an existing tracker stub can promote it into the Library.
+	// Queue before binding so a later tracker error cannot strand the saved title.
+	r.queueLibraryCover(row)
 	if _, err := r.Tk.Bind(ctx, key, row.ID, rid); err != nil {
 		return nil, err
 	}
@@ -1503,6 +1663,7 @@ func (r *mutationResolver) ApplyMetadataMatch(ctx context.Context, mediaID strin
 	if err != nil {
 		return nil, err
 	}
+	r.queueLibraryCover(updated)
 	return toMedia(updated, r.MediaDir), nil
 }
 
@@ -1531,6 +1692,7 @@ func (r *mutationResolver) RefreshMetadataMatch(ctx context.Context, mediaID str
 	if m, mErr := r.Q.GetMedia(ctx, id); mErr == nil {
 		updated = m
 	}
+	r.queueLibraryCover(updated)
 	return toMedia(updated, r.MediaDir), nil
 }
 
@@ -1555,9 +1717,13 @@ func (r *queryResolver) MediaAutomationOverrides(ctx context.Context) ([]*model.
 }
 
 func (r *queryResolver) About(ctx context.Context) (*model.AboutServer, error) {
-	id, err := r.instanceID(ctx)
-	if err != nil {
-		return nil, err
+	var id string
+	if aboutRequestsInstanceID(ctx) {
+		var err error
+		id, err = r.instanceID(ctx)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &model.AboutServer{Name: r.serverName(), Version: r.Version, BuildTime: r.BuildTime, InstanceID: id}, nil
 }
@@ -1637,7 +1803,36 @@ func (r *queryResolver) InstalledExtensions(ctx context.Context) ([]*model.Exten
 	}
 	out := make([]*model.Extension, 0, len(exts))
 	for _, ext := range exts {
-		out = append(out, toExtension(ext, r.MediaDir))
+		variants, variantErr := r.Q.ListExtensionSourceVariants(ctx, ext.ID)
+		if variantErr != nil {
+			return nil, fmt.Errorf("list source variants for %s: %w", ext.PackageName, variantErr)
+		}
+		addedVariant := false
+		for _, variant := range variants {
+			// The catalog retains unavailable variants for backup recovery; only advertise
+			// variants that currently belong to this installed extension.
+			if !variant.ExtensionID.Valid || variant.ExtensionID.Int64 != ext.ID || variant.SourceID == 0 || !variant.Available {
+				continue
+			}
+			item := toExtension(ext, r.MediaDir)
+			item.ID = graphExtensionVariantID(ext, variant.SourceID)
+			item.Lang = variant.Lang
+			variantName := strings.TrimSpace(variant.Name)
+			if variantName != "" {
+				item.Name = variantName
+			}
+			item.DisplayName = extensionDisplayName(item.Name, variant.Lang)
+			item.SupportsLatest = variant.SupportsLatest
+			item.BaseURL = nonEmptyPtr(variant.BaseUrl)
+			out = append(out, item)
+			addedVariant = true
+		}
+		if !addedVariant && len(variants) == 0 && strings.EqualFold(ext.ContentType, "novel") {
+			// Novel plugins currently expose sourceId=0 and have no catalogue variant
+			// rows. Manga/anime extensions without runtime metadata must not be shown
+			// with a repository language that may route to a different Source.
+			out = append(out, toExtension(ext, r.MediaDir))
+		}
 	}
 	return out, nil
 }
@@ -1744,16 +1939,12 @@ func (r *queryResolver) Library(ctx context.Context, filter *model.LibraryFilter
 	q := syncpkg.LibraryQuery{Limit: 100}
 	inLib := true
 	q.InLibrary = &inLib
-	q.ContentFilterRank = int(r.Cf.Level())
 	if filter != nil {
 		if filter.ContentType != nil {
 			q.ContentType = contentTypeToString(filter.ContentType)
 		}
 		if filter.InLibrary != nil {
 			q.InLibrary = filter.InLibrary
-		}
-		if filter.ContentFilter != nil && !*filter.ContentFilter {
-			q.ContentFilterRank = 0
 		}
 		if filter.UnreadOnly != nil {
 			q.UnreadOnly = *filter.UnreadOnly
@@ -1860,26 +2051,64 @@ func (r *queryResolver) Chapter(ctx context.Context, id string) (*model.Chapter,
 	return toChapter(ch), nil
 }
 
+const storedSourceRoutePrefix = "media-source-id:"
+
+// parseStoredSourceRoute recognizes a local, row-ID based chapter lookup.
+// It deliberately bypasses extension resolution so a detached/unavailable
+// source's persisted chapter list remains readable without guessing its owner.
+func parseStoredSourceRoute(value string) (int64, bool, error) {
+	if !strings.HasPrefix(value, storedSourceRoutePrefix) {
+		return 0, false, nil
+	}
+	id, err := parseID(strings.TrimPrefix(value, storedSourceRoutePrefix))
+	if err != nil || id <= 0 {
+		return 0, true, fmt.Errorf("invalid stored media source ID in chapter route %q", value)
+	}
+	return id, true, nil
+}
+
 func (r *queryResolver) Chapters(ctx context.Context, mediaID string, extensionID *string, externalID *string) ([]*model.Chapter, error) {
 	mid, err := parseID(mediaID)
 	if err != nil {
 		return nil, err
 	}
 	var rows []sqlcgen.Chapter
-	if extensionID != nil && externalID != nil {
-		ext, err := r.resolveExtension(ctx, *extensionID)
+	storedSourceID := int64(0)
+	storedSourceRoute := false
+	if extensionID != nil {
+		storedSourceID, storedSourceRoute, err = parseStoredSourceRoute(*extensionID)
 		if err != nil {
 			return nil, err
 		}
-		src, err := r.Q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: ext.PackageName, ExternalID: *externalID})
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && src.MediaID != mid) {
+	}
+	if storedSourceRoute {
+		source, sourceErr := r.Q.GetMediaSource(ctx, storedSourceID)
+		if errors.Is(sourceErr, sql.ErrNoRows) {
 			return []*model.Chapter{}, nil
 		}
-		if err != nil {
-			return nil, err
+		if sourceErr != nil {
+			return nil, sourceErr
 		}
-		if rows, err = r.Q.ListChaptersBySource(ctx, src.ID); err != nil {
-			return nil, err
+		if source.MediaID != mid {
+			return []*model.Chapter{}, nil
+		}
+		rows, err = r.Q.ListChaptersBySource(ctx, storedSourceID)
+	} else if extensionID != nil && externalID != nil {
+		ext, resolveErr := r.resolveExtension(ctx, *extensionID)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		src, sourceErr := r.Q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{ExtensionID: ext.ID, ExternalID: *externalID, LegacySourceID: ext.SourceID})
+		if errors.Is(sourceErr, sql.ErrNoRows) || (sourceErr == nil && src.MediaID != mid) {
+			return []*model.Chapter{}, nil
+		}
+		if sourceErr != nil {
+			return nil, sourceErr
+		}
+		rows, err = r.Q.ListChaptersBySource(ctx, src.ID)
+		if err == nil {
+			log.Printf("chapter_source_route extension_id=%d source_id=%d lang=%q media_source_row=%d media_id=%d chapters=%d",
+				ext.ID, ext.SourceID, ext.Lang, src.ID, src.MediaID, len(rows))
 		}
 	} else {
 		rows, err = r.Q.ListChaptersByMedia(ctx, mid)
@@ -1907,9 +2136,13 @@ func (r *queryResolver) ResolveMedia(ctx context.Context, extensionID string, ex
 	if syncChapters != nil {
 		doSync = *syncChapters
 	}
-	m, err := r.Sy.ResolveMedia(ctx, c, ext.PackageName, externalID, doSync)
+	m, err := r.Sy.ResolveMediaForExtension(ctx, c, ext, ext.SourceID, externalID, doSync)
 	if err != nil {
 		return nil, fmt.Errorf("resolve media %s/%s: %w", ext.PackageName, externalID, err)
+	}
+	if ext.SourceID > 0 {
+		log.Printf("resolve_media_variant extension_id=%d source_id=%d lang=%q media_id=%d sync_chapters=%t",
+			ext.ID, ext.SourceID, ext.Lang, m.ID, doSync)
 	}
 	return toMedia(m, r.MediaDir), nil
 }
@@ -1925,7 +2158,7 @@ func (r *queryResolver) ReadingProgress(ctx context.Context, mediaID string, ext
 		if err != nil {
 			return nil, err
 		}
-		src, err := r.Q.GetMediaSourceByIdentity(ctx, sqlcgen.GetMediaSourceByIdentityParams{PackageName: ext.PackageName, ExternalID: *externalID})
+		src, err := r.Q.GetMediaSourceByExtensionID(ctx, sqlcgen.GetMediaSourceByExtensionIDParams{ExtensionID: ext.ID, ExternalID: *externalID, LegacySourceID: ext.SourceID})
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && src.MediaID != id) {
 			return []*model.ReadingProgress{}, nil
 		}
@@ -1959,11 +2192,11 @@ func (r *queryResolver) Search(ctx context.Context, extensionID string, query st
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.Search(ctx, ext.PackageName, query, p, toProtoFilterNodes(filters))
+	resp, err := c.Search(ctx, runtimeExtensionID(ext), query, p, toProtoFilterNodes(filters))
 	if err != nil {
 		return nil, err
 	}
-	return r.toSearchResponse(ctx, ext, resp)
+	return r.toSearchResponse(ctx, ext, extensionID, resp)
 }
 
 func (r *queryResolver) FilterOptions(ctx context.Context, extensionID string) ([]model.FilterNode, error) {
@@ -1975,7 +2208,7 @@ func (r *queryResolver) FilterOptions(ctx context.Context, extensionID string) (
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.GetFilterList(ctx, ext.PackageName)
+	resp, err := c.GetFilterList(ctx, runtimeExtensionID(ext))
 	if err != nil {
 		return nil, err
 	}
@@ -1991,7 +2224,7 @@ func (r *queryResolver) SourcePreferences(ctx context.Context, extensionID strin
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.GetSourcePreferences(ctx, ext.PackageName)
+	resp, err := c.GetSourcePreferences(ctx, runtimeExtensionID(ext))
 	if err != nil {
 		return nil, err
 	}
@@ -2011,11 +2244,11 @@ func (r *queryResolver) PopularManga(ctx context.Context, extensionID string, pa
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.GetPopularManga(ctx, ext.PackageName, p)
+	resp, err := c.GetPopularManga(ctx, runtimeExtensionID(ext), p)
 	if err != nil {
 		return nil, err
 	}
-	return r.toSearchResponse(ctx, ext, resp)
+	return r.toSearchResponse(ctx, ext, extensionID, resp)
 }
 
 func (r *queryResolver) LatestUpdates(ctx context.Context, extensionID string, page *int32) (*model.SearchResponse, error) {
@@ -2031,11 +2264,11 @@ func (r *queryResolver) LatestUpdates(ctx context.Context, extensionID string, p
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.GetLatestUpdates(ctx, ext.PackageName, p)
+	resp, err := c.GetLatestUpdates(ctx, runtimeExtensionID(ext), p)
 	if err != nil {
 		return nil, err
 	}
-	return r.toSearchResponse(ctx, ext, resp)
+	return r.toSearchResponse(ctx, ext, extensionID, resp)
 }
 
 func (r *queryResolver) LocalSourceSearch(ctx context.Context, query *string, page *int32) (*model.SearchResponse, error) {
