@@ -2511,7 +2511,7 @@ G1/F1, G2/F4, G3/F3 e G4 tinham caminhos source-scoped implementados no HEAD e f
 - Registro técnico: [docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md](docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md), idêntico nos dois forks.
 - Foram adaptados seletivamente: pré-carregamento leve de metadados ao receber intenção, capas na dimensão de exibição com cache/proxy de thumbnail, pan de páginas grandes em Single/Double, e round-trip de backup para página/histórico/categorias.
 - Não foi feito merge do upstream completo; não trocar IDs de variantes `@sourceId` por `package#sourceId`; não substituir a virtualização da Biblioteca ou o Long Strip do fork.
-- Moku Desktop Validation run `52845785357`: success. Moku Windows Rust Validation run `52845785347`: success. Tsunagu CI run `52845193171`: success; sandbox, backend build/vet/test e cross-compile concluíram. Reconsultar antes de qualquer afirmação final.
+- Moku Desktop Validation run `52845785357`: success. Moku Windows Rust Validation run `52845785347`: success. Tsunagu CI run `52845193171`: success; sandbox, backend build/vet/test e cross-compile concluíram.
 - Nenhum Setup foi produzido. Nenhuma alteração funcional foi aplicada à branch estável por este experimento; nenhum banco real, AppData, backup, Suwayomi ou extensão de terceiros foi alterado.
 
 ### Pendências explícitas
