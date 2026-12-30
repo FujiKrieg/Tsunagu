@@ -950,5 +950,17 @@ Este gate é observabilidade primeiro: não autoriza alterar a lógica de scroll
 |---|---|---|
 | Tsunagu converte zero URLs em ErrNoPages para tentar variantes permitidas; após esgotar candidatos vazios, chapterResolver.Pages retorna []string{}, nil | GraphQL pode registrar sucesso mesmo quando o leitor recebe zero páginas | Telemetria por candidato com identidade source-scoped, cache hit/miss, pages_count e resultado empty/error/cancelled/timeout |
 | Chapter sem falha no JSON | Não prova que páginas foram obtidas | Não usar o contador agregado como critério; correlacionar request ID e tentativa de fonte |
+## Portabilidade e fontes multilíngues — novo gate (30/12/2026)
 
+| Área | Estado atual | Próximo gate |
+|---|---|---|
+| .mokuext | UI/API e formato standalone já existem; exporta binários instalados e repositórios remotos associados, valida SHA-256 e estado enabled/disabled | Round-trip integrado em fixture; decidir inclusão de todos os repositórios remotos configurados e preflight claro para binários ausentes |
+| Variantes no .mokuext | Binário restaurado deve reidratar variantes ao carregar; o manifesto não substitui o inventário completo de source variants | Provar que todos os Source IDs/idiomas são repersistidos após restore, inclusive extensões desativadas |
+| .tachibk | Importador consulta Source IDs das variantes e associa somente se o ID for único; ambiguidade é preservada não atribuída | Testes PT-BR/EN/ALL, import repetido, extensão ausente e proveniência ambígua |
+| Obras multilíngues | Source selection exata já existe em partes; não comprovado end-to-end para obras antigas/importadas e cada variante | Comparar busca direta vs importada; provar MediaSource exata até páginas reais e progresso |
+| Constraints ADR-0001 | repository_key parcial em variants/media_sources; global UNIQUE(package_name) e PK package/source ainda limitam duplicatas multi-repositório | Teste sintético e plano de schema completo somente se casos reais exigirem |
+| Progresso/histórico .tachibk | Exportação atual não preenche lastPageRead/dateFetch nem BackupHistory | Completar round-trip antes de qualquer migração limpa que dependa desses campos |
+| Migração limpa | Nenhum restore round-trip manual/aceite integrado comprovado nesta fase | CI exata, Setup único, perfil Moku Test isolado e backups preservados |
+
+O plano detalhado está em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md. Documentar não significa implementação concluída.
 
