@@ -5712,3 +5712,19 @@ Home e Global Search/Popular foram restaurados ao baseline #28. A busca do JSON 
 5. Relatar apenas qual modo/ação reproduz o salto ou a página divergente; não é necessário enviar banco, backup ou log para continuar a análise.
 
 Não limpar AppData, não resetar biblioteca, não mexer em dados originais do Suwayomi, não alterar extensões de terceiros, não mergear PR #1 e não iniciar migrations adicionais sem os gates definidos.
+## Observabilidade orientada a sintomas — leitor e Biblioteca (30/12/2026)
+
+O diagnóstico de sessão em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md é a referência detalhada para a próxima etapa de telemetria.
+
+Regras permanentes para esta investigação:
+- Não inferir retrocesso de página a partir de eventos de seek. O JSON schemaVersion 3 fornecido continha somente dois seeks Long Strip e nenhum timeline de scroll/âncora/imagem.
+- Não inferir causa do jank da Biblioteca a partir de frame gaps isolados. Registrar estado da virtualização, cartões montados/desmontados, item âncora, geometria, reflow/ResizeObserver, lifecycle/decode de capas, frame gaps e long tasks.
+- Dividir responsabilidades: frontend JSON observa geometria, renderização e interação; Backend Log observa identidade e resolução de capítulos/páginas, estados vazios, retries, cancelamentos e erros de origem. Correlacionar ambos por diagnosticSessionId/requestId.
+- Diferenciar success with zero items, erro, cancelamento, resposta obsoleta e falha de resolução. Um endpoint sem falha contabilizada pode ainda retornar zero páginas.
+- Registrar IDs internos de mídia/capítulo, MediaSource/Source ID e extensão/runtime necessários para comparar obra importada antiga e obra adicionada diretamente, sem exportar URLs completas, tokens, cookies ou conteúdo.
+- A anomalia navigation_route_missing/Home.Root 500 não foi percebida pelo usuário durante verificação manual; monitorar, não classificar a Home como quebrada sem reprodução.
+- Kagane foi registrada no startup sem JAR local, mas não foi encontrada pelo usuário na lista da UI. Não concluir que o repositório removeu a extensão nem limpar metadados automaticamente.
+- Manter buffers limitados, sampling e overhead baixo. A instrumentação não pode competir com scroll, leitor, renderização, SQLite ou decode de imagens.
+
+Nenhuma melhoria de telemetria descrita acima é considerada implementada até haver alteração de código, testes e CI identificáveis.
+
