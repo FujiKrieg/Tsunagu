@@ -1067,6 +1067,6 @@ Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.
 - Tsunagu experimental HEAD: `b3baa5d95996b92f38440af04d0dc1c1ba7f6ab7`.
 - Moku Desktop Validation: run [52845785357](https://github.com/mYagoSec/Moku/actions/runs/52845785357) — success.
 - Moku Windows Rust Validation: run [52845785347](https://github.com/mYagoSec/Moku/actions/runs/52845785347) — success.
-- Tsunagu CI: run [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171) — sandbox success; backend estava na etapa cross-compile em 30/12/2026, sem falha reportada, mas sem conclusão final confirmada.
+- Tsunagu CI: run [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171) — success em sandbox, backend build/vet/test e cross-compile.
 
 **Critério de saída:** não promover, mesclar ou gerar Setup do experimento até todos os checks terminarem, os testes de backup/identidade passarem e a validação visual de Single, Double e Long Strip confirmar que a experiência original não regrediu. A semântica PT-BR/EN na Biblioteca e o retorno de páginas no Long Strip permanecem gates separados.
