@@ -1044,3 +1044,29 @@ A especificação e a matriz de teste estão em docs/READER_NAVIGATION_REGRESSIO
 | Setup integrado | Run `52748760005`, success; Artifact `18241540419`; Setup SHA-256 `a6d69dfcd574248b559759fad418bdad08677eae2683f069d924ea73a0150e9f` | Pronto para validação manual, não release de produção |
 
 Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.
+
+
+## Atualização — experimento isolado com upstream Moku 0.17/Tsunagu 0.10 (30/12/2026)
+
+**Escopo:** adaptação seletiva nas branches `experiment/upstream-0.17`; nenhuma alteração funcional foi aplicada a `work/windows-desktop` neste marco.
+
+| Área | Estado do experimento | Evidência / limite |
+|---|---|---|
+| Prefetch da Biblioteca | Adaptado no Moku experimental | Pré-carrega somente metadados da fonte exata quando o card recebe intenção; não inicia sync de capítulos. |
+| Capas em tamanho de exibição | Adaptado em Moku + Tsunagu experimentais | Width snapping, cache de thumbnails e proxy seguro preservado. Frontend Moku CI passou; Tsunagu backend/cross-compile ainda precisa concluir. |
+| Navegação de páginas grandes Single/Double | Adaptada no Moku experimental | Pan excedente antes da troca de página, com testes upstream importados/adaptados e integração à navegação do fork. Exige validação visual Windows. Não é correção do Long Strip. |
+| Backup `.tachibk` | Adaptado no Tsunagu experimental | Página lida, histórico/duração e categorias vazias/ordem entram no round-trip. Teste de round-trip acrescentado; gate backend Tsunagu ainda não finalizou. Nenhum banco real foi migrado. |
+| Variantes PT-BR/EN | Pendente | Preservado o modelo existente `@sourceId`, `extension_source_variants` e identidade por repositório. O formato upstream `package#sourceId` não foi transplantado. Falta provar o comportamento de Biblioteca/status de salvo: obra salva em PT-BR não pode aparecer como salva em EN. |
+| UI para habilitar/desabilitar idiomas de uma extensão | Pendente | A interface/API upstream foi estudada, mas ainda não foi portada/adaptada ao modelo de IDs e armazenamento do fork. |
+| Long Strip / retorno para páginas anteriores | Pendente / regressão aberta | A melhoria de pan Single/Double não resolve nem substitui a instrumentação/correção do retorno no Long Strip. |
+| Setup integrado Windows | Não criado | Aguardar CI final, completar os testes de regressão e aprovar a identidade do artefato. Próxima versão, se a base 0.17 for adotada: `0.17.1`. |
+
+### Heads e CI do experimento
+
+- Moku experimental HEAD: `62e0b5be7abecc09555fc933af5e8542aca7cb87`.
+- Tsunagu experimental HEAD: `b3baa5d95996b92f38440af04d0dc1c1ba7f6ab7`.
+- Moku Desktop Validation: run [52845785357](https://github.com/mYagoSec/Moku/actions/runs/52845785357) — success.
+- Moku Windows Rust Validation: run [52845785347](https://github.com/mYagoSec/Moku/actions/runs/52845785347) — success.
+- Tsunagu CI: run [52845193171](https://github.com/mYagoSec/Tsunagu/actions/runs/52845193171) — sandbox success; backend estava na etapa cross-compile em 30/12/2026, sem falha reportada, mas sem conclusão final confirmada.
+
+**Critério de saída:** não promover, mesclar ou gerar Setup do experimento até todos os checks terminarem, os testes de backup/identidade passarem e a validação visual de Single, Double e Long Strip confirmar que a experiência original não regrediu. A semântica PT-BR/EN na Biblioteca e o retorno de páginas no Long Strip permanecem gates separados.
