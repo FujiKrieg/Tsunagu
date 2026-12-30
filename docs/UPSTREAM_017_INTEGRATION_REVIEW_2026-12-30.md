@@ -88,6 +88,14 @@ Por isso, o formato upstream `package#sourceId` não deve ser copiado nem mistur
 
 **Critério ainda aberto:** o usuário exige que uma obra salva na variante PT-BR não apareça como salva na variante EN e vice-versa, conforme o comportamento do Suwayomi. A presença de Source IDs distintos no backend não prova, sozinha, que a Biblioteca, o status salvo, a ficha, o leitor e o progresso respeitam essa separação. Verificar se o agrupamento de múltiplas `MediaSource` sob um único `Media` produz duplicação entre grupos de idioma; criar testes de aceitação com duas variantes da mesma extensão. Não declarar a paridade de idioma concluída até validar essa semântica.
 
+**Achado arquitetural confirmado no código — status salvo PT-BR/EN:**
+
+- `backend/internal/titles/titles.go`, função `create()`, procura um título existente com `GetMediaByExtensionID(... LegacySourceID: 0)`; o comentário diz explicitamente que outra variante de idioma do mesmo pacote é anexada como nova fonte do mesmo título, não como uma linha de Biblioteca separada.
+- A busca/ficha devolve o mesmo `Media` através das variantes; `Media.inLibrary` é uma propriedade do título/row `media.added_at`. O tipo `MediaSource` não possui um `inLibrary` próprio.
+- Portanto, abrir a variante EN pode herdar o indicador `inLibrary=true` só porque a variante PT-BR ligada ao mesmo `Media` foi salva. A Biblioteca também escolhe a única fonte ativa para exibir o grupo, mas isso não torna a associação/salvamento independente por variante.
+- Este caminho explica tecnicamente o relato do usuário e demonstra que apenas portar a UI upstream de idiomas ou manter IDs `@sourceId` distintos não satisfaz o comportamento do Suwayomi.
+- Ainda não foi implementada correção experimental para esse modelo. Resolver exige uma decisão de identidade/associação e estado de Biblioteca por variante, com plano de migração de títulos já agrupados e preservação de capítulos, progresso, downloads, trackers, folders e Sync. Não aplicar uma alteração superficial de `inLibrary` nem dividir linhas automaticamente sem plano de integridade.
+
 ## Funcionalidades deliberadamente não substituídas
 
 - Virtualização/scroll da Biblioteca: mantida a implementação própria com telemetria; não substituída por `VirtualGrid` upstream.
