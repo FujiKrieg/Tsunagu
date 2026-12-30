@@ -5739,4 +5739,15 @@ Não reimplementar essa parte antes de analisar o relatório dedicado. O arquivo
 No Tsunagu, GetPageURLs converte resposta vazia da extensão em ErrNoPages para que titles.Try tente candidatos alternativos da mesma língua. Quando todos os candidatos retornam vazio, chapterResolver.Pages transforma o sentinel em []string{}, nil. O campo GraphQL pode então concluir sem erro enquanto a UI recebe zero páginas.
 
 Consequência: Chapter/GraphQL com zero falhas não comprova que a fonte retornou páginas. O Backend Log deve registrar tentativa por candidato, identidade MediaSource/Source/extension/runtime, contagem, cache hit/miss, vazio versus erro/cancelamento e motivo de fallback, usando request ID e fingerprints seguras. A descoberta está detalhada em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md; ela explica a observabilidade insuficiente, mas não prova por si só qual obra importada está incorreta.
+## Direção técnica — portabilidade de extensões e variantes multilíngues (30/12/2026)
+
+Referência normativa: docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md.
+
+Manter separados .mokuext (repositórios e binários de extensões instaladas), .tachibk (biblioteca Mihon/Suwayomi) e .mokubackup (backup completo). O pacote .mokuext já existe; seu escopo atual inclui os repositórios associados às extensões instaladas exportadas, mas não garante todos os repositórios remotos não usados. Extensões instaladas/desativadas, SHA-256, runtime IDs, proveniência e falhas de binário precisam de round-trip integrado comprovado.
+
+Para obras multilíngues, a identidade é source-scoped: repository_key + packageName + Source ID, vinculada à linha MediaSource e ao runtime ID local correto. PT-BR, EN e ALL são escopos reais; não usar idioma global ou variante preferida para substituir a fonte salva. A seleção exata existe em partes da aplicação, mas obras antigas/importadas e os caminhos end-to-end ainda precisam ser reproduzidos com dados reais de teste.
+
+O importador .tachibk usa o Source ID numérico e só associa quando há um candidato único; ambiguidades devem continuar não atribuídas. A exportação atual de .tachibk ainda omite lastPageRead, dateFetch e BackupHistory. Fechar o round-trip desses campos antes de qualquer migração limpa que dependa deles.
+
+A implementação completa de identidade multi-repositório permanece gated: extensions tem UNIQUE(package_name) e extension_source_variants PK package_name/source_id embora repository_key já exista parcialmente. Qualquer alteração de schema exige rebuild/testes SQLite sintéticos, verificação de FKs, backup/rollback e nenhum acesso ao DB real do usuário durante a investigação.
 
