@@ -189,3 +189,33 @@ Quando goto ou navegação equivalente falhar, registrar rota atual, pathname de
 ## 7. Correção de precisão sobre artefato anterior
 
 O histórico anterior menciona o artefato GitHub Actions 18208338092 e valores de SHA-256 do ZIP/Setup. A cópia local em /mnt/data não foi materializada/verificada naquela etapa, portanto links sandbox apresentados anteriormente não eram válidos e não devem ser reutilizados. A existência do artefato na metadata do GitHub não equivale à verificação local do arquivo. O log desta sessão também não contém Build SHA; não atribuir esta execução a um commit sem confirmação.
+## Retificação técnica — relatório específico de scroll da Biblioteca (30/12/2026)
+
+A inspeção do código Moku no baseline funcional 0b918d71342f5569372ca172387842106f5b6d31 identificou um coletor dedicado já existente. Portanto, a afirmação de que a Biblioteca não possui contexto de virtualização só se aplica ao **Session Performance Measurements JSON geral** fornecido; não se aplica ao relatório específico de scroll da Biblioteca.
+
+### Coletor já existente
+
+- Arquivo: src/lib/core/performance/libraryScrollDiagnostics.ts.
+- Integração: src/lib/components/library/LibraryGrid.svelte.
+- Exportação: src/lib/components/settings/sections/PerformanceSettings.svelte.
+- Caminho na interface: Configurações → Desempenho → Scroll da Biblioteca → Download.
+- O download gera moku-library-scroll-*.json e inclui libraryScroll + appPerformance no mesmo arquivo.
+- Cada burst de scroll é capturado automaticamente e encerrado após 450 ms sem novo evento.
+- O coletor mantém até 24 sessões, até 480 amostras de frame por sessão e até 120 amostras de timing de imagem.
+- Amostra a cadência por requestAnimationFrame a cada 12 frames e sempre preserva frames com intervalo igual/superior a 24 ms.
+- Registra scrollTop, delta/velocidade, range virtualizado start/end, quantidade de cartões renderizados, altura do viewport e scrollHeight.
+- Registra histogramas/contagens de frame gap, alterações de direção, distância total, long tasks (50 ms ou mais) e timings de recursos de imagens: TTFB, transferência, tamanhos transferido/encoded/decoded, status HTTP e load/error.
+- Atualizações de colunas, row pitch, viewport e scrollHeight são medidas por ResizeObserver, com leitura de layout agendada em requestAnimationFrame para evitar loop de ResizeObserver.
+
+Esse arquivo dedicado não foi fornecido pelo usuário nesta sessão. Assim, não é possível avaliar ainda o que o coletor capturou durante a irregularidade visual relatada na Biblioteca. O próximo passo é analisar o arquivo específico antes de decidir mudanças no coletor.
+
+### Lacunas ainda visíveis no código
+
+O coletor existente não registra uma caixa/posição de um cartão âncora estável, identidade anônima do mesmo cartão entre amostras, nem uma timeline explícita do motivo de cada alteração de layout/reflow. Esses campos podem ser adicionados somente se o relatório exportado não for suficiente para localizar a oscilação.
+
+### Diferença em relação ao leitor
+
+No código de Reader, performanceMetrics.ts aceita ReaderSeekDiagnostic e ReaderChapterSelectionDiagnostic. PageView.measureScroll calcula e atualiza a página ativa em Long Strip, mas não envia uma timeline de scroll para o relatório. LongstripViewer captura/restaura âncoras e resolve/decodifica imagens de forma assíncrona, mas esses eventos não são registrados em uma timeline de diagnóstico. Essa é a lacuna primária para o próximo ciclo.
+
+**Decisão atual:** não duplicar nem reescrever a instrumentação da Biblioteca antes de examinar o relatório dedicado. Priorizar desenho/testes de telemetria para scroll, página ativa, âncora e decode no leitor.
+
