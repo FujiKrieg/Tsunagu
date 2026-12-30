@@ -122,3 +122,13 @@ Ainda não foi criado Setup. Não instalar nem distribuir esta branch até compl
 4. Continuar a investigação instrumentada do retorno no Long Strip; não confundir com o novo page panner de Single/Double.
 5. Fazer validação adicional do backup round-trip em perfil descartável, incluindo categorias vazias, ordem, página de leitura e histórico.
 6. Só então gerar Setup separado com versão exclusiva e manifesto dos SHAs.
+
+## Nova evidência manual do usuário — Moku upstream 0.17 (30/12/2026)
+
+O usuário testou a versão original do Moku upstream 0.17 e aprovou comportamentos descritos em detalhe em [docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md](docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md). Esta evidência é teste manual relatado pelo usuário, não auditoria independente dos símbolos internos do upstream.
+
+Ponto arquitetural que muda a prioridade: o usuário confirmou que a mesma obra, salva por outra variante de idioma da mesma extensão, aparece como outra entrada independente na Biblioteca. Portanto, a separação funcional por idioma existe no upstream testado e deve ser estudada diretamente no código upstream antes de desenharmos uma solução própria. Não assumir que é apenas UI: localizar como IDs de variante, Media/Library membership, chapters, chapter alternatives e reading progress são mantidos.
+
+Outros comportamentos aprovados: filtro Language (ALL e idioma específico), menu de contexto por botão direito, descoberta de extensões instaladas com obras, versões alternativas de capítulos agrupadas/expansíveis, progresso por obra/capítulo, Biblioteca com capas rápidas e melhor ambiência/descrição e Popular Right Now mais rápido. O usuário também quer rótulos explícitos de origem/idioma na ficha e em cada versão de capítulo, EN de primeira classe, preferências globais ordenadas e capa cacheada visível imediatamente na ficha.
+
+Limites: Pesquisa Global do upstream não foi aprovada; navegação de página e Long Strip não foram aceitos como resolvidos. O usuário não autorizou merge completo ou cópia indiscriminada do upstream. Esta nova evidência não altera as branches experimentais antigas nem promove o experimento upstream-0.17. Nenhum código funcional foi alterado nesta etapa.
