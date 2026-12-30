@@ -2361,4 +2361,8 @@ Não limpar AppData, não resetar biblioteca, não mexer em dados originais do S
 - O coletor existente registra range virtualizado, quantidade renderizada, scrollTop/delta/velocidade, frame gaps, long tasks e timing/erros de imagens. Inspecionado em libraryScrollDiagnostics.ts, LibraryGrid.svelte e PerformanceSettings.svelte.
 - O relatório dedicado ainda não foi recebido; analisá-lo antes de alterar a coleta da Biblioteca. Possíveis lacunas no código atual: cartão âncora estável e causa explícita de reflow/layout.
 - Já no leitor, o JSON atual registra seek/seleção de capítulo, mas PageView.measureScroll e LongstripViewer.captureAnchor/restoreAnchor não produzem uma timeline equivalente. Priorizar essa instrumentação sem alterar a lógica de rolagem.
+### Por que uma requisição Chapter pode não falhar mesmo quando o leitor recebe zero páginas
+- Código Tsunagu atual retorna []string{}, nil em chapterResolver.Pages quando a origem do capítulo e todas as alternativas de mesma língua retornam lista vazia. O pagecache converte a lista vazia da extensão em ErrNoPages para permitir fallback; depois de esgotar os candidatos, GraphQL entrega lista vazia normal.
+- Por isso, Chapter com zero falhas contabilizadas no JSON não prova que as páginas foram recebidas. A nova telemetria backend deve registrar cada candidato/Source/MediaSource/runtime tentado, quantidade de URLs, cache hit/miss, vazio/erro/cancelamento e motivo do fallback, por request ID correlacionado.
+- Detalhes e referências de código em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md. Isso explica a lacuna do contador, mas não identifica ainda qual obra antiga tem identidade incorreta.
 
