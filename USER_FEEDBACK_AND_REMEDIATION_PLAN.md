@@ -3447,7 +3447,7 @@ O upstream Moku 0.17/Tsunagu 0.10 está sendo adaptado seletivamente nas branche
 - Moku: prefetch de metadados por intenção, solicitação de capas na largura exibida e navegação de páginas grandes Single/Double.
 - Tsunagu: proxy de thumbnails redimensionadas e round-trip de backup para última página, histórico/duração e categorias vazias/ordem.
 - A virtualização própria da Biblioteca, o contrato de identidade e os IDs de variante `@sourceId` foram preservados. Não transplantar cegamente `package#sourceId` do upstream.
-- Moku frontend e Windows Rust CI passaram. Tsunagu sandbox passou; backend/cross-compile estava em andamento na última verificação e não deve ser declarado verde até a conclusão.
+- Moku frontend, Windows Rust e Tsunagu CI (sandbox, backend build/vet/test e cross-compile) passaram.
 
 ### Itens abertos / critérios de aceite
 
