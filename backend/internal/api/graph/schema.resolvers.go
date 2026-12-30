@@ -96,8 +96,18 @@ func (r *chapterResolver) Pages(ctx context.Context, obj *model.Chapter) ([]stri
 		return nil, fmt.Errorf("sandbox unavailable: %w", err)
 	}
 	urls, _, err := titles.Try(ctx, r.serving(), chID, func(f titles.Fetch) ([]string, error) {
-		return client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+		resolved, fetchErr := client.GetPageURLs(ctx, f.ExtensionPackageName, f.SourceEntryID, f.SourceChapterID)
+		if fetchErr != nil {
+			return nil, fetchErr
+		}
+		return requireNonEmptyChapterPages(resolved)
 	})
+	if errors.Is(err, errEmptyChapterPageList) {
+		// Try has already tested the chapter's own source and every allowed
+		// same-language alternate. Keep the normal empty-page UI after all
+		// candidates returned no pages instead of exposing an internal sentinel.
+		return []string{}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("fetching page list: %w", err)
 	}
