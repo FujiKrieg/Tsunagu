@@ -1053,13 +1053,13 @@ Biblioteca, Popular e Pesquisa Global permanecem sem alterações nesta rodada.
 | Área | Estado do experimento | Evidência / limite |
 |---|---|---|
 | Prefetch da Biblioteca | Adaptado no Moku experimental | Pré-carrega somente metadados da fonte exata quando o card recebe intenção; não inicia sync de capítulos. |
-| Capas em tamanho de exibição | Adaptado em Moku + Tsunagu experimentais | Width snapping, cache de thumbnails e proxy seguro preservado. Frontend Moku CI passou; Tsunagu backend/cross-compile ainda precisa concluir. |
+| Capas em tamanho de exibição | Adaptado em Moku + Tsunagu experimentais | Width snapping, cache de thumbnails e proxy seguro preservado. Frontend Moku, Windows Rust e Tsunagu CI (backend/vet/test/cross-compile/sandbox) passaram; aceitação visual no Windows ainda pendente. |
 | Navegação de páginas grandes Single/Double | Adaptada no Moku experimental | Pan excedente antes da troca de página, com testes upstream importados/adaptados e integração à navegação do fork. Exige validação visual Windows. Não é correção do Long Strip. |
-| Backup `.tachibk` | Adaptado no Tsunagu experimental | Página lida, histórico/duração e categorias vazias/ordem entram no round-trip. Teste de round-trip acrescentado; gate backend Tsunagu ainda não finalizou. Nenhum banco real foi migrado. |
+| Backup `.tachibk` | Adaptado no Tsunagu experimental | Página lida, histórico/duração e categorias vazias/ordem entram no round-trip. Teste de round-trip acrescentado e backend/cross-compile CI passou; falta validação adicional em perfil de backup descartável. Nenhum banco real foi migrado. |
 | Variantes PT-BR/EN | Pendente | Preservado o modelo existente `@sourceId`, `extension_source_variants` e identidade por repositório. O formato upstream `package#sourceId` não foi transplantado. Falta provar o comportamento de Biblioteca/status de salvo: obra salva em PT-BR não pode aparecer como salva em EN. |
 | UI para habilitar/desabilitar idiomas de uma extensão | Pendente | A interface/API upstream foi estudada, mas ainda não foi portada/adaptada ao modelo de IDs e armazenamento do fork. |
 | Long Strip / retorno para páginas anteriores | Pendente / regressão aberta | A melhoria de pan Single/Double não resolve nem substitui a instrumentação/correção do retorno no Long Strip. |
-| Setup integrado Windows | Não criado | Aguardar CI final, completar os testes de regressão e aprovar a identidade do artefato. Próxima versão, se a base 0.17 for adotada: `0.17.1`. |
+| Setup integrado Windows | Não criado | CI automático completo; completar os testes de regressão, a validação de backup em perfil descartável e a aceitação visual antes de aprovar um artefato. Próxima versão, se a base 0.17 for adotada: `0.17.1`. |
 
 ### Heads e CI do experimento
 
