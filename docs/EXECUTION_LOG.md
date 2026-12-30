@@ -70,3 +70,40 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 
 **Próxima ação**
 - Confirmar que as duas cópias de `docs/EXECUTION_LOG.md` são byte a byte idênticas, que o índice lista o novo arquivo e que os heads das branches estáveis apontam para os commits documentais esperados.
+
+### DOC-2026-12-30-002 — Aceitação manual seletiva do Moku upstream 0.17
+
+**Data:** 30/12/2026  
+**Tipo:** feedback de teste manual do usuário e direção de integração seletiva.
+
+**Origem e evidência**
+- O usuário testou a versão original/upstream do Moku 0.17: fontes e filtro Language, idiomas de extensões, Biblioteca, adição da mesma obra por outra variante, capítulos alternativos, progresso, página de detalhes e Popular Right Now.
+- O usuário confirmou explicitamente que a mesma obra da mesma extensão, salva por outra variante de idioma, aparece como uma entrada separada na Biblioteca.
+- O registro integral, limites da evidência e critérios de aceite estão em docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md, criado em ambos os forks com conteúdo idêntico.
+- Esta é uma observação manual relatada pelo usuário. Não foi feita auditoria independente do código upstream nesta entrada e não se afirma que todas as extensões tenham o mesmo comportamento.
+
+**Decisões/requisitos registrados**
+- Estudar e portar seletivamente a semântica upstream que mantém obras/estado de Biblioteca independentes por variante.
+- Expor preferências globais ordenadas de idioma e filtro Language por Source; EN é idioma explícito, ALL agrega variantes dentro do escopo habilitado e respeita a ordem global.
+- Portar agrupamento/expansão de versões alternativas de capítulos, com idioma/origem e abertura da versão exata.
+- Estudar navegação de extensões instaladas com obras e menu de contexto por botão direito.
+- Estudar as melhorias aprovadas da Biblioteca, cache/prefetch de capas, capa imediata na ficha, Popular Right Now e progresso de obra/capítulo.
+- Não portar Pesquisa Global como melhoria: o usuário a considerou ruim e lenta.
+- Não assumir correção de seleção de página/Long Strip; manter aceitação específica.
+- Não fazer merge total nem copiar funções que não foram elogiadas. Não considerar esses itens implementados no fork antes de port, testes e aceite Windows.
+
+**Estado inicial e branches**
+- Moku work/windows-desktop antes do registro: 235f45200c96bc64a82452f8a527932dd8a92bb7.
+- Tsunagu work/windows-desktop antes do registro: aa94a932c58cef03aa37fd14db1f5032b773bf87.
+- Branches isoladas experiment/chapter-pages-observability criadas para futura instrumentação P0 a partir desses heads. Nenhum arquivo de código foi alterado ao criá-las.
+- O experimento anterior experiment/upstream-0.17 permanece separado e não foi promovido.
+
+**Alterações documentais**
+- Criado docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md nos dois forks, com conteúdo idêntico.
+- Este registro e os resumos correspondentes foram adicionados ao handoff, à matriz, ao plano de feedback e à revisão da integração upstream.
+- DOCUMENTATION_INDEX.md do Moku atualizado para localizar o novo registro e refletir as contagens.
+
+**Verificação**
+- Nenhum build ou teste foi executado porque esta etapa não alterou código funcional.
+- Nenhum Setup foi gerado.
+- Nenhum banco, AppData, backup, extensão de terceiros, instalação local, Suwayomi, main, upstream ou PR foi alterado.
