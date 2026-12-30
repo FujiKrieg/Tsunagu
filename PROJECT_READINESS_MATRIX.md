@@ -768,3 +768,33 @@ This addendum supersedes older status rows that describe the reader and G1–G4 
 | Tsunagu CI | Final documentation-SHA gate pending | Test SHA `d04c4ee97a8b09855113bb3fa9306524ecdf1b03`: sandbox/Gradle and Go build/vet/test passed in run `52648640903`; cross-compile was still running at note time. |
 
 One standalone Setup may be generated only after Moku Desktop, Windows Rust and Tsunagu CI all pass on the exact SHAs used by the installer. It is for manual Windows acceptance only; it does not close the reader blocker. Library/Library scroll, Popular and Global Search remain out of scope.
+
+## Reader reliability update — 30/12/2026
+
+| Área | Estado comprovado | Evidência / limite |
+|---|---|---|
+| Double spread cache | Corrigido no Moku | A identidade do cache inclui obra/capítulo, números físicos e URLs originais; evita aceitar imagem já resolvida de outro capítulo com os mesmos números. Testes cobrem capítulo diferente, URL diferente e identidade estável. |
+| Numeração N/T | Corrigido o deslocamento comprovado | O leitor não descarta mais URLs de primeira/última página por proporção extrema antes de criar spreads; todos os URLs e sua ordem original são preservados, inclusive no prefetch adjacente. REST permanece 1-based. |
+| Navegação física | Cobertura automatizada ampliada | Teste integrado verifica páginas 1, 7 e 10 contra URLs físicas originais em Single, Double e Long Strip. Double seleciona o spread que contém a página física selecionada. |
+| Retomada de variante G2/F4 | Apresentação do leitor alinhada à origem exata | O snapshot em memória do leitor marca como ativa a MediaSource do capítulo persistido, sem persistir/alterar a preferência ativa da Biblioteca. Teste garante isolamento. |
+| Long Strip / scroll | Correção anterior preservada; aceite ainda pendente | Regra de âncora ativa e testes de reflow permanecem. Nenhuma nova causa de salto em WebView2 foi comprovada nesta revisão; não declarar scroll visual aprovado antes do teste manual. |
+| G1/F1 refresh | Implementação existente preservada | A ficha usa sync forçado e verifica erro/cancelamento antes de sucesso. Testes de modo force/local-only e requests source-scoped existem. Validação manual com fontes reais ainda pendente. |
+| G3/F3 origem da Biblioteca | Implementação existente preservada | Resolve a MediaSource persistida antes de escolher uma rota de extensão; falha fechada em identidade ausente/ambígua. Validar no Windows com fontes reais. |
+| G4 capítulos persistidos | Implementação existente preservada | Consulta por MediaSource row ID não exige extensão online; teste sintético cobre extensão removida e rejeita vazamento entre obras. A disponibilidade do inventário não implica conteúdo online sem extensão; páginas precisam estar baixadas ou a fonte estar disponível. |
+| SQL 20/18 | Causa histórica identificada; build do usuário ainda não verificada | Código atual do Tsunagu usa projeção explícita em media_sources, não SELECT *; TestChaptersByStoredMediaSourceIDWhenExtensionUnavailable cobre o caminho com DB sintético. O log compartilhado marcou Tsunagu como dev (unknown), distinto do build versionado de Setup. Revalidar com o Setup integrado; não afirmar que o erro runtime foi encerrado sem esse teste. |
+| Popular / Home / Biblioteca / Pesquisa Global | Sem alterações nesta rodada | As falhas/cancelamentos de Popular no diagnóstico são uma linha separada; estes fluxos permanecem fora do escopo para preservar o comportamento já testado. Biblioteca/scroll também não foi tocada. |
+| F2/G6, G5, ADR-0001, Sync V2 | Não alterados / bloqueados | Sem migration, sem alteração de backup e Sync V2 continua desabilitado até os gates próprios. |
+
+### SHAs e validação automatizada
+
+- Moku código: 90e82e5aebcde6819584aa02c5c4ba7c2f50ccfc.
+- Moku Desktop Validation: run 52653782090, sucesso — Svelte/TypeScript, verificações de tradução, 591/591 testes unitários e build frontend de produção.
+- Windows Rust Validation: run 52653782135, sucesso — testes da biblioteca Tauri para Windows.
+- Tsunagu código: e80ae9a3ff5de7e422ad137809a10abeb61cfda4; nenhum código Tsunagu foi alterado neste marco. Os testes de ordenação assíncrona PageResolutionTest e de leitura por MediaSource persistida continuam na branch.
+- Os SHAs de documentação posteriores a esta nota ainda precisam de CI exato antes do workflow integrado.
+
+### Aceite manual ainda obrigatório
+
+Nenhum teste visual/runtime no Windows foi feito nesta etapa. Confirmar no Setup integrado: Single/Double/Long Strip; páginas 1, intermediária (7/10) e última; carregamento tardio de imagens; troca rápida de capítulo; scroll contínuo; retomada Home/Recentes em variantes não ativas; G1 refresh com sucesso e falha real; G3 origem salva; G4 capítulos persistidos sem extensão. Não distribuir build anterior que ainda contenha backend dev (unknown).
+
+Nenhum banco real, migration, backup, dado Suwayomi, extensão de terceiros, main/upstream ou PR #1 foi alterado. Nenhum fluxo de Home, Popular, Biblioteca ou Pesquisa Global foi modificado.
