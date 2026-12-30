@@ -998,3 +998,18 @@ O plano detalhado está em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PL
 | Seleção múltipla | Poderia acelerar teste de grande biblioteca | Backlog; não implementar agora |
 
 **Sequência obrigatória:** P0 páginas do capítulo → P1 adição pela busca/consistência Saved All → P1/P2 operação lenta sem bloquear UI → validação .mokuext/repositórios → importação integral do Suwayomi → recuperar funcionalidades antigas e só então novas melhorias.
+
+
+## Leitura dos logs de sessão — 30/12/2026
+
+| Área | Evidência nova | Estado / gate |
+|---|---|---|
+| This chapter has no pages | JSON não registra nenhuma abertura/leitura de capítulo nem resultado Pages; Chapters, Chapter e MediaSources não têm falhas | Causa não localizada; instrumentar Pages/GetPageURLs/HTTP/decode com request ID correlacionado |
+| 18 falhas agregadas | Coincidem exatamente com 18 cancelamentos de PopularManga | Não são falhas de leitura; não contar como bugs da extensão |
+| Variantes PT-BR | resolve_media_variant usa Source IDs PT-BR de Manga Ball e XCOMIC | Evidência positiva do catálogo; não prova caminho até páginas |
+| FlareSolverr | Chrome não inicia; processo termina exit status 1 | Investigar serviço; só atribuir ao leitor se correlacionar a fonte/capítulo |
+| Add pela Search | Uma transação titles.ForSources body_error sem causa/request ID | Pista insuficiente; instrumentar comparação de identidade/título |
+| Adição à pasta | 67 operações AddMediaToFolder sem falha; máximo ~11,25 s | Latência real ocasional; origem e bloqueio UI ainda precisam ser separados |
+| Cobertura do backend log | Termina 08:07:28; JSON gerado 08:13:55 local | Janela final ausente; capturar log completo e teste isolado |
+
+docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md contém o relatório detalhado. Não fazer correção ampla de extensões, migration ou refatoração do leitor a partir destas métricas agregadas.
