@@ -748,3 +748,23 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 - Moku 02c6b37205137f16f8fc3e79e6faa9d857f9345c: Desktop Validation run 52618876754 e Windows Rust Validation run 52618876733, ambos sucesso; frontend 581/581 testes, build de produção e Rust Windows passaram.
 - Tsunagu 1accbeaf4f958d57e091e884427ebd0afb483c2f: CI run 52608213405, backend e sandbox sucesso.
 - CI não representa aceite manual do leitor. Nenhum Setup integrado foi produzido nesta rodada.
+
+
+## Reader reliability readiness update — 29/12/2026
+
+This addendum supersedes older status rows that describe the reader and G1–G4 as wholly unimplemented. It records code/test status, not manual Windows acceptance.
+
+| Area | Current state | Evidence / remaining gate |
+|---|---|---|
+| Long Strip anchor jumps | Fix implemented | Moku `9e18f35623fddc31be83e721362879994a1a63a2`; shared active-slot rule and late-reflow tests passed Moku Desktop CI. Manual WebView2 test remains. |
+| Page N/T mapping | Contract investigated; no speculative offset/order change | REST 1-based; Moku tests cover first/middle/last and Double spreads; test visually in all three modes. |
+| Asynchronous page order | Regression test added | Tsunagu `PageResolutionTest` checks out-of-order completion and pre-existing image URL; Gradle passed on test SHA `d04c4ee97a8b09855113bb3fa9306524ecdf1b03`. |
+| G1/F1 refresh | Source-scoped implementation present and preserved | Force/retry and cancel/error handling inspected; real-source Windows test remains. |
+| G2/F4 resume | Exact stored chapter ID and MediaSource path present and preserved | Home/Recentes test with inactive PT-BR/EN/ALL variants remains. |
+| G3/F3 Library source | Saved-source resolution and fail-closed path present and preserved | Verify opened source matches saved source on Windows. |
+| G4 offline chapters | Persisted MediaSource query path present and preserved | Verify ficha/reader with extension unavailable. |
+| F2/G6, G5, ADR-0001, Sync V2 | Unchanged / gated | No migration or partial Sync V2 activation. |
+| Moku CI | Success | Runs `52648158485` and `52648158509` on code SHA `9e18f35623fddc31be83e721362879994a1a63a2`. |
+| Tsunagu CI | Final documentation-SHA gate pending | Test SHA `d04c4ee97a8b09855113bb3fa9306524ecdf1b03`: sandbox/Gradle and Go build/vet/test passed in run `52648640903`; cross-compile was still running at note time. |
+
+One standalone Setup may be generated only after Moku Desktop, Windows Rust and Tsunagu CI all pass on the exact SHAs used by the installer. It is for manual Windows acceptance only; it does not close the reader blocker. Library/Library scroll, Popular and Global Search remain out of scope.

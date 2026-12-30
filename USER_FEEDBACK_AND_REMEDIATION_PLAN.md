@@ -3159,3 +3159,13 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 - Moku 02c6b37205137f16f8fc3e79e6faa9d857f9345c: 581 testes frontend passaram, build de produção passou, 0 erros Svelte/TypeScript e testes Rust Windows passaram (runs 52618876754 e 52618876733).
 - Tsunagu 1accbeaf4f958d57e091e884427ebd0afb483c2f: backend e sandbox passaram na run 52608213405.
 - A validação manual do usuário no Windows continua obrigatória antes de marcar o leitor estável ou produzir Setup integrado.
+
+
+## Reader reliability remediation update — 29/12/2026
+
+- Confirmed Long Strip defect: active-page detection and layout-anchor capture selected different pages at the read line. Late image-height changes in the current page moved the next page's top and caused a false scroll correction. Moku `9e18f35623fddc31be83e721362879994a1a63a2` shares `findReadLineSlotIndex` between PageView and LongstripViewer; regression tests cover boundaries, gaps, invalid geometry and 200 px image reflow.
+- Page flow was traced from 1-based REST to `urls[pageNumber-1]`; sandbox async resolution preserves source order through `awaitAll`. Moku tests cover 1/7/10 and spreads. No evidence justifies changing offsets/order. Tsunagu's new test makes out-of-order completion deterministic and verifies original list order.
+- G1–G4 code paths already present in the current heads were inspected and preserved: source-scoped force refresh/error reporting; exact persisted chapter ID + MediaSource resume; saved Library source resolution with fail-closed ambiguity; persisted chapter access with extension unavailable if ownership is unambiguous. Manual Windows/source acceptance remains required.
+- PT-BR, EN and ALL remain independent. No global language fallback; same-known-language fallback is not relaxed.
+- Moku code SHA `9e18f35623fddc31be83e721362879994a1a63a2`: Desktop run `52648158485` and Windows Rust run `52648158509`, both success. Tsunagu test SHA `d04c4ee97a8b09855113bb3fa9306524ecdf1b03`: sandbox/Gradle and Go build/vet/test green in run `52648640903`; cross-compile was active at note time and final documentation SHA requires its own CI.
+- Still open: manual Windows reader modes, N/T selection, decode/reflow, chapter switch and exact resume; G1–G4 on real sources. No database migration or real DB changes; no third-party extensions, Suwayomi data or backups edited. F2/G6, G5/.tachibk, ADR-0001 and Sync V2 remain gated.
