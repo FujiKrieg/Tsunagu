@@ -3304,4 +3304,10 @@ O workflow integrado #188 / run 52603439271 não inclui a correção final do ca
 - Identificar a origem do registro Kagane (catálogo, banco, binário e UI) antes de qualquer limpeza.
 
 **Status:** requisito aceito para investigação e implementação futura; não implementado neste registro documental.
+### Retificação — coletor de scroll da Biblioteca já existente (30/12/2026)
+O JSON geral enviado contém somente duas amostras library.scroll.frame_gap, mas o Moku possui um relatório dedicado separado: Configurações → Desempenho → Scroll da Biblioteca → Download. O arquivo moku-library-scroll-*.json inclui libraryScroll e appPerformance. O coletor já registra range virtualizado, cartões renderizados, posição/velocidade, frame gaps, long tasks e métricas de load/erro/transferência/decode de imagens, com buffers limitados.
+
+Antes de implementar novas métricas de Biblioteca, solicitar/analisar esse relatório real. Possíveis complementos a avaliar após a análise: cartão âncora persistente e causa explícita de reflow. Não duplicar o coletor.
+
+A lacuna de telemetria já confirmada no leitor é diferente: o JSON registra seek e seleção de capítulo, mas não registra scroll contínuo, página ativa por amostra, captura/restauração de âncora, geometria nem lifecycle de decode das páginas.
 
