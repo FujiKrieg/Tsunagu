@@ -964,3 +964,18 @@ Este gate é observabilidade primeiro: não autoriza alterar a lógica de scroll
 
 O plano detalhado está em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md. Documentar não significa implementação concluída.
 
+
+
+## Retificação de escopo após confirmação do usuário (30/12/2026)
+
+| Caminho | Estado confirmado pelo usuário | Gate correto |
+|---|---|---|
+| Pesquisa e resultados de extensões | Funciona | Não refatorar sem nova reprodução |
+| Adicionar obra à Biblioteca | Funciona | Preservar e manter teste de não regressão |
+| Ficha/detalhes da obra | Abre e funciona | Não tratar como falha geral de extensão |
+| Listagem/abertura do capítulo | Capítulos aparecem e podem ser abertos/selecionados | Preservar o caminho |
+| Leitura real do capítulo | Algumas obras falham somente ao obter/mostrar páginas | Capturar erro exato e localizar capítulo → MediaSource → URLs → imagens; corrigir só a etapa comprovada |
+| Idioma de obras antigas da Biblioteca | Usuário suspeita de vínculos incorretos de importação/exportação legada | Comparar obra antiga importada com nova adicionada; não atribuir automaticamente ao APK atual |
+| Teste com biblioteca limpa | Usuário pretende executar com Manga Ball/X-Men e depois aumentar o volume | Aguardar evidência; backups preservados; nenhum reset de AppData ou alteração do Suwayomi |
+
+**Critério de aceite adicional:** a correção das páginas só será aceita se o caso de leitura anteriormente falho passar e os fluxos funcionais de busca, adição, ficha e capítulos permanecerem aprovados. A hipótese multilíngue continua limitada a extensões/casos que provem usar múltiplas variantes; não é diagnóstico geral nem autorização para migration/refatoração.
