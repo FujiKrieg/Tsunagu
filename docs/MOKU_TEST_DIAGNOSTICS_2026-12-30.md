@@ -283,3 +283,27 @@ Campos mínimos:
 Para The source returned a different title. Nothing was added, adicionar log estruturado da comparação que rejeita a entrada: identidade/source ID do resultado selecionado, media/external ID e razão da divergência, com fingerprints em vez de URL completa. Correlacionar o único titles.ForSources body_error somente se um novo teste capturar request ID e causa interna.
 
 Não fazer alteração ampla de extensões, variante, busca, leitor ou schema por causa deste snapshot. Primeiro capturar uma tentativa de leitura que falha com a trilha acima; em seguida corrigir apenas a etapa comprovadamente defeituosa. O serviço FlareSolverr deve ser investigado como uma pista separada e não pode ser declarado como causa raiz antes de correlacionar uma requisição real.
+
+
+## Nova captura isolada — navegação do leitor (30/12/2026, 08:20 local)
+
+O usuário limpou a captura de performance para tentar isolar a reprodução do retorno de páginas. O novo JSON schemaVersion 3 contém:
+- totalRequests: 5, failedRequests: 0;
+- UpdateReadingProgress: 4 chamadas, média 7,225 ms, máximo 8,8 ms;
+- DownloaderStatus: 1 chamada, 4,2 ms;
+- readerInteractions: [], samples: [], sem eventos de seek ou troca de capítulo.
+
+A ausência de falhas significa somente que as cinco operações instrumentadas terminaram sem erro. Não indica que a rolagem ou a mudança de capítulo ocorreu corretamente. As quatro atualizações de progresso não trazem, no agregado fornecido, a sequência visual, o chapterId ativo, a página anterior/atual nem a causa de uma alteração de âncora.
+
+O Backend Log fornecido cobre aproximadamente 07:55:31–08:18:25 local e inclui medições de campos da query Chapters, por exemplo Chapter.pageCount, Chapter.readingProgress, Chapter.completed e Chapter.pdfSource. Esses campos descrevem os metadados/estado dos itens na lista de capítulos; não substituem a execução do resolver que obtém as URLs de páginas nem a timeline de renderização do Long Strip. O JSON foi gerado às 08:20:52 local, cerca de 2 min 27 s depois da última linha de backend visível.
+
+### Sintoma manual adicional
+O usuário confirmou que o leitor ainda volta/reapresenta páginas anteriores perto do fim do capítulo, com reprodução associada ao momento em que o Long Strip passa automaticamente para o capítulo seguinte. Antes, durante a leitura comum, pareceu que o problema tinha desaparecido; a reprodução posterior mostrou que não estava resolvido. A causa ainda não pode ser extraída do log.
+
+### Instrumentação adicional necessária
+Além da trilha de carregamento de páginas descrita acima, o frontend precisa instrumentar a navegação visual por readerSessionId/navigationId: chapterId anterior/novo, motivo (next, previous, seleção, auto-append, resume), página e anchor antes/depois, lista de páginas por capítulo, itens inseridos/removidos/deduplicados, scroll/anchor restaurados, geração de carregamento ativa e callbacks de progresso/carregamento ignorados por serem obsoletos. Não registrar URL completa, cookies, tokens, headers privados ou conteúdo protegido.
+
+### Requisito funcional associado
+Toda troca para outro capítulo começa na página 1, sem transportar a posição numérica/âncora do capítulo anterior. Reabrir o mesmo capítulo deve continuar retomando o progresso salvo. Os testes mínimos e hipóteses estão em docs/READER_NAVIGATION_REGRESSION_2026-12-30.md.
+
+A captura anterior (969 requests/18 cancelamentos e JSON às 08:13:55) permanece como auditoria histórica; esta nova captura é uma janela posterior e isolada, não deve ser mesclada estatisticamente à anterior.
