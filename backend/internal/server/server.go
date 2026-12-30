@@ -484,6 +484,12 @@ func Start(opts Options) (*Server, error) {
 		CoverCacheDir: filepath.Join(absMediaDir, "covers"),
 	})
 	mux.Handle("/api/backups/restore-file", &rest.DatabaseRestoreHandler{Cfg: store})
+	mux.Handle("/api/extensions/export-pack", &rest.ExtensionPackExportHandler{
+		DB: conn, ExtensionsDir: cfg.SandboxExtDir, JarCacheDir: cfg.JarCacheDir,
+	})
+	mux.Handle("/api/extensions/import-pack", &rest.ExtensionPackImportHandler{
+		DB: conn, Q: q, ExtensionsDir: cfg.SandboxExtDir, Sy: syncer, Sc: supervised,
+	})
 	mux.Handle("/api/extensions/install-file", &rest.ExtensionUploadHandler{Sy: syncer, Sc: supervised})
 	mux.HandleFunc("/api/tracker/mal/callback", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
