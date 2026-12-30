@@ -979,3 +979,22 @@ O plano detalhado está em docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PL
 | Teste com biblioteca limpa | Usuário pretende executar com Manga Ball/X-Men e depois aumentar o volume | Aguardar evidência; backups preservados; nenhum reset de AppData ou alteração do Suwayomi |
 
 **Critério de aceite adicional:** a correção das páginas só será aceita se o caso de leitura anteriormente falho passar e os fluxos funcionais de busca, adição, ficha e capítulos permanecerem aprovados. A hipótese multilíngue continua limitada a extensões/casos que provem usar múltiplas variantes; não é diagnóstico geral nem autorização para migration/refatoração.
+
+
+
+## Estado após teste limpo — prioridades revistas (30/12/2026)
+
+| Área | Resultado observado pelo usuário | Estado / gate |
+|---|---|---|
+| Leitura de páginas | `This chapter has no pages` persiste em instalação limpa; mesma extensão/caso funciona no Suwayomi | **P0:** reproduzir e rastrear Source/MediaSource → chamada de páginas → URLs → obtenção de imagens; não refatorar extensões em geral |
+| Idioma das fontes | Idiomas aparecem corretamente na instalação limpa | Preservar comportamento; problema de proveniência em obras antigas importadas fica separado |
+| Add pela busca da source | `The source returned a different title. Nothing was added.`; falha com pasta e Saved All | P1: comparar identidade/título entre resultado clicado e payload do comando de adição |
+| Add pela ficha da obra | Adiciona em pasta, mas não oferece Saved All | P1: padronizar opções sem quebrar o caminho que já funciona |
+| Popular Right Now / preview | Add to folder funciona | Regressão positiva obrigatória |
+| Adição lenta (XComic) | Algumas operações levam ~10 s e bloqueiam a janela; Manga Ball foi rápido | P1/P2: liberar a UI durante operação, mostrar estado/resultado, evitar duplicação; separar latência da source |
+| Scroll da Biblioteca | ~30 obras sem reprodução do bug | Inconclusivo; ainda não equivale à biblioteca anterior de ~200 obras |
+| Migração Suwayomi | Ainda falta validar export/import completo e idiomas de todos os itens | Após P0: .mokuext/repositórios e depois .tachibk com comparação de obras, idiomas, capítulos e progresso |
+| Polimento do preview | Texto longo de metadados não tem reticências | Backlog; não implementar agora |
+| Seleção múltipla | Poderia acelerar teste de grande biblioteca | Backlog; não implementar agora |
+
+**Sequência obrigatória:** P0 páginas do capítulo → P1 adição pela busca/consistência Saved All → P1/P2 operação lenta sem bloquear UI → validação .mokuext/repositórios → importação integral do Suwayomi → recuperar funcionalidades antigas e só então novas melhorias.
