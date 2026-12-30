@@ -2425,3 +2425,12 @@ Este registro supersede o status anterior que dizia que o teste de biblioteca li
 - O teste de 30 obras não autoriza marcar scroll como resolvido; o teste equivalente a aproximadamente 200 obras continua pendente.
 - Nenhuma melhoria cosmética ou funcionalidade nova deve tomar prioridade antes de P0 e dos gates de migração definidos acima.
 
+
+
+## Evidência dos logs da sessão de 30/12/2026
+
+O JSON schemaVersion 3 registra 969 requisições e 18 falhas agregadas, mas as 18 correspondem exatamente aos cancelamentos de PopularManga (6 Manga Ball PT-BR, 7 Manga Ball EN, 3 XCOMIC EN, 2 XCOMIC); não são falhas de leitura. Chapters, Chapter e MediaSources têm zero falhas. O JSON contém 17 eventos seek e uma seleção de capítulo, mas não registra abertura do leitor, pedido/retorno de páginas nem falha de imagem. Portanto, ainda não há correlação que explique This chapter has no pages.
+
+O Backend Log confirma resolução de variante para Manga Ball PT-BR (extension 103, Source ID 35546023386335815) e XCOMIC PT-BR (extension 198, Source ID 1660243857802336382). Registra também uma transação titles.ForSources status=body_error às 08:06:23.524 sem causa/request ID, relevante mas insuficiente para explicar The source returned a different title. A operação AddMediaToFolder teve 67 sucessos, zero falhas, média ~778 ms e pico ~11,25 s. O FlareSolverr falhou ao iniciar Chrome e encerrou com exit status 1; isso pode afetar fontes que dependem de challenge solving, mas ainda não está correlacionado ao capítulo que falha. O trecho de backend termina às 08:07:28 e o JSON foi gerado às 08:13:55 local, deixando um intervalo final sem log backend.
+
+Próximo gate: telemetria sanitizada/correlacionada no caminho capítulo → resolver Pages → GetPageURLs → URLs → HTTP/decode de imagens, e telemetria da comparação de identidade/título na adição pela busca. Sem refatoração geral de extensões ou alteração de schema baseada apenas nesse snapshot. Detalhes completos em docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md.
