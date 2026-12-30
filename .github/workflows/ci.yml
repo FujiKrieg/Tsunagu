@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, work/windows-desktop]
+    branches: [main, work/windows-desktop, experiment/upstream-0.17]
     paths:
       - 'backend/**'
       - 'sandbox/**'
