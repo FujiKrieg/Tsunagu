@@ -165,3 +165,25 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - A mudança em `PageView.measureScroll()` alinha explicitamente a seleção da página ativa ao upstream 0.17; é uma hipótese técnica razoável para a divergência visual, não prova de que o rollback foi resolvido.
 - O port ainda é parcial. Os caminhos Single/Double, page panning, page turn e o ciclo integral de navegação/progresso upstream não foram substituídos. Tsunagu não recebeu alteração funcional.
 - Não foi gerado Setup nem feito teste manual Windows. O aceite visual e o comportamento próximo à transição automática de capítulo continuam pendentes.
+
+
+## Integração adicional do page panner upstream 0.17 (30/12/2026)
+
+**Arquivos e commits Moku nesta continuação**
+- `src/lib/components/media/manga/lib/pagePan.ts` adicionado do upstream v0.17.0: `f298fea07279b60789e307a9f878e106d9284c9a`.
+- `src/lib/components/media/manga/lib/pagePan.test.ts` adicionado do upstream v0.17.0: `252fce6836cd0aa822b3b3c409a4b2048a8c2745`.
+- `src/lib/components/media/manga/lib/pagePanner.svelte.ts` adicionado do upstream v0.17.0: `b8cc8d75a1de69445d6b23a362eddd044ca2b2a9`.
+- `src/lib/components/media/manga/lib/inspectGestures.ts` recebeu a geometria `inspectPanRange` do upstream e o clamp passou a respeitar a transformação/retângulo realmente desenhado: `fcc0d472e777a86ccc13f0a7b0474c205e6a18e2`.
+- `src/lib/components/media/manga/PageView.svelte` integra o panner, panReading/panVertical, entrada na página, wheel, scrollend e animação de glide; `restoreOffset` marca a chave capítulo/página para não sobrescrever o offset de retomada: `59a5e61cba1d95e15196a5f9869913c2c1a0655f` e `26bda676419dbed066b792e9fc28c7683fe4189d`.
+- `src/lib/components/media/manga/MangaReader.svelte` tenta pan antes de virar páginas, roteia o wheel que chega à borda e define o canto de entrada ao avançar/voltar: `f036ec2b68c0cc5e2bcd28715cab2ef4abb7d1cb`.
+
+**Comportamentos que precisam ser testados**
+- Single/Double com páginas maiores do que o viewport: pan horizontal/vertical antes da virada, scroll wheel no sentido correto, RTL e LTR, zoom e pinch.
+- Avanço e retorno de página: a página nova entra pela borda/canto apropriado; retomar uma página salva preserva o offset em vez de resetar.
+- Long Strip continua usando o renderer upstream adaptado, com seleção de slot alinhada ao algoritmo upstream 0.17 e sem a histerese anterior do fork.
+- Os testes unitários upstream `pagePan.test.ts` foram adicionados, mas ainda não foram validados pelo CI no HEAD final desta continuação.
+
+**CI / HEAD**
+- Após os commits de código, Moku Desktop Validation `52882212701` e Windows Rust Validation `52882212643` foram observados em execução no HEAD `26bda676419dbed066b792e9fc28c7683fe4189d`. Status final ainda pendente neste registro.
+- PR #2 continua draft e não mesclada. Não foi criado Setup nem efetuado teste manual no Windows.
+- Esta etapa não alterou código Tsunagu; a branch Tsunagu recebeu somente o espelho documental deste registro.
