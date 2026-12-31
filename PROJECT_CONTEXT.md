@@ -5833,3 +5833,10 @@ Foi criada a branch Moku `integration/upstream-017-reader-port-20261230` a parti
 **Portes implementados na branch isolada até o momento:** LongstripViewer baseado no renderer upstream e com identidade estável de página por capítulo/índice local; remoção da restauração automática de âncora disparada a cada carregamento de imagem; seleção da página ativa por busca binária/centro mais próximo como upstream; placeholder PanelSkeleton; page panner upstream para páginas maiores que a viewport, com geometria de pan, wheel, RTL/LTR, entrada no canto adequado e preservação do offset de retomada. Foram mantidas proteções/integrações do fork como retries/cache, load window limitada, normalizePageSize opcional, source identity/error panel e epoch de seek.
 
 **Estado:** port parcial e ainda em validação. Não há Setup nem teste visual Windows deste port. Nenhuma causa do rollback está confirmada nem o problema declarado corrigido. Exigir CI no HEAD final e aceite manual Long Strip perto da transição de capítulo, scroll reverso/auto-append, seek, retomada, Single/Double e pan/zoom. Não tocar no backend Tsunagu funcional enquanto os contratos de páginas não indicarem necessidade.
+
+
+### Addendum — page panner upstream e primeira falha de CI (30/12/2026)
+
+A branch experimental também contém o page panner do upstream 0.17 integrado em PageView/MangaReader: páginas excedentes podem ser deslocadas antes de virar; wheel pode avançar/voltar ao chegar à borda; geometria de pan respeita o transform desenhado, RTL/LTR e a posição inicial/retomada. Os testes upstream `pagePan.test.ts` foram copiados para o fork.
+
+O primeiro CI dessa integração detectou duas declarações `clampInspectPan` idênticas em `inspectGestures.ts`; a duplicação foi removida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. A validação deve ser repetida no HEAD atual; não tratar o erro como aceitação nem afirmar que o leitor está pronto. O Tsunagu não recebeu alterações funcionais.
