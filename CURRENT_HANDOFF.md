@@ -2633,3 +2633,43 @@ O Setup foi compilado com target x86_64-pc-windows-msvc, nome Moku Test, identif
 Próximo passo obrigatório: instalar o candidato Moku Test e executar aceite manual do leitor. Validar Long Strip com 4+ capítulos, append automático, fim/transição, scroll para trás, trim, progresso/retomada e Single/Double com pan/zoom/wheel/RTL/LTR. A regra permanece: capítulo novo começa na página 1; reabrir o mesmo capítulo retoma o progresso.
 
 O Setup estar gerado e o CI estar verde não prova que o rollback foi corrigido. Não mesclar PR #2, não alterar work/windows-desktop e não tratar o aceite manual como concluído antes do teste do usuário.
+
+
+## Retificação de prioridade após teste do Moku Test 0.17.1 — 31/12/2026
+
+### Decisão explícita do usuário — ordem obrigatória
+
+O usuário testou o Setup **Moku Test 0.17.1** e reportou que o leitor ainda apresenta os problemas anteriores e que o retorno/repetição de páginas no Long Strip está mais frequente. Também reportou que a barra inferior de progresso/página fica parcialmente cortada quando a janela não está maximizada, aparecendo inteira somente em tela cheia.
+
+A ordem solicitada e autorizada a partir de 31/12/2026 é:
+
+1. **Primeiro:** recuperar e integrar corretamente o leitor do Moku upstream 0.17 no fork, corrigir o retorno/repetição do Long Strip e fazer a barra inferior respeitar o tamanho da janela.
+2. **Depois:** voltar às funcionalidades de extensões aprovadas no teste do Moku upstream 0.17, conforme a lista canônica em `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`.
+3. A etapa de extensões só começa depois que o leitor passar os gates de código/CI e a validação funcional no Windows. Não fazer merge da PR/branch experimental sem aprovação explícita.
+
+Esta decisão **substitui a ordem extension-first registrada em 29/12/2026**. Não significa autorização para merge amplo do upstream, mexer em `main`, alterar dados locais, backups ou extensões de terceiros. Pesquisa Global continua fora do escopo aprovado.
+
+### Evidência do teste 0.17.1
+
+- O usuário relata que o Long Strip continua mostrando páginas anteriores/rollback e que o sintoma piorou.
+- A barra de progresso/página no rodapé não se adapta corretamente à janela não maximizada.
+- Não foi fornecido log da sessão, gravação ou reprodução passo a passo nesta mensagem; a frequência exata e a causa raiz ainda precisam ser rastreadas.
+- O build 0.17.1 passou CI e gerou Setup, mas isso não satisfaz aceite visual/funcional.
+
+### Diagnóstico do código e correção experimental iniciada
+
+- Moku base branch `work/windows-desktop`: exact SHA `986db9536f0320a7607a74112d44a56511a82cec`.
+- Moku branch experimental antes da correção: `integration/upstream-017-reader-port-20261230` SHA `3d24b1db2e5f91545a83916d8ff5d0bb0392ccb0`.
+- Tsunagu branch experimental antes da atualização documental: `integration/upstream-017-reader-port-20261230` SHA `df7f75bb86ed5965e2c0fcbaac77fe514e22b1d7`.
+- Moku upstream 0.17.0: SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- Revisão do LongstripViewer identificou que a 0.17.1 deixou `captureAnchor()`/`restoreAnchor()` vazias e passou a inserir imagens sem decodificar previamente a proporção real. A build anterior do fork pré-decodificava e preservava a página sob a linha de leitura. Essa diferença é uma hipótese forte para deslocamento visual por reflow, não uma causa raiz já provada.
+- A `ReaderProgressBar.svelte` mantinha largura baseada em `100vw`; não havia adaptação específica ao contêiner do leitor/janela.
+
+Correção experimental commitada no Moku: `7932af56fbad07a370e79477aaa4c6a40bc74ce7` (Long Strip: pré-decode e âncora da página ativa; mesma regra de seleção de página em PageView e âncora; cancelamento da restauração em navegação manual; barra inferior limitada à largura real do contêiner). PR #2 permanece draft e não mesclada.
+
+### Gates e próximo passo
+
+- Moku Desktop Validation run `52920742286`: queued no commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`.
+- Moku Windows Rust Validation run `52920742289`: queued no mesmo commit.
+- Nenhum Setup novo foi gerado. Não reutilizar a versão 0.17.1; seguir `docs/BUILD_VERSIONING_POLICY.md` apenas depois de CI e aceitação.
+- Após CI: revisar logs/diff, corrigir eventuais falhas e validar manualmente Long Strip por 4+ capítulos, append automático, scroll para trás, trim, troca de capítulo, retomada, e barra inferior em janela redimensionada/não maximizada. Só então iniciar a fase de extensões.

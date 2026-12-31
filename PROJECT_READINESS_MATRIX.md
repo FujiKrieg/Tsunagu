@@ -1173,3 +1173,30 @@ A revisão preserva o índice de Long Strip ao anexar capítulos e faz reset som
 Setup: Moku-Test_0.17.1_x64-setup.exe, 125.082.370 bytes, SHA-256 9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831. Artefato com exatamente três arquivos: Setup, checksum e manifesto. O build usa identificador de aplicação separado io.github.MokuProject.Moku.Test e hooks de instalador de teste vazios.
 
 Próximo gate: teste no Windows de Long Strip atravessando 4+ capítulos, append/transições, scroll para trás, trim, progresso/retomada e Single/Double com pan/zoom/wheel/RTL/LTR. Preservar a regra aprovada: capítulo diferente inicia na página 1; reabrir o mesmo capítulo retoma o progresso.
+
+
+## Retificação de prioridade e prontidão — teste real Moku Test 0.17.1 (31/12/2026)
+
+A aceitação manual do Setup 0.17.1 foi **reprovada pelo usuário**: o Long Strip ainda apresenta rollback/repetição de páginas (relatado como mais frequente), os problemas anteriores do leitor persistem e a barra inferior de progresso/página fica cortada em janela não maximizada. CI verde e artefato válido não substituem o aceite funcional.
+
+| Área | Estado após o relato de 31/12 | Próximo gate / critério objetivo |
+|---|---|---|
+| Leitor Long Strip / rollback | **P0 — aberto.** Correção experimental commitada em Moku `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: pré-decode das imagens, âncora da página sob a read-line, seleção de página compartilhada entre PageView/âncora, cancelamento em navegação manual. Causa raiz ainda não provada. | CI no SHA exato; depois teste Windows com 4+ capítulos, late image loads, auto-append, scroll para trás, trim, transição e retomada, sem retrocesso/repetição. |
+| Barra inferior de progresso/página | **P1 — aberto até validação.** CSS alterado para respeitar os limites do contêiner do leitor, não `100vw`. | CI; redimensionar janela normalizada/maximizada e verificar todos os controles/indicador sem clipping horizontal ou vertical. |
+| Reader Single/Double, pan/zoom e navegação | Port parcial permanece; sem aceite visual do usuário nesta branch. | Validar navegação, capítulo inicia na página 1, retomada do mesmo capítulo, pan/zoom/wheel/RTL/LTR e atalhos. |
+| Extensões conforme aceite upstream 0.17 | Não iniciada nesta etapa; requisitos preservados em `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. | Só iniciar após todos os gates do leitor passarem e aceite funcional Windows. Implementar por requisito, sem merge amplo; Global Search fora do escopo. |
+| Setup 0.17.1 | Gerado e testado pelo usuário, mas **não aceito funcionalmente**. | Não gerar outro Setup até novo CI completo e validação do candidato. Versão nova exclusiva conforme `docs/BUILD_VERSIONING_POLICY.md`. |
+
+### Ordem aprovada em 31/12/2026
+
+1. Leitor upstream Moku 0.17: corrigir rollback/repetição e responsividade da barra; concluir testes/aceite Windows.
+2. Depois, trabalhar o conjunto de extensões aprovado pelo usuário no teste original Moku 0.17.
+3. Não promover nem mesclar PR #2 sem autorização explícita.
+
+Esta ordem supersede a prioridade extension-first registrada em 29/12/2026.
+
+### CI inicial da correção de leitor
+
+- Moku Desktop Validation run `52920742286`: queued no SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`.
+- Moku Windows Rust Validation run `52920742289`: queued no mesmo SHA.
+- Nenhum teste local, validação visual, novo Setup ou aceite funcional ocorreu nesta etapa documental.

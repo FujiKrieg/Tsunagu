@@ -5891,3 +5891,29 @@ O build usa x86_64-pc-windows-msvc, produto Moku Test, identificador io.github.M
 Gate ainda aberto: aceite visual e funcional no Windows do usuário. Nenhuma afirmação de rollback corrigido até testar Long Strip de 4+ capítulos, transições e append, scroll reverso, trim, progresso/retomada e modos Single/Double com pan, zoom, wheel e RTL/LTR. Capítulo diferente continua começando na página 1; reabrir o mesmo capítulo continua retomando a posição.
 
 PR #2 continua draft, aberta e não mesclada. Não tocar na branch estável nem em upstream.
+
+
+## 31/12/2026 — Contrato do leitor e prioridade após rejeição funcional do Setup 0.17.1
+
+O usuário testou Moku Test 0.17.1 e reportou: (a) rollback/repetição de páginas no Long Strip, mais frequente; (b) problemas anteriores do leitor ainda presentes; (c) barra inferior de progresso/página cortada em janela não maximizada. A build não foi aceita funcionalmente, apesar do CI/Setup verdes. Não inferir causa raiz sem logs/reprodução.
+
+### Contrato funcional obrigatório do leitor
+
+- Ao entrar em um capítulo diferente (avançar, voltar, seletor ou auto-append), iniciar visualmente na página 1 do novo capítulo.
+- Ao reabrir o mesmo capítulo, preservar o progresso salvo e retomá-lo corretamente.
+- Long Strip deve manter a sequência monotônica: páginas do capítulo atual, depois página 1 do próximo capítulo e páginas seguintes; não pode reapresentar páginas antigas nem permitir callbacks/carregamentos obsoletos mudarem o capítulo atual.
+- A seleção de página usada para indicador/progresso/capítulo deve ser a mesma usada para preservar a posição visual durante mudanças de layout.
+- Restaurações automáticas causadas por carregamento/decodificação de imagem nunca podem sobrepor rolagem manual, busca explícita ou troca de capítulo.
+- Barra inferior deve ajustar-se à largura efetiva do contêiner/janela do leitor, sem corte quando a janela não está maximizada.
+
+### Diagnóstico técnico confirmado no código 0.17.1
+
+Em `src/lib/components/media/manga/viewer/LongstripViewer.svelte`, os hooks `captureAnchor()` e `restoreAnchor()` estavam vazios. O carregamento inseria a imagem resolvida sem pré-decode de dimensões, e a proporção real só era aplicada em `onload`. O código anterior do fork fazia `Image.decode()`, reservava a proporção antes da inserção e preservava a página na linha de leitura. Isso pode causar reflow que muda qual página cruza a linha de leitura; é hipótese técnica forte, ainda sujeita a teste integrado.
+
+Em `ReaderProgressBar.svelte`, a barra de rodapé calculava largura por `100vw`; agora usa limites de largura do contêiner transformado/contêinerizado, com margens laterais e máximo de 1320px.
+
+A correção experimental está no Moku SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`, branch `integration/upstream-017-reader-port-20261230`. CI estava queued no registro inicial; não declarar correção funcional sem resultado dos checks e teste visual no Windows.
+
+### Ordem de trabalho aprovada em 31/12/2026
+
+Primeiro recuperar o leitor upstream Moku 0.17 e fechar rollback + responsividade da barra inferior. Somente após aceite funcional do leitor, implementar os recursos de extensões aprovados no documento `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Essa ordem substitui a prioridade extension-first antiga. Pesquisa Global continua não aprovada; não fazer merge amplo nem tocar em main/upstream/PR estável/dados/backup/extensões de terceiros.

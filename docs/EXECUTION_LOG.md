@@ -314,3 +314,63 @@ A inspeção estática do envelope NSIS mostra PE32/i386 (launcher). O workflow 
 
 Aceite ainda pendente:
 O Setup existir e a CI estar verde não prova que a regressão de retorno/repetição de páginas foi resolvida. Próximo passo é o teste manual do usuário: Long Strip com 4+ capítulos, auto-append, fim/transição, scroll para trás, trim, progresso e retomada; Single/Double com página maior que viewport, pan/zoom/wheel, RTL/LTR, seek e retomada. A regra aprovada permanece: capítulo diferente começa na página 1; reabrir o mesmo capítulo retoma a posição. Não mesclar PR #2 antes do aceite.
+
+
+## Rejeição funcional do Moku Test 0.17.1 e correção inicial do leitor — 31/12/2026
+
+### Solicitação, decisão e baseline
+
+- Solicitação do usuário: corrigir primeiro o leitor Moku upstream 0.17 integrado ao fork, pois o Setup 0.17.1 mantém/piorou o retorno de páginas no Long Strip e a barra inferior fica cortada em janela não maximizada; só depois avançar para os recursos de extensões aceitos no teste do upstream 0.17.
+- Decisão explícita: prioridade reader-first substitui a prioridade extension-first de 29/12/2026; não fazer merge amplo, não atualizar `main`, upstream, branches estáveis, PRs ou dados locais; PR experimental permanece draft e sem merge. Pesquisa Global segue fora do escopo aprovado.
+- Repositórios: `mYagoSec/Moku` e `mYagoSec/Tsunagu`.
+- Branch de trabalho isolada: `integration/upstream-017-reader-port-20261230`.
+- Moku HEAD inicial deste bloco: `3d24b1db2e5f91545a83916d8ff5d0bb0392ccb0`; Moku base estável então registrada: `work/windows-desktop` `986db9536f0320a7607a74112d44a56511a82cec`.
+- Tsunagu HEAD inicial: `df7f75bb86ed5965e2c0fcbaac77fe514e22b1d7`; não houve alteração funcional do backend nesta atividade.
+- Upstream Moku 0.17.0 consultado no SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- PR Moku #2: aberta, draft, base `work/windows-desktop`, sem merge.
+
+### Documentação consultada
+
+- `DOCUMENTATION_INDEX.md` do Moku, blob `9dca5f6ebe8fb6a62692860a75bce29dd7e32f55`; índice canônico do conjunto Moku/Tsunagu. Não existe índice paralelo no Tsunagu e não foi criado.
+- Handoffs/contexto/matriz/feedback/ADR-0001 em ambos os forks; READMEs do Moku e Tsunagu e CONTRIBUTING do Moku.
+- Auditorias Moku: `docs/audits/1 SUWAYOMI_FULL_ARCHITECTURE_AUDIT.md` blob `153d76c752d054679eaf2c87f8aadd8215dc04d4`; `docs/audits/2 MOKU_TSUNAGU_FULL_ARCHITECTURE_AUDIT.md` blob `165208d0266d8a92ba1d1f71f545b17802274213`; `docs/audits/3 SUWAYOMI_MOKU_TSUNAGU_CORRELATION.md` blob `23e80a8a54b045b0fe17d03de18957c10bfa8ce5`.
+- Também consultados: `docs/MOKU_TEST_DIAGNOSTICS_2026-12-30.md`, `docs/EXTENSION_PORTABILITY_AND_MULTILINGUAL_SOURCE_PLAN_2026-12-30.md`, `docs/READER_NAVIGATION_REGRESSION_2026-12-30.md` blob `d92786bd6eb603bc49a3b52125a7eb4fb43cb7c4`, `docs/READER_RELIABILITY_CONTINUITY_2026-12-29.md`, `docs/BUILD_VERSIONING_POLICY.md`, `docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md` blob `d488680a5b8d1524cf8dfd2bb2cc004886d38813` e `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md` blob `0745e2ee3d393c718412728becf543ee6bf6f236`.
+- Estado compartilhado antes da atualização: `CURRENT_HANDOFF.md`, `PROJECT_CONTEXT.md`, `PROJECT_READINESS_MATRIX.md`, `USER_FEEDBACK_AND_REMEDIATION_PLAN.md`, `docs/EXECUTION_LOG.md`, `docs/READER_NAVIGATION_REGRESSION_2026-12-30.md` e documentos de aceitação/revisão foram comparados entre os forks. As cópias de continuidade compartilhadas citadas foram idênticas. ADR-0001 mantém divergência histórica entre cópias e não foi alterado porque esta tarefa não toma nova decisão sobre identidade de extensões.
+
+### Verificação do Setup 0.17.1 reprovado funcionalmente
+
+- Moku Desktop Validation run `52897316109`, SHA `0aea6bb254629ce4c2cdee75e861f5921fa2deaa`: success; 618 testes passaram.
+- Windows Rust Validation run `52897316069`: success.
+- Tsunagu CI run `52856369118`, SHA `296015172b9d55404c51c20244ed03c43e743aa2`: success.
+- Windows Test Installer run `52897308471`, artifact `18303002278`: Setup `Moku-Test_0.17.1_x64-setup.exe`, 125.082.370 bytes, SHA-256 `9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831`.
+- O usuário testou este Setup e reprovou a aceitação funcional: rollback/repetição de páginas continua e foi percebido com mais frequência; barra inferior é cortada com janela não maximizada. CI/build/artefato válido não constituem aceite do leitor.
+
+### Investigação e evidências no código
+
+- Comparado o leitor do Moku upstream SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b` com o Moku fork na branch experimental SHA `3d24b1db2e5f91545a83916d8ff5d0bb0392ccb0` e a base `work/windows-desktop` SHA `986db9536f0320a7607a74112d44a56511a82cec`.
+- `src/lib/components/media/manga/viewer/LongstripViewer.svelte`: na build 0.17.1, `captureAnchor()`, `restoreAnchor()` e `cancelPendingAnchorRestore()` eram no-op. `loadPage` inseria a imagem após resolver URL, sem decode prévio das dimensões; a proporção real era atualizada no `onload`. A base anterior do fork executava `Image.decode()`, reservava a proporção real antes de inserir a imagem e preservava a página sob a read-line.
+- `src/lib/components/media/manga/PageView.svelte`: o índice ativo usava regra inline de lower-bound/nearest-center. Reutilizar exatamente a mesma regra para selecionar a âncora evita preservar uma página diferente daquela que controla o progresso.
+- `src/lib/components/media/manga/ReaderProgressBar.svelte`: a barra inferior usava `width: min(1320px, calc(100vw - var(--sp-8)))`; a raiz do leitor pode estabelecer containing block por transform, portanto a largura global do viewport não representa necessariamente a janela/contêiner efetivo.
+- Hipótese, não conclusão: a alteração tardia de altura das páginas pode mover a página que cruza a linha de leitura e produzir saltos/retorno visual. Só teste integrado e reprodução real podem confirmar causalidade.
+
+### Alterações funcionais no Moku
+
+Commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7` — [Fix: Restore Long Strip Layout Anchoring and Responsive Progress Bar](https://github.com/mYagoSec/Moku/commit/7932af56fbad07a370e79477aaa4c6a40bc74ce7). Atualização da branch realizada como fast-forward com expected parent SHA `3d24b1db2e5f91545a83916d8ff5d0bb0392ccb0`; não foi usado force.
+
+Arquivos:
+- `src/lib/components/media/manga/viewer/LongstripViewer.svelte`: restaura pré-decode das imagens e aplica a proporção antes de mostrar; reintroduz `ScrollAnchorCoordinator`/captura/restauração pela página sob read-line; usa a mesma regra sem histerese do PageView; cancela âncora pendente em navegação/scroll manual, troca de capítulo e cleanup; mantém keys estáveis `chapterId + localIndex`, janela limitada, retries e guards da integração.
+- `src/lib/components/media/manga/PageView.svelte`: usa `findReadLineSlotIndex` para compartilhar exatamente a regra de página ativa com a âncora.
+- `src/lib/components/media/manga/ReaderProgressBar.svelte`: barra inferior passa a limitar left/right ao containing block/contêiner do leitor, com margens e máximo 1320px, eliminando o cálculo baseado em `100vw`.
+
+GitHub API operações executadas sem shell local: criar blobs, criar tree baseado no tree `0f9b31c35c50bb914438e0da482063807ca9b34c`, criar commit com parent `3d24b1db2e5f91545a83916d8ff5d0bb0392ccb0` e atualizar somente a branch experimental com expected SHA. Tree do commit `07646f647e476bd68c906388add65a48fb1a8fe3`. Blobs funcionais: LongstripViewer `6e417da124ec5b5edfb4ea3a9a18ee996d35dd69`; PageView `036e288f5e7f482d047b5654febbb37bb2093541`; ReaderProgressBar `4cd5a60b0051531e28ad57db4670a4094c8e08b8`.
+
+### Testes, CI e limitações
+
+- Validação estrutural dos três blobs recém-criados pelo GitHub: confirmou remoção dos stubs no-op, presença de pré-decode, captura/restauração de âncora, cancelamento em scroll manual, função compartilhada de seleção e ausência do cálculo de largura `100vw` na barra inferior.
+- Moku Desktop Validation run `52920742286`: queued no commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7` no momento desta entrada.
+- Moku Windows Rust Validation run `52920742289`: queued no mesmo SHA.
+- Testes locais `pnpm check`, `pnpm test`, build frontend/Tauri: não executados nesta sessão; nenhum checkout local disponível nesta execução.
+- Teste visual Windows, sessão de 4+ capítulos, auto-append, scroll reverso, trim, troca de capítulo, retomada e redimensionamento de janela: pendentes.
+- Nenhum Setup novo foi produzido, nenhum artefato novo foi publicado e nenhum dado/backup local, banco, extensão de terceiros, `main`, upstream, branch estável ou PR foi modificado/mesclado.
+- Tsunagu recebeu apenas a cópia documental compartilhada; não houve commit de código no backend.
+- Próxima ação: aguardar/consultar os dois runs no SHA exato; corrigir eventuais falhas; depois executar os testes visuais/funcionais Windows antes de declarar resolução e antes de iniciar o port das melhorias de extensões.

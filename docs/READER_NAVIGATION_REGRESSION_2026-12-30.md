@@ -85,3 +85,37 @@ O Backend Log disponível cobre aproximadamente 07:55:31–08:18:25 local. Ele c
 ## 8. Escopo desta atualização
 
 Somente documentação e registro de requisitos. Nenhum código funcional, schema, banco de dados ou progresso de leitura foi alterado nesta etapa.
+
+
+## Reteste do Setup 0.17.1 e correção experimental do layout anchoring — 31/12/2026
+
+### Nova evidência manual
+
+O usuário testou Moku Test 0.17.1 e confirmou que o Long Strip ainda retrocede/reapresenta páginas; relatou que ocorre com mais frequência que antes. Também confirmou que a barra inferior de progresso/página fica incompleta quando a janela não está maximizada. O teste reprova o aceite funcional do candidato 0.17.1, apesar de CI/build bem-sucedidos. Nenhum JSON/log novo, vídeo ou sequência exata de reprodução foi fornecido nesta mensagem.
+
+### Diff que motivou a correção experimental
+
+No Moku 0.17.1, `LongstripViewer.svelte` deixava os hooks de âncora como funções vazias e mostrava a imagem logo após resolver sua URL, atualizando a proporção real apenas em `onload`. A base anterior do fork executava decode antes de inserir e preservava a posição da página sob a read-line. Um reflow tardio poderia deslocar a página ativa e provocar salto aparente, mas esta hipótese ainda precisa de validação com a sessão real.
+
+### Correção inicial na branch isolada
+
+Moku commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
+- pré-decode da imagem e aplicação de sua proporção real antes de substituir o placeholder;
+- restauração de âncora pela página selecionada com a mesma regra usada para progresso/capítulo no PageView;
+- cancelamento de correções pendentes após scroll/navegação manual, mudança de capítulo e destruição do componente;
+- barra inferior do ReaderProgressBar limitada ao contêiner real do leitor, não ao `100vw`.
+
+Esta é uma correção experimental inicial, não uma declaração de que o rollback está resolvido. A ordem aprovada pelo usuário é leitor primeiro, extensões depois.
+
+### Critérios ainda pendentes
+
+Executar no Windows, com mais de quatro capítulos em Long Strip:
+1. deixar imagens distantes/adjacentes terminarem de decodificar fora de ordem;
+2. avançar automaticamente até o capítulo seguinte, observando que a sequência não volta a páginas anteriores;
+3. rolar para trás e para frente, parar e inverter a rolagem durante carregamentos;
+4. atravessar trim/remoção de capítulos antigos e conferir a página atual;
+5. trocar manualmente de capítulo e confirmar página 1; reabrir o mesmo capítulo e confirmar retomada salva;
+6. repetir com mais de uma obra/fonte.
+7. redimensionar a janela, maximizar/restaurar, e confirmar barra inferior inteira sem cortes.
+
+CI no SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: Desktop run `52920742286` e Windows Rust run `52920742289` estavam queued no registro inicial. Sem Setup novo e sem aceite manual nesta etapa.

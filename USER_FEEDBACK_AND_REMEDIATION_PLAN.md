@@ -3483,3 +3483,39 @@ Não aprovado/incerto:
 - Não copiar o restante do release sem evidência e aprovação.
 
 Critério essencial: estudar como o upstream mantém a identidade e a associação independente por variante na Biblioteca, em vez de assumir uma correção apenas visual. A mesma identidade deve alcançar capítulos alternativos, seleção de fonte, leitor e progresso. Nenhuma implementação funcional decorre automaticamente deste feedback.
+
+
+## Feedback e decisão do usuário — Moku Test 0.17.1 (31/12/2026)
+
+### Relato manual
+
+O usuário testou o Setup Moku Test 0.17.1 e reportou que:
+- o rollback/retorno e repetição de páginas no leitor continua acontecendo e agora aparece com mais frequência;
+- os problemas anteriores do leitor permanecem;
+- a barra inferior que indica a página/progresso não se ajusta à janela quando ela não está maximizada, ficando cortada; só aparece inteira em tela cheia.
+
+O resultado é rejeição funcional da 0.17.1. O sucesso do CI, build e SHA-256 do Setup documenta somente a integridade do artefato, não a correção do leitor. Não há log de sessão, vídeo ou sequência de reprodução novo anexado a este relato; não inventar uma causa ou frequência numérica.
+
+### Decisão explícita e ordem de correção
+
+Em 31/12/2026, o usuário pediu:
+1. integrar/corrigir primeiro o leitor do Moku original 0.17 no fork, em vez de continuar remendando funcionalidades isoladas sem resolver o leitor;
+2. corrigir o rollback/repetição e a barra inferior que não cabe na janela;
+3. somente depois avançar para as funcionalidades de extensões que o usuário aprovou ao testar o Moku upstream 0.17, usando `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md` como fonte de verdade;
+4. apresentar a lista de requisitos para confirmar alinhamento; Pesquisa Global continua não aprovada e não se autoriza merge indiscriminado do upstream.
+
+Esta ordem substitui explicitamente a prioridade extension-first anterior, sem autorizar mudanças em `main`, upstream, PR estável, bancos/backups/dados locais ou extensões de terceiros.
+
+### Investigação e hipótese técnica do rollback
+
+No código da 0.17.1, `LongstripViewer.svelte` tinha `captureAnchor()`, `restoreAnchor()` e `cancelPendingAnchorRestore()` vazias. O carregamento resolvia a URL e inseria a imagem sem aguardar o decode das dimensões; a proporção real só era aplicada em `onload`. Na base do fork anterior ao port parcial, a imagem era pré-decodificada e a proporção reservada antes de renderizar; uma âncora na página da linha de leitura era preservada durante mudanças de layout.
+
+Essa diferença pode fazer páginas mudarem de altura depois de inseridas e deslocar a posição visual/progresso. É hipótese forte derivada do diff, não causa raiz provada. A correção experimental de 31/12 restaura pré-decode/âncora com cancelamento ao receber navegação manual, e usa a mesma regra de seleção de página do PageView para escolher a âncora. A confirmação depende de CI e teste real Windows.
+
+### Barra inferior
+
+A barra de `ReaderProgressBar.svelte` usava largura calculada com `100vw`, sem referência explícita ao contêiner real do leitor. A correção experimental passa a limitar esquerda/direita e largura ao contêiner transformado/contêinerizado, com máximo de 1320px. A validação visual em diferentes tamanhos de janela segue pendente.
+
+### Estado e gates
+
+Moku commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`, branch `integration/upstream-017-reader-port-20261230`. Moku Desktop Validation run `52920742286` e Windows Rust Validation `52920742289` estavam queued no SHA exato no início da atualização. Sem Setup novo e sem aceite manual nesta etapa.

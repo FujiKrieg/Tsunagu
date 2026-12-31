@@ -132,3 +132,23 @@ Ponto arquitetural que muda a prioridade: o usuário confirmou que a mesma obra,
 Outros comportamentos aprovados: filtro Language (ALL e idioma específico), menu de contexto por botão direito, descoberta de extensões instaladas com obras, versões alternativas de capítulos agrupadas/expansíveis, progresso por obra/capítulo, Biblioteca com capas rápidas e melhor ambiência/descrição e Popular Right Now mais rápido. O usuário também quer rótulos explícitos de origem/idioma na ficha e em cada versão de capítulo, EN de primeira classe, preferências globais ordenadas e capa cacheada visível imediatamente na ficha.
 
 Limites: Pesquisa Global do upstream não foi aprovada; navegação de página e Long Strip não foram aceitos como resolvidos. O usuário não autorizou merge completo ou cópia indiscriminada do upstream. Esta nova evidência não altera as branches experimentais antigas nem promove o experimento upstream-0.17. Nenhum código funcional foi alterado nesta etapa.
+
+
+## Rejeição funcional do candidato 0.17.1 e correção inicial do leitor (31/12/2026)
+
+O usuário testou o Setup Moku Test 0.17.1 e reprovou sua aceitação funcional: o Long Strip ainda mostra rollback/repetição de páginas e o problema foi percebido como mais frequente; a barra inferior de progresso/página fica cortada quando a janela não está maximizada. O resultado de CI não elimina esta reprovação. Não há log/vídeo da sessão nova e a causa raiz permanece não comprovada.
+
+### Correção experimental posterior
+
+Moku commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7` no branch `integration/upstream-017-reader-port-20261230`:
+- restaura pré-decode de imagens antes de substituir placeholders;
+- restaura captura/restauração de âncora visual com `ScrollAnchorCoordinator`;
+- compartilha com PageView a mesma regra de seleção da página sob read-line;
+- cancela a correção de scroll pendente quando o usuário assume controle ou o capítulo muda;
+- adapta largura/limites da barra inferior ao contêiner efetivo do leitor, não a `100vw`.
+
+A análise confirmou que a integração 0.17.1 havia deixado os hooks de âncora como no-op; o reflow tardio é hipótese forte, mas o commit aguarda CI e teste visual/funcional no Windows. Moku Desktop Validation run `52920742286` e Windows Rust Validation run `52920742289` estavam queued no SHA exato. Nenhum Setup novo foi gerado.
+
+### Mudança de prioridade aprovada
+
+A partir de 31/12/2026, fechar a integração e validação do leitor upstream 0.17 vem antes do port das melhorias de extensões. Após aceite funcional do leitor, avançar nos itens de `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Pesquisa Global não aprovada; não fazer merge amplo nem mesclar PR #2 sem autorização.
