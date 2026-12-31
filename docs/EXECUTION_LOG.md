@@ -382,3 +382,13 @@ GitHub API operações executadas sem shell local: criar blobs, criar tree basea
 - Windows Rust Validation run `52920742289`, mesmo commit: workflow success. Job `Windows Tauri library tests` (`163839942518`) terminou `13 passed; 0 failed`.
 - Os workflows foram consultados novamente após o estado queued inicial; ambos agora estão `completed/success`.
 - Não foi executado teste visual/funcional do aplicativo no Windows do usuário. Não foram testados Long Strip 4+ capítulos, late image decode em sessão real, auto-append, retorno manual, trim, retomada, nem layout da barra em janela redimensionada. Nenhum Setup novo foi gerado. Portanto, o patch passou CI, mas o bug ainda não pode ser declarado corrigido.
+
+
+## Commits de sincronização documental e conferência das cópias — 31/12/2026
+
+- Moku documentação inicial: commit `9f2600a3ee5f0c04083bcf7182010ece66e6e6a2` (fast-forward de parent `7932af56fbad07a370e79477aaa4c6a40bc74ce7`), atualizou `CURRENT_HANDOFF.md`, `PROJECT_CONTEXT.md`, `PROJECT_READINESS_MATRIX.md`, `USER_FEEDBACK_AND_REMEDIATION_PLAN.md`, `docs/EXECUTION_LOG.md`, `docs/READER_NAVIGATION_REGRESSION_2026-12-30.md`, `docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md` e o índice canônico `DOCUMENTATION_INDEX.md`.
+- Tsunagu espelho documental: commit `6caa7b2cb904b76624ce5822e2e0577b55f84ac1` (parent `df7f75bb86ed5965e2c0fcbaac77fe514e22b1d7`), atualizou as sete cópias compartilhadas; sem alterações funcionais do backend.
+- Após confirmação dos workflows, Moku commit `f8e15dd8fe298ddf7d66367cfad8633536526f3b` e Tsunagu commit `2dd59f6134964c09816eb33866452d093edec078` registraram o resultado 618/618 frontend e 13/13 Rust nos documentos compartilhados. Ambos foram fast-forward com expected parent SHA.
+- Comparação pós-commit dos blobs confirmou igualdade byte a byte entre os forks para `CURRENT_HANDOFF.md`, `PROJECT_CONTEXT.md`, `PROJECT_READINESS_MATRIX.md`, `USER_FEEDBACK_AND_REMEDIATION_PLAN.md`, `docs/EXECUTION_LOG.md`, `docs/READER_NAVIGATION_REGRESSION_2026-12-30.md`, `docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md` e `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`.
+- `DOCUMENTATION_INDEX.md` permanece somente no Moku como índice canônico único; atualizado no commit `9f2600a3ee5f0c04083bcf7182010ece66e6e6a2`. Não houve criação/remoção/renomeação de Markdown; contagens catalogadas mantidas.
+- ADR-0001 tem divergência histórica entre Moku e Tsunagu (os snapshots não são cópias byte a byte idênticas). Não foi reescrito nesta etapa de leitor, pois nenhuma decisão sobre identidade/migração de extensões foi tomada; o index já identifica a diferença para revisão quando esse assunto voltar a ser trabalhado.
