@@ -1139,3 +1139,18 @@ A regra de negócio do usuário — cada capítulo diferente começa na página 
 | CI intermediário | Desktop 52883405741 success antes do ProgressSaver; Desktop 52883718957 falhou só no mock e foi corrigido; Windows runs intermediários cancelados | Revalidar SHA atual 760da68fcb9f949cce0260034e95dc3fdd42d42f |
 
 Não houve Setup nem aceite manual. A regra de iniciar capítulo novo na página 1 continua obrigatória.
+
+
+### Gate de validação consolidada — leitor upstream 0.17 (30/12/2026)
+
+| Check | Resultado no código SHA 690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d | Estado |
+|---|---|---|
+| Svelte / TypeScript | Success | <badge color="success">Passou</badge> |
+| Interface translations | Success | <badge color="success">Passou</badge> |
+| Unit tests | 618 pass / 0 fail | <badge color="success">Passou</badge> |
+| Production frontend build | Success | <badge color="success">Passou</badge> |
+| Windows Rust unit tests | Step success; workflow cleanup ainda pendente na última consulta | Confirmar fechamento do run |
+| Manual reader acceptance | Não realizado | Pendente |
+| Setup Windows | Não gerado | Bloqueado até aceite manual |
+
+A revisão preserva o índice de Long Strip ao anexar capítulos e faz reset somente ao trocar o capítulo-base; ProgressSaver faz flush por identidade obra/capítulo. A integração permanece parcial e não declara rollback corrigido.
