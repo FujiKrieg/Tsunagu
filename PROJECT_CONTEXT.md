@@ -5854,3 +5854,12 @@ O Long Strip agora acompanha o upstream 0.17 no descarte de capítulos antigos: 
 O mecanismo inline de progresso foi substituído por `ProgressSaver`, com teste unitário e payload compatível com o fork (inclui `completed`). A mudança de capítulo/obra faz flush da posição anterior, as atualizações no mesmo capítulo são coalescidas e uma obra concluída não mantém um offset de retomada obsoleto.
 
 Os pontos acima estão em branch experimental isolada; precisam de Svelte/TS, unit tests, build e testes Windows no HEAD `aaacf803519367fa94edd4881292f799abea93e2` ou posterior. Não há Setup nem teste manual. A regra do usuário de começar capítulos diferentes na página 1 foi preservada; não copiar a regra upstream de começar capítulo anterior na última página.
+
+
+### Revisão complementar do leitor — trim de Long Strip, ProgressSaver e CSS zoom (30/12/2026)
+
+A implementação agora inclui o limite de dois capítulos anteriores no Long Strip, com âncora DOM e correção do índice local de progresso após remover capítulos antigos. Também inclui um ProgressSaver testável que preserva a última posição quando a obra/capítulo muda e mantém o campo completed existente no contrato do fork.
+
+A geometria de pan foi adaptada para compor o transform da imagem com a propriedade CSS zoom usada pelos viewers do fork. O upstream 0.17 usa transform scale(); o fork não. O helper includeCssZoom foi adicionado a readerZoomLayout.ts e inspectGestures agora lê o zoom real do .inspect-wrap. Testes cobrem CSS zoom, transform e fallback de valores inválidos.
+
+Um CI intermediário falhou somente porque o callback mock do ProgressSaver retornava Promise<void> e o tipo original exigia Promise<ReadingProgress>; o tipo do callback foi corrigido para Promise<unknown>, mantendo o tipo exato do payload. O HEAD atual é 760da68fcb9f949cce0260034e95dc3fdd42d42f e ainda requer Desktop Validation e Windows Rust Validation completos. Sem Setup e sem teste visual no Windows.
