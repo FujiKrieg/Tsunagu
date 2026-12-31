@@ -2596,3 +2596,13 @@ O port ganhou mais duas peças do leitor upstream 0.17:
 - `ProgressSaver` isolado em `src/lib/components/media/manga/lib/progressSaver.ts`, com testes. O componente flush pendente ao trocar capítulo/obra, coalesce atualizações no mesmo capítulo e mantém o campo `completed` do fork.
 
 Commits Moku: `61dbb338d52faaff62dd111c78770d9fbcfdab50`, `9513ca906049e77cc457a18a3bcfffa434e6b19c`, `4a3deb640f8f88921da8584e96f1b622cd8c27f2`, `6f819043287b91c3067878e0d49050cf523f344a`, `ac542d8cf6c2cad649ebb248b49601b39b35bbd3`, `aaacf803519367fa94edd4881292f799abea93e2`. O CI iniciado no HEAD anterior ao ProgressSaver precisa ser substituído por validação no HEAD atual. Sem Setup e sem teste manual/aceite do usuário; rollback não declarado corrigido.
+
+
+### Addendum — retenção, progresso e zoom/pan após revisão mais ampla (30/12/2026)
+
+Foram portadas mais três diferenças do leitor upstream 0.17:
+- Long Strip agora retém o capítulo atual e dois anteriores, usando uma âncora visível para remover os mais antigos sem salto. O índice de leitura/progresso é corrigido depois que o DOM é reconciliado.
+- ProgressSaver saiu da lógica inline do MangaReader e agora tem módulo + testes. Flush acontece na troca de capítulo/obra; posições no mesmo capítulo são coalescidas; o payload do fork, inclusive completed, foi preservado.
+- A geometria de pan agora combina a matriz de transformação com o CSS zoom real do .inspect-wrap. Isso adapta o algoritmo do upstream ao fato de o fork manter CSS zoom em Single/Double; sem esse ajuste, o panner poderia calcular limites incorretos.
+
+CI intermediário: Desktop run 52883405741 passou no SHA 9513ca9 (antes do ProgressSaver); Desktop run 52883718957 falhou exclusivamente por tipo do mock nos novos testes ProgressSaver, corrigido no SHA 760da68f. Windows runs intermediários foram cancelados por commits posteriores. CI completo do HEAD atual 760da68f ainda precisa ser confirmado. Nenhum Setup/teste visual/aceite manual ainda; não marcar rollback resolvido.
