@@ -1108,3 +1108,10 @@ O usuário esclareceu que testou o leitor do upstream 0.17 sem perceber rollback
 ### Atualização do gate de CI — panner 0.17 (30/12/2026)
 
 A primeira verificação de Svelte/TypeScript após integrar `inspectPanRange` apontou uma declaração duplicada de `clampInspectPan`. Foi corrigida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. **Status do CI no HEAD corrigido: pendente de confirmação.** Não avançar para Setup ou aceite manual até Moku Desktop Validation e Windows Rust Validation concluírem no HEAD exato. Port do leitor permanece parcial.
+
+
+### CI atualizado — port do leitor upstream 0.17 (30/12/2026)
+
+- Moku Desktop Validation run `52882624970`: **success** no Moku SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2` (Svelte/TS, traduções, unit tests e production build).
+- Windows Rust Validation run `52882624926`: o passo de testes Rust nativos concluiu **success**, mas o workflow ainda constava em cleanup/in_progress na última consulta.
+- Próximo gate: confirmar encerramento do Windows workflow; depois completar revisão funcional e preparar um candidato Setup somente quando o port estiver coeso. Ainda não há teste visual/aceite do usuário nem declaração de correção do rollback.
