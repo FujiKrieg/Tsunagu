@@ -2550,3 +2550,28 @@ O usuário testou manualmente o Moku upstream 0.17 e aprovou um conjunto especí
 - O usuário não aprovou uma integração ampla de tudo do upstream.
 
 **Estado:** evidência manual de aceitação do upstream, não prova de implementação no fork. Nenhum código funcional ou Setup foi alterado por este feedback. A próxima integração deve comparar os símbolos/commits upstream exatos e portar os mecanismos mínimos que produzem os comportamentos aprovados.
+
+
+## Port autorizado do leitor upstream Moku 0.17 — estado inicial (30/12/2026)
+
+O usuário esclareceu que, no teste manual dele, **não percebeu o retorno/rollback de páginas no leitor do upstream 0.17**. O sintoma de retorno/repetição apareceu no fork depois do rollback amplo de código que foi feito para recuperar a Home que havia parado de funcionar. Com base nessa evidência manual, o usuário autorizou iniciar o port do leitor upstream 0.17 para o fork. Essa explicação é o contexto relatado pelo usuário; a causa exata no código ainda precisa ser comprovada.
+
+**Branches e bases exatas**
+- Moku branch isolada: `integration/upstream-017-reader-port-20261230`, criada a partir de `work/windows-desktop` SHA `986db9536f0320a7607a74112d44a56511a82cec`.
+- Tsunagu branch isolada, documental nesta etapa: `integration/upstream-017-reader-port-20261230`, criada a partir de `work/windows-desktop` SHA `296015172b9d55404c51c20244ed03c43e743aa2`.
+- Moku upstream 0.17.0: `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- Moku PR #2: [Port upstream 0.17 Long Strip reader core](https://github.com/mYagoSec/Moku/pull/2), draft, aberta, não mesclada. Não mesclar antes do CI e aceite manual.
+- A branch antiga `experiment/upstream-0.17` continua preservada e não foi promovida nem sobrescrita.
+
+**Código adaptado até este ponto**
+- Renderer Long Strip upstream adaptado para `LongstripViewer.svelte`, com chaves estáveis `chapterId + localIndex`, sem a restauração automática de âncora após cada decode/load de imagem; foram preservados janela limitada/prioridades, normalização opcional, retries/cache, epoch de seek e contrato de gestos do fork.
+- `PageView.measureScroll()` usa a busca binária e a página cujo centro está mais próximo da linha de leitura, como no upstream, sem a histerese customizada que podia manter o slot anterior ativo.
+- Adicionado `PanelSkeleton.svelte` do upstream.
+- Portados `pagePan.ts`, `pagePan.test.ts`, `pagePanner.svelte.ts` e a geometria `inspectPanRange`; `PageView` e `MangaReader` agora deslocam páginas maiores que a viewport antes de virar, tratam wheel na borda, RTL/LTR e posicionamento de entrada/retomada.
+
+**Limites, validação e próximos passos**
+- Isto é uma integração parcial, não uma substituição completa do leitor. Single/Double e Long Strip continuam usando componentes e contratos do fork em parte; sistemas de progress/history e Tsunagu não foram trocados integralmente.
+- CI anteriores identificaram e ajudaram a corrigir incompatibilidades de handler pointer/mouse introduzidas pelo port. Não reduzir cobertura para ocultar erros.
+- Moku Desktop Validation e Windows Rust Validation precisam terminar em sucesso no HEAD exato que contém o código e a documentação atuais; consultar os runs mais recentes antes de marcar CI como verde.
+- Não foi gerado Setup, nem houve teste manual deste port no Windows. **Não declarar rollback corrigido** até validar no Windows em Long Strip perto do fim e durante auto-append/transição, além de scroll reverso, seek, retomada, Single/Double, pan, wheel e RTL/LTR.
+- Nenhuma alteração foi feita em `work/windows-desktop`, `main`, upstream, Tsunagu funcional, Home, banco, AppData, dados/backup Suwayomi, extensões de terceiros ou PRs preexistentes.
