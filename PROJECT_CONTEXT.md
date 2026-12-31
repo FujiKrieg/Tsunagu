@@ -5840,3 +5840,8 @@ Foi criada a branch Moku `integration/upstream-017-reader-port-20261230` a parti
 A branch experimental também contém o page panner do upstream 0.17 integrado em PageView/MangaReader: páginas excedentes podem ser deslocadas antes de virar; wheel pode avançar/voltar ao chegar à borda; geometria de pan respeita o transform desenhado, RTL/LTR e a posição inicial/retomada. Os testes upstream `pagePan.test.ts` foram copiados para o fork.
 
 O primeiro CI dessa integração detectou duas declarações `clampInspectPan` idênticas em `inspectGestures.ts`; a duplicação foi removida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. A validação deve ser repetida no HEAD atual; não tratar o erro como aceitação nem afirmar que o leitor está pronto. O Tsunagu não recebeu alterações funcionais.
+
+
+### Resultado do CI da primeira fatia do leitor (30/12/2026)
+
+Moku Desktop Validation `52882624970` no SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2` concluiu success, incluindo Svelte/TypeScript, traduções, testes unitários e build estático. Em Windows Rust Validation `52882624926`, o passo `Run Windows Rust unit tests` terminou com sucesso; o workflow ainda estava em etapas posteriores de cleanup no último snapshot. Ainda não houve Setup nem validação manual do leitor; não declarar o rollback resolvido.
