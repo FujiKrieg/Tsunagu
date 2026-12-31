@@ -254,3 +254,27 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Windows Rust run `52883718946` nesse SHA: cancelled.
 - HEAD atual com correção do ProgressSaver e CSS zoom: `760da68fcb9f949cce0260034e95dc3fdd42d42f`. CI completo nesse SHA ainda pendente; consultar antes de declarar verde.
 - Nenhum Setup ou teste manual no Windows foi feito. PR #2 continua draft e não mesclada. Tsunagu recebeu somente este espelho documental; código backend não foi alterado.
+
+
+## Validação da revisão consolidada do leitor — resultado (30/12/2026)
+
+**HEAD de código avaliado:** Moku `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d`; PR #2 permanece draft, aberta e não mesclada.
+
+**Moku Desktop Validation**
+- Run `52884412005` no HEAD exato `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d`: workflow **success**.
+- Svelte/TypeScript diagnostics: success; Interface translation checks: success; Unit tests: success; Production frontend build: success.
+- Logs do passo de testes registram **618 testes, 618 pass, 0 fail**. Os novos testes de ProgressSaver cobrem flush antes da troca de capítulo, coalescência no mesmo capítulo, capítulo completo e limpeza da retomada; testes de pan cobrem CSS zoom e transform.
+
+**Windows Rust Validation**
+- Run `52884412020` no mesmo HEAD: o passo `Run Windows Rust unit tests` terminou com **success**.
+- Na última consulta do job, as etapas pós-teste (limpeza do cache/checkout) ainda apareciam em execução; não declarar o workflow inteiro encerrado até uma consulta final confirmar status/conclusion do run.
+
+**Correções integradas depois da validação intermediária**
+- ProgressSaver passou a receber a função de envio por injeção, evitando importar o adaptador Tsunagu no executor Node dos testes (commits `2f526b93bc64ca5d3e91fe156bf0c1db5ac7236e`, `998d30291f61305a87966794125f48e2dc9febd4`). O MangaReader mantém a chamada real ao Tsunagu.
+- `PageView` preserva o índice ativo quando apenas anexa o capítulo seguinte ao Long Strip; só troca capítulo-base reseta. Trim atualiza a raiz e recalcula índice após DOM tick (commit `b55667dc60edab1cbd8f2412ff25a1681e02ee96`).
+- O efeito de troca de capítulo rastreia também `activeManga.id`, garantindo flush quando a identidade da obra muda (commit `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d`).
+
+**Aceite ainda pendente**
+- Nenhum Setup foi gerado e nenhum teste visual foi realizado no Windows do usuário.
+- O rollback de páginas não está declarado corrigido. Exigir validação manual do Long Strip atravessando 4+ capítulos, append automático no final, scroll para trás, trim/remoção, progresso e retomada; Single/Double com pan/zoom/wheel/RTL/LTR.
+- PR #2 continua draft. Tsunagu recebeu somente este espelho documental; código backend não foi alterado.
