@@ -1154,3 +1154,22 @@ Não houve Setup nem aceite manual. A regra de iniciar capítulo novo na página
 | Setup Windows | Não gerado | Bloqueado até aceite manual |
 
 A revisão preserva o índice de Long Strip ao anexar capítulos e faz reset somente ao trocar o capítulo-base; ProgressSaver faz flush por identidade obra/capítulo. A integração permanece parcial e não declara rollback corrigido.
+
+
+### Snapshot — candidato Moku Test 0.17.1 (31/12/2026)
+
+| Frente | Resultado | Estado |
+|---|---|---|
+| Desktop Validation no Moku SHA 0aea6bb254629ce4c2cdee75e861f5921fa2deaa | Run 52897316109, 618/618 testes, diagnostics, traduções e build | Passou |
+| Windows Rust Validation no mesmo SHA | Run 52897316069, workflow success | Passou |
+| Tsunagu CI no SHA 296015172b9d55404c51c20244ed03c43e743aa2 | Run 52856369118, success | Passou |
+| Backend Tsunagu Windows + sandbox JAR + runtime Java reduzido | Construídos do fork e validados no workflow de instalador | Passou |
+| Moku Test Windows Setup | Run 52897308471, artifact 18303002278; Setup, sidecar e manifesto; SHA-256 conferido | Gerado |
+| Arquitetura interna instalada | Target de build x64; envelope NSIS observado como PE32/i386; executável interno não extraído isoladamente | Confirmar no Windows |
+| Aceite manual do leitor | Não executado | Pendente |
+| Correção definitiva do rollback | Não comprovada por CI/build; depende de teste manual | Não declarar resolvido |
+| PR #2 | Draft, aberta, não mesclada | Aguardar aceite |
+
+Setup: Moku-Test_0.17.1_x64-setup.exe, 125.082.370 bytes, SHA-256 9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831. Artefato com exatamente três arquivos: Setup, checksum e manifesto. O build usa identificador de aplicação separado io.github.MokuProject.Moku.Test e hooks de instalador de teste vazios.
+
+Próximo gate: teste no Windows de Long Strip atravessando 4+ capítulos, append/transições, scroll para trás, trim, progresso/retomada e Single/Double com pan/zoom/wheel/RTL/LTR. Preservar a regra aprovada: capítulo diferente inicia na página 1; reabrir o mesmo capítulo retoma o progresso.
