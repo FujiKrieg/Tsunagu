@@ -161,3 +161,10 @@ Os workflows completaram com sucesso no SHA `7932af56fbad07a370e79477aaa4c6a40bc
 - Windows Rust Validation run `52920742289`: 13 testes passaram, 0 falhas.
 
 O estado agora é CI verde, mas aceite visual/funcional pendente. Não gerar Setup novo até fechar os cenários Long Strip e responsividade da barra; não iniciar o port de extensões antes da aceitação do leitor.
+
+
+### Comparação estrutural de reader tree registrada em 31/12/2026
+
+Comparados os trees da pasta `src/lib/components/media/manga/` no Moku upstream release SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b` e no fork após o commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`. O upstream contém 33 entradas e o fork 51, incluindo diretórios. O único arquivo-fonte do upstream sem o mesmo caminho no fork é `lib/pageTurn.svelte.ts`; seu comportamento de peel/flip foi localizado implementado inline em `PageView.svelte` do fork, usando geometria/easing e estados de animação equivalentes. O fork contém helpers/testes adicionais para chapter-start, transições, scroll anchors, seek, append, load window, page groups e normalização. Vários componentes compartilhados diferem por adaptações locais (identidade/proveniência de fonte, Tsunagu, cache, progresso e guardas).
+
+Este resultado não é prova de paridade funcional: há 22 caminhos compartilhados com conteúdo diferente e cada diferença relevante ainda precisa ser revisada/validada antes do port ser declarado completo. Não copiar a pasta inteira por cima nem remover os helpers do fork. A prioridade segue leitor primeiro; extensões depois do aceite funcional.

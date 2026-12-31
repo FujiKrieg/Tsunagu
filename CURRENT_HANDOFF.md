@@ -2682,3 +2682,14 @@ Os dois workflows concluíram com sucesso no SHA exato do código Moku `7932af56
 - [Windows Rust Validation — run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289): success; Windows Tauri library tests, 13 passed / 0 failed.
 
 Isso libera a validação visual/funcional no Windows, mas **não prova que o rollback foi corrigido**. Nenhum Setup novo foi produzido. O próximo gate continua sendo sessão Long Strip 4+ capítulos, append, scroll reverso, trim, troca de capítulo, retomada e redimensionamento da janela; depois do aceite do leitor, iniciar a etapa de extensões.
+
+
+## Comparação estrutural do leitor upstream 0.17 com o fork — 31/12/2026
+
+Comparação das árvores Git no upstream Moku SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b` e no fork após a correção do leitor:
+- A área `src/lib/components/media/manga/` tem 33 entradas no tree upstream e 51 no fork (incluindo entradas de diretório).
+- O único arquivo-fonte existente no upstream e ausente com o mesmo caminho no fork é `lib/pageTurn.svelte.ts`. O comportamento equivalente de animação de virar página/spread aparece diretamente em `PageView.svelte` do fork (`runPeelAnim`, `runSpreadPeelAnim`, geometria/easing de peel e flip); não foi adicionado arquivo duplicado.
+- O fork tem 19 helpers/testes adicionais que não estão no upstream, incluindo chapter start policy, transition epoch, scroll anchor, seek activation, strip append guard, load window, page grouping e normalização. Devem ser preservados e validados, não descartados por cópia de pasta.
+- Existem diferenças de conteúdo em 22 caminhos compartilhados, incluindo MangaReader, PageView, ReaderControls, ReaderOverlay, ReaderPresetPanel, ReaderProgressBar, viewers, page/chapter loaders, navigation, progress saver, gestures e reader state. Muitas contêm integrações próprias (Tsunagu, origem/idioma, seek, cache, progresso e proteções); uma diferença de hash não significa por si só função ausente.
+
+**Limite:** esta é uma comparação estrutural e uma inspeção direcionada da lógica de page turn, não prova de paridade comportamental completa. O port permanece em validação funcional. A correção do Long Strip/barra no commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7` passou CI, mas aguarda teste visual/funcional real no Windows. A fase de extensões continua depois do aceite do leitor.
