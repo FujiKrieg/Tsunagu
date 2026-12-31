@@ -278,3 +278,39 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Nenhum Setup foi gerado e nenhum teste visual foi realizado no Windows do usuário.
 - O rollback de páginas não está declarado corrigido. Exigir validação manual do Long Strip atravessando 4+ capítulos, append automático no final, scroll para trás, trim/remoção, progresso e retomada; Single/Double com pan/zoom/wheel/RTL/LTR.
 - PR #2 continua draft. Tsunagu recebeu somente este espelho documental; código backend não foi alterado.
+
+
+## Candidato Moku Test 0.17.1 — artefato gerado e verificado (31/12/2026)
+
+Branch/PR:
+- Moku branch: integration/upstream-017-reader-port-20261230.
+- Código do leitor previamente validado: 690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d.
+- Moku HEAD no build: 0aea6bb254629ce4c2cdee75e861f5921fa2deaa. O delta após o SHA funcional validado contém alterações de versão, workflow e documentação, sem alteração funcional do leitor.
+- PR #2: aberta, draft, não mesclada. Base work/windows-desktop.
+- Tsunagu: SHA 296015172b9d55404c51c20244ed03c43e743aa2, sem mudanças de backend nesta rodada.
+
+CI:
+- Moku Desktop Validation run 52897316109: success; Svelte/TypeScript, traduções, testes unitários e build de produção.
+- Unit tests: 618 pass, 0 fail.
+- Windows Rust Validation run 52897316069: success, incluindo Run Windows Rust unit tests.
+- Tsunagu CI run 52856369118 no SHA exato acima: success.
+
+Build Windows Test Installer:
+- Workflow run 52897308471 (#200): success.
+- Etapas aprovadas: validações exatas Moku/Tsunagu, checkout dos dois forks, Go, Rust, pnpm, Node, dependências, compilação backend Tsunagu, Java 21, Gradle, sandbox JAR, runtime Java reduzido, validação dos componentes, build desktop, validação do arquivo Setup e upload.
+- Tauri foi invocado com target x86_64-pc-windows-msvc e config src-tauri/tauri.windows.conf.json.
+- Produto/identificador: Moku Test / io.github.MokuProject.Moku.Test. Hooks usados: src-tauri/installer-hooks-test.nsh, macros vazias, sem encerramento global de processos ou alterações de firewall.
+
+Artefato verificado:
+- GitHub Actions artifact ID: 18303002278; retenção anunciada até 14/01/2027.
+- ZIP: Moku-Test-Windows-x64-0aea6bb254629ce4c2cdee75e861f5921fa2deaa.
+- Conteúdo exato (3 arquivos): BUILD-MANIFEST.txt, Moku-Test_0.17.1_x64-setup.exe, Moku-Test_0.17.1_x64-setup.exe.sha256.
+- Setup: 125.082.370 bytes.
+- SHA-256 recalculado: 9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831; idêntico ao sidecar e ao manifesto.
+- O manifesto registra Moku SHA/CI runs e Tsunagu SHA/CI run.
+
+Observação de arquitetura:
+A inspeção estática do envelope NSIS mostra PE32/i386 (launcher). O workflow construiu explicitamente com target x86_64-pc-windows-msvc; o executável interno instalado não foi extraído/inspecionado separadamente nesta etapa. A validação definitiva da arquitetura do aplicativo e do comportamento real será feita no Windows.
+
+Aceite ainda pendente:
+O Setup existir e a CI estar verde não prova que a regressão de retorno/repetição de páginas foi resolvida. Próximo passo é o teste manual do usuário: Long Strip com 4+ capítulos, auto-append, fim/transição, scroll para trás, trim, progresso e retomada; Single/Double com página maior que viewport, pan/zoom/wheel, RTL/LTR, seek e retomada. A regra aprovada permanece: capítulo diferente começa na página 1; reabrir o mesmo capítulo retoma a posição. Não mesclar PR #2 antes do aceite.
