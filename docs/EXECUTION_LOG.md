@@ -443,3 +443,24 @@ Blob novo `378aded12094bde1bebb578644525edd370bef53`; tree `f893f0a29199ffb3ac82
 - Tsunagu: espelho documental `b85d8e5fe7400149331f82cd2d7057dc6a9f3147`; nenhuma alteração funcional no backend.
 - Ambos são commits encadeados por fast-forward sobre os respectivos heads anteriores. O commit de código do leitor está na ancestralidade Moku; a PR #2 continua draft, sem merge.
 - Conferência após a sincronização: os documentos compartilhados recebem os mesmos blobs Git nos dois forks. O índice canônico continua apenas no Moku e não foi necessário mudar seus caminhos/totais.
+
+
+## Reserva e preparação do candidato Moku Test 0.17.2 — 31/12/2026
+
+### Estado inicial e decisão de versionamento
+- Branch Moku: `integration/upstream-017-reader-port-20261230`, SHA inicial `bb59c3c98650aa377724afb535de22fac7e7b93a`.
+- Branch Tsunagu usada pelo instalador: `work/windows-desktop`, SHA `296015172b9d55404c51c20244ed03c43e743aa2`; CI aprovado em run `52856369118`.
+- Moku Desktop Validation run `52924244436`, SHA `bb59c3c98650aa377724afb535de22fac7e7b93a`: success; 622/622 testes, 0 erros Svelte/TypeScript (41 warnings), traduções e build de produção passaram.
+- Windows Rust Validation run `52924244350`, mesmo SHA: success; 13/13 testes Rust passaram.
+- Versão anterior `0.17.1` foi entregue e reprovada funcionalmente; versão consumida conforme `docs/BUILD_VERSIONING_POLICY.md`. Reservado PATCH exclusivo `0.17.2`.
+
+### Arquivos versionados
+- `package.json`: 0.17.1 → 0.17.2.
+- `src-tauri/tauri.conf.json`: 0.17.1 → 0.17.2.
+- `src-tauri/Cargo.toml` e a entrada do pacote Moku em `src-tauri/Cargo.lock`: 0.17.1 → 0.17.2.
+- `nix/versions.nix` e `packaging/moku/PKGBUILD`: versão Moku 0.17.2.
+- `.github/workflows/windows-test-build.yml`: comentário/identificação do candidato 0.17.2 alterado deliberadamente para disparar somente o instalador Setup no branch experimental; o workflow continua exigindo CI no SHA Moku exato e CI no SHA Tsunagu exato.
+- `src/lib/components/settings/sections/AboutSettings.svelte` já usa `platformService.getVersion()`; não foi inserida versão hardcoded no About.
+
+### Artefato
+No momento desta entrada, a mudança de versão/workflow está sendo preparada para o commit de candidato; ainda não existe Setup 0.17.2 nem SHA-256. A versão só ficará definitivamente consumida se o workflow produzir o Setup. Após o run, registrar Moku SHA, Tsunagu SHA, workflow/run, artefato, tamanho e SHA-256 na política antes de entregar.
