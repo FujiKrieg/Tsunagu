@@ -2606,3 +2606,12 @@ Foram portadas mais três diferenças do leitor upstream 0.17:
 - A geometria de pan agora combina a matriz de transformação com o CSS zoom real do .inspect-wrap. Isso adapta o algoritmo do upstream ao fato de o fork manter CSS zoom em Single/Double; sem esse ajuste, o panner poderia calcular limites incorretos.
 
 CI intermediário: Desktop run 52883405741 passou no SHA 9513ca9 (antes do ProgressSaver); Desktop run 52883718957 falhou exclusivamente por tipo do mock nos novos testes ProgressSaver, corrigido no SHA 760da68f. Windows runs intermediários foram cancelados por commits posteriores. CI completo do HEAD atual 760da68f ainda precisa ser confirmado. Nenhum Setup/teste visual/aceite manual ainda; não marcar rollback resolvido.
+
+
+### Resultado de validação — revisão consolidada do leitor (30/12/2026)
+
+No Moku HEAD de código `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d`, Desktop Validation run `52884412005` concluiu success: Svelte/TypeScript, traduções, 618 testes unitários (618 pass / 0 fail) e build de produção. Windows Rust Validation run `52884412020` teve o passo `Run Windows Rust unit tests` concluído em success; as etapas pós-cache ainda apareciam em execução na última consulta, então confirmar o fechamento do workflow antes de chamar o run inteiro de concluído.
+
+Depois da rodada intermediária, ProgressSaver foi desacoplado do import runtime de Tsunagu e recebe uma função injetada; MangaReader injeta o sender real. Também foi corrigida a seleção de página ativa durante append: anexar o capítulo seguinte preserva o índice; trocar capítulo-base reseta; trim recalcula a posição após o DOM; a identidade da obra agora é observada no efeito que faz flush de progresso.
+
+O port continua sem Setup e sem teste manual/aceite no Windows. Não declarar rollback corrigido. A PR #2 permanece draft e não mesclada.
