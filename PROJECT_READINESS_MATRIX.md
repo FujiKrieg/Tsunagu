@@ -1103,3 +1103,8 @@ O detalhamento e os critérios estão em docs/UPSTREAM_017_USER_ACCEPTANCE_2026-
 | Aceite manual / Setup | Ainda não executado; Setup não gerado | Não gerar/entregar Setup antes de CI verde e candidato coerente; pedir aceite Windows somente após port estável |
 
 O usuário esclareceu que testou o leitor do upstream 0.17 sem perceber rollback; no fork, o retorno de páginas apareceu depois do rollback amplo feito para recuperar a Home. Essa evidência orienta priorizar o port do leitor upstream, mas não comprova ainda a causa. O usuário autorizou a integração; PR Moku #2 permanece draft e não mesclada. Moku branch: `integration/upstream-017-reader-port-20261230` (base `986db9536f0320a7607a74112d44a56511a82cec`); upstream: `6f758488e7a35f3d4c73833fbff3936e0e3f180b`. Tsunagu não recebeu mudanças funcionais nesta etapa.
+
+
+### Atualização do gate de CI — panner 0.17 (30/12/2026)
+
+A primeira verificação de Svelte/TypeScript após integrar `inspectPanRange` apontou uma declaração duplicada de `clampInspectPan`. Foi corrigida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. **Status do CI no HEAD corrigido: pendente de confirmação.** Não avançar para Setup ou aceite manual até Moku Desktop Validation e Windows Rust Validation concluírem no HEAD exato. Port do leitor permanece parcial.
