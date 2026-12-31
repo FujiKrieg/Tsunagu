@@ -143,3 +143,25 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Nenhuma alteração foi feita em `work/windows-desktop`, `main`, upstream, banco, AppData, backups, dados do Suwayomi, extensões de terceiros ou PRs existentes.
 - A branch experimental antiga `experiment/upstream-0.17` foi preservada sem alteração.
 - Nenhum rollback destrutivo, migration ou alteração de schema foi executado.
+
+
+## Continuação — rastreamento Long Strip alinhado ao upstream e correção dos contratos de gestos (30/12/2026)
+
+**Alterações adicionais na branch isolada**
+- Moku commit `9cde72be50a477059f7a53e025f10d10ef73211a`: handlers pointer adicionados/adaptados no `LongstripViewer.svelte`.
+- A primeira validação do frontend encontrou incompatibilidades de integração: identificador duplicado `onPointerDown`, assinatura de `onPointerMove` divergente e ausência do método de mouse-up exigido por `StripGestureTarget`. Esses foram erros introduzidos pelo port, não foram apresentados como defeitos prévios do projeto.
+- Moku commit `e51cb2eb6cde7cc2f0941c925ff501dabb2a523c`: removido o identificador duplicado e ajustada a assinatura de pointer move; a validação subsequente ainda apontou ausência de `onMouseUp` na interface do Long Strip.
+- Moku commit `81482074fde3254df3f203a148d1c8fca6e19d6e`: adicionado `onMouseUp` para completar a interface de gestos e preservar os caminhos de drag.
+- Moku commit `4487b85b425ac2bb6220d33204042317438e3ed1`: `PageView.measureScroll()` passa a determinar a página ativa com a mesma busca binária e regra de centro mais próximo usada pelo upstream 0.17. Foi removida dessa chamada a histerese de `findReadLineSlotIndex` do fork, que podia reter o índice anterior durante a passagem da linha de leitura entre slots. O helper permanece no módulo `scrollHandler.ts`, mas não é mais utilizado nesse rastreamento.
+- PR #2 atualizada para descrever essa mudança e seus limites; permanece draft, aberta e não mesclada: https://github.com/mYagoSec/Moku/pull/2.
+
+**Histórico real de CI**
+- Run Moku Desktop Validation `52881525351` / Windows Rust Validation `52881525270`: cancelados quando a branch recebeu commits posteriores.
+- Moku Desktop Validation `52881629018` falhou no commit `f7f3ef9613f14f4394805380976dc89fc1c43d4d`; diagnóstico Svelte/TypeScript encontrou handlers de pointer duplicados e incompatibilidade com a interface `StripGestureTarget`.
+- Moku Desktop Validation `52881769145` falhou após o primeiro ajuste, pois ainda faltava `onMouseUp` na interface de gestos. O restante do workflow foi pulado por causa dessa falha de check.
+- Novas validações no HEAD que incluiu o ajuste de gestos e a seleção de página: Moku Desktop Validation `52881959216` e Windows Rust Validation `52881959605`. Estavam pendentes/na fila ao registrar esta entrada; consultar novamente antes de declarar qualquer resultado.
+
+**Estado técnico após esta continuação**
+- A mudança em `PageView.measureScroll()` alinha explicitamente a seleção da página ativa ao upstream 0.17; é uma hipótese técnica razoável para a divergência visual, não prova de que o rollback foi resolvido.
+- O port ainda é parcial. Os caminhos Single/Double, page panning, page turn e o ciclo integral de navegação/progresso upstream não foram substituídos. Tsunagu não recebeu alteração funcional.
+- Não foi gerado Setup nem feito teste manual Windows. O aceite visual e o comportamento próximo à transição automática de capítulo continuam pendentes.
