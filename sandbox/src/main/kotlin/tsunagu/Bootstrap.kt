@@ -40,6 +40,7 @@ internal fun bootstrap(extensionsDir: File, storageDir: File, novelEnabled: Bool
         PageRequests.clearExtension(extensionId)
         MemoStore.clearExtension(extensionId)
         PluginStorage.clearNamespace(extensionId)
+        runCatching { org.koin.core.context.GlobalContext.get().get<NetworkHelper>().clearRuntimeSessions(extensionId) }
         EntryOperationLocks.clearExtension(extensionId)
     }
     registry.loadAll()

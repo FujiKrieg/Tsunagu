@@ -24,14 +24,14 @@ object SourcePrefSerde {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun sourceId(source: Any): Long? = when (source) {
+    internal fun sourceIdFor(source: Any): Long? = when (source) {
         is Source -> source.id
         is AnimeSource -> source.id
         else -> null
     }
 
     fun prefsFor(source: Any): SharedPreferences? {
-        val id = sourceId(source) ?: return null
+        val id = sourceIdFor(source) ?: return null
         val app = GlobalContext.get().get<Application>()
         return app.getSharedPreferences("source_$id", 0)
     }

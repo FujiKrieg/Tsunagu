@@ -9,6 +9,9 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.ExtensionNetworkContext
+import eu.kanade.tachiyomi.network.ExtensionNetworkIdentity
+import eu.kanade.tachiyomi.network.NetworkHelper
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.grpc.Status
 import io.grpc.StatusRuntimeException
@@ -24,6 +27,7 @@ import sandbox.v1.Sandbox
 import tsunagu.loader.ContentType
 import tsunagu.loader.ExtensionLoader
 import tsunagu.loader.LoadedExtension
+import tsunagu.grpc.SourcePrefSerde
 import tsunagu.novel.ChapterItem
 import tsunagu.novel.NovelJsBridge
 import tsunagu.novel.NovelPlugin
@@ -70,6 +74,9 @@ class ExtensionServiceImpl(
         PageRequests.clearExtension(extensionId)
         MemoStore.clearExtension(extensionId)
         tsunagu.novel.PluginStorage.clearNamespace(extensionId)
+        runCatching {
+            org.koin.core.context.GlobalContext.get().get<NetworkHelper>().clearRuntimeSessions(extensionId)
+        }
         EntryOperationLocks.clearExtension(extensionId)
     }
 
@@ -84,12 +91,32 @@ class ExtensionServiceImpl(
             return
         }
         try {
-            block(lease.extension)
+            val identity = ExtensionNetworkIdentity(
+                runtimeId = lease.extension.runtimeId,
+                sourceId = SourcePrefSerde.sourceIdFor(lease.extension.source),
+            )
+            val previousIdentity = ExtensionNetworkContext.enter(identity)
+            try {
+                // Call the inline parameter directly: wrapping it in another lambda
+                // would require crossinline and break existing non-local returns.
+                block(lease.extension)
+            } finally {
+                ExtensionNetworkContext.restore(previousIdentity)
+            }
         } finally {
             lease.close()
         }
     }
 
+
+    private fun <T> runBlockingWithRuntime(
+        block: suspend kotlinx.coroutines.CoroutineScope.() -> T,
+    ): T {
+        val identity = ExtensionNetworkContext.currentIdentity()
+        val context = identity?.let(ExtensionNetworkContext::element)
+            ?: kotlin.coroutines.EmptyCoroutineContext
+        return runBlocking(context, block)
+    }
 
     private val verboseErrors = System.getenv("SANDBOX_VERBOSE_ERRORS")?.toBoolean() == true
 
@@ -139,7 +166,7 @@ class ExtensionServiceImpl(
         try {
             val batchStarted = System.nanoTime()
             val dispatcher = Dispatchers.IO.limitedParallelism(8)
-            val results = runBlocking {
+            val results = runBlockingWithRuntime {
                 request.extensionsList.map { toLoad ->
                     async(dispatcher) {
                         val extensionStarted = System.nanoTime()
@@ -223,7 +250,7 @@ class ExtensionServiceImpl(
                     is HttpSource -> {
                         val filters = source.getFilterList()
                         request.filtersList.applyTo(filters)
-                        val page = runBlocking { source.getSearchManga(request.page, request.query, filters) }
+                        val page = runBlockingWithRuntime { source.getSearchManga(request.page, request.query, filters) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.mangas.forEach { manga ->
                             EntryModelCache.putManga(request.extensionId, manga)
@@ -233,7 +260,7 @@ class ExtensionServiceImpl(
                     is AnimeHttpSource -> {
                         val filters = source.getFilterList()
                         with(AnimeFilterSerde) { request.filtersList.applyTo(filters) }
-                        val page = runBlocking { source.getSearchAnime(request.page, request.query, filters) }
+                        val page = runBlockingWithRuntime { source.getSearchAnime(request.page, request.query, filters) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.animes.forEach { anime ->
                             EntryModelCache.putAnime(request.extensionId, anime)
@@ -357,7 +384,7 @@ class ExtensionServiceImpl(
                 val builder = Sandbox.SearchResponse.newBuilder()
                 when (val source = extension.source) {
                     is HttpSource -> {
-                        val page = runBlocking { source.getPopularManga(request.page) }
+                        val page = runBlockingWithRuntime { source.getPopularManga(request.page) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.mangas.forEach { manga ->
                             EntryModelCache.putManga(request.extensionId, manga)
@@ -365,7 +392,7 @@ class ExtensionServiceImpl(
                         }
                     }
                     is AnimeHttpSource -> {
-                        val page = runBlocking { source.getPopularAnime(request.page) }
+                        val page = runBlockingWithRuntime { source.getPopularAnime(request.page) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.animes.forEach { anime ->
                             EntryModelCache.putAnime(request.extensionId, anime)
@@ -417,7 +444,7 @@ class ExtensionServiceImpl(
                 val builder = Sandbox.SearchResponse.newBuilder()
                 when (val source = extension.source) {
                     is HttpSource -> {
-                        val page = runBlocking { source.getLatestUpdates(request.page) }
+                        val page = runBlockingWithRuntime { source.getLatestUpdates(request.page) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.mangas.forEach { manga ->
                             EntryModelCache.putManga(request.extensionId, manga)
@@ -425,7 +452,7 @@ class ExtensionServiceImpl(
                         }
                     }
                     is AnimeHttpSource -> {
-                        val page = runBlocking { source.getLatestUpdates(request.page) }
+                        val page = runBlockingWithRuntime { source.getLatestUpdates(request.page) }
                         builder.setHasNextPage(page.hasNextPage)
                         page.animes.forEach { anime ->
                             EntryModelCache.putAnime(request.extensionId, anime)
@@ -499,14 +526,14 @@ class ExtensionServiceImpl(
                     is AnimeHttpSource -> {
                         val stub = animeStub(request.extensionId, request.sourceEntryId)
 
-                        val details = runBlocking { source.getAnimeDetails(stub) }
+                        val details = runBlockingWithRuntime { source.getAnimeDetails(stub) }
                         stub.mergeDetailsFrom(details)
                         EntryModelCache.putAnime(request.extensionId, stub)
                         toEntryDetailsAnime(stub)
                     }
                     is HttpSource -> {
                         val stub = mangaStub(request.extensionId, request.sourceEntryId)
-                        val update = runBlocking {
+                        val update = runBlockingWithRuntime {
                             withEntryLock(request.extensionId, request.sourceEntryId) {
                                 source.getMangaUpdate(stub, emptyList(), fetchDetails = true, fetchChapters = false)
                             }
@@ -546,7 +573,7 @@ class ExtensionServiceImpl(
                     }
                     is HttpSource -> {
                         val stub = mangaStub(request.extensionId, request.sourceEntryId)
-                        val update = runBlocking {
+                        val update = runBlockingWithRuntime {
                             withEntryLock(request.extensionId, request.sourceEntryId) {
                                 source.getMangaUpdate(stub, emptyList(), fetchDetails = false, fetchChapters = true)
                             }
@@ -576,7 +603,7 @@ class ExtensionServiceImpl(
     ) {
         handle(responseObserver, request.extensionId) { source ->
             val chapter: SChapter = chapterStub(request.extensionId, request.sourceEntryId, request.sourceChapterId)
-            val pages = runBlocking {
+            val pages = runBlockingWithRuntime {
                 val pageList = source.getPageList(chapter)
                 val urls = resolvePageURLs(pageList) { source.getImageUrl(it) }
                 pageList.zip(urls).map { (page, url) ->
@@ -602,7 +629,7 @@ class ExtensionServiceImpl(
             try {
                 val text = when (val source = extension.source) {
                     is NovelPlugin -> source.parseChapter(request.sourceChapterId)
-                    is HttpSource -> runBlocking {
+                    is HttpSource -> runBlockingWithRuntime {
                         val chapter = chapterStub(request.extensionId, request.sourceEntryId, request.sourceChapterId)
                         NovelSources.chapterText(source, source.getPageList(chapter))
                     }
@@ -626,7 +653,7 @@ class ExtensionServiceImpl(
     ) {
         handleAnime(responseObserver, request.extensionId) { source ->
             val stub = animeStub(request.extensionId, request.sourceEntryId)
-            val episodes = runBlocking { source.getEpisodeList(stub) }
+            val episodes = runBlockingWithRuntime { source.getEpisodeList(stub) }
             val builder = Sandbox.EpisodeList.newBuilder()
             episodes.forEach { episode ->
                 EntryModelCache.putEpisode(request.extensionId, request.sourceEntryId, episode)
@@ -642,7 +669,7 @@ class ExtensionServiceImpl(
     ) {
         handleAnime(responseObserver, request.extensionId) { source ->
             val episode: SEpisode = episodeStub(request.extensionId, request.sourceEntryId, request.sourceEpisodeId)
-            val videos = runBlocking { AnimeVideoLoader.loadVideos(source, episode) }
+            val videos = runBlockingWithRuntime { AnimeVideoLoader.loadVideos(source, episode) }
             if (videos.isEmpty()) {
                 throw IllegalStateException("no videos returned for episode ${request.sourceEpisodeId}")
             }
@@ -682,7 +709,7 @@ class ExtensionServiceImpl(
                 return
             }
             try {
-                val response = runBlocking {
+                val response = runBlockingWithRuntime {
                     val pageRequest = PageRequests.get(request.extensionId, request.imageUrl)
                     client.newCall(pageRequest ?: GET(request.imageUrl, headers)).awaitSuccess()
                 }
