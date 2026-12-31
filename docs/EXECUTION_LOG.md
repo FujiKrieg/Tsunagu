@@ -196,3 +196,13 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Moku fix commit: `c0a071900719ad824cf088d122b15ffcf4f3581c`.
 - Após a correção, a branch Moku PR #2 reportou HEAD `c0a071900719ad824cf088d122b15ffcf4f3581c`, draft/open/not merged/mergeable. No momento desta entrada, ainda não havia um run CI retornado para este SHA; não declarar os checks verdes até consultar os runs do HEAD exato.
 - O código Tsunagu permanece sem alterações funcionais. Nenhum Setup ou teste manual Windows foi feito.
+
+
+## Resultado da primeira validação completa do frontend e testes nativos (30/12/2026)
+
+- HEAD funcional/documental avaliado: Moku `147748ad7cc90fa05aed3fb130cac4aec478a6e2`; upstream de referência permanece `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- Moku Desktop Validation run `52882624970`: **success**. Svelte/TypeScript diagnostics, interface translation checks, unit tests e production frontend build concluíram todos com sucesso.
+- Windows Rust Validation run `52882624926`: a etapa **Run Windows Rust unit tests** concluiu com **success**. No instante desta consulta, o job/workflow ainda aparecia `in_progress` somente em etapas posteriores de limpeza/cache; por precisão, não registrar o workflow inteiro como concluído até confirmar o status final.
+- O sucesso do frontend elimina os erros de compilação que ocorreram nos heads anteriores e valida a compilação, testes unitários e build estático no SHA de código atual.
+- Não houve Setup, teste visual no Windows, nem aceite manual do Long Strip. O rollback de páginas continua sem declaração de correção/aceite.
+- A PR #2 segue draft, aberta, não mesclada. Nenhum código funcional foi alterado depois do SHA testado; este registro é documental.
