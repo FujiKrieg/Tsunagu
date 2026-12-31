@@ -435,3 +435,11 @@ Blob novo `378aded12094bde1bebb578644525edd370bef53`; tree `f893f0a29199ffb3ac82
 - Windows Rust Validation run `52922514773`, mesmo SHA, job `163845786647`: success; `13 passed; 0 failed`.
 - O patch de trim foi submetido a CI por PR; os dois workflows completaram com sucesso no SHA exato. Não houve novo teste local, visual ou funcional do usuário.
 - Nenhum Setup novo foi gerado; o rollback permanece aberto até teste Windows no Long Strip com append/trim, navegação manual e retomada. A responsividade da barra inferior também depende de validação visual.
+
+
+## Identificação final dos commits de sincronização documental — 31/12/2026
+
+- Moku: commit documental `6bb6025f7f35574ae954d94d3923decec5cb5eb9` — registra a segunda diferença temporal de trim e a CI concluída no SHA de código `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`.
+- Tsunagu: espelho documental `b85d8e5fe7400149331f82cd2d7057dc6a9f3147`; nenhuma alteração funcional no backend.
+- Ambos são commits encadeados por fast-forward sobre os respectivos heads anteriores. O commit de código do leitor está na ancestralidade Moku; a PR #2 continua draft, sem merge.
+- Conferência após a sincronização: os documentos compartilhados recebem os mesmos blobs Git nos dois forks. O índice canônico continua apenas no Moku e não foi necessário mudar seus caminhos/totais.
