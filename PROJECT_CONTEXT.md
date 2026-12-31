@@ -5822,3 +5822,14 @@ A captura mais recente foi limpa para isolar o teste. O Session JSON gerado às 
 Não mexer genericamente em extensões, variants, busca, ficha ou capítulos. Instrumentar a transição do Long Strip com readerSessionId/navigationId, chapterId anterior/novo, motivo da transição, página/anchor antes/depois, itens inseridos/deduplicados, scroll restaurado e cancelamento de respostas/callbacks obsoletos. Matriz mínima e hipóteses estão em [docs/READER_NAVIGATION_REGRESSION_2026-12-30.md](docs/READER_NAVIGATION_REGRESSION_2026-12-30.md).
 
 Esta atualização é documental; nenhum código ou dado de leitura foi alterado.
+
+
+## Port autorizado do leitor upstream Moku 0.17 — contexto atualizado (30/12/2026)
+
+O usuário corrigiu a interpretação anterior do problema: ele testou manualmente o Moku upstream 0.17 e não percebeu rollback de páginas. O retorno/repetição no fork apareceu depois do rollback amplo de código feito para recuperar a Home que havia parado de funcionar. O usuário autorizou portar o leitor upstream 0.17 como candidato principal para substituir os caminhos de leitura regressivos. O nexo temporal foi relatado pelo usuário; não é ainda uma causa comprovada por análise.
+
+Foi criada a branch Moku `integration/upstream-017-reader-port-20261230` a partir de `986db9536f0320a7607a74112d44a56511a82cec`, e uma branch de acompanhamento documental em Tsunagu a partir de `296015172b9d55404c51c20244ed03c43e743aa2`. O upstream de referência é Moku v0.17.0 SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b`. PR Moku #2 está aberta como draft e não foi mesclada; a branch experimental upstream-0.17 antiga continua intacta.
+
+**Portes implementados na branch isolada até o momento:** LongstripViewer baseado no renderer upstream e com identidade estável de página por capítulo/índice local; remoção da restauração automática de âncora disparada a cada carregamento de imagem; seleção da página ativa por busca binária/centro mais próximo como upstream; placeholder PanelSkeleton; page panner upstream para páginas maiores que a viewport, com geometria de pan, wheel, RTL/LTR, entrada no canto adequado e preservação do offset de retomada. Foram mantidas proteções/integrações do fork como retries/cache, load window limitada, normalizePageSize opcional, source identity/error panel e epoch de seek.
+
+**Estado:** port parcial e ainda em validação. Não há Setup nem teste visual Windows deste port. Nenhuma causa do rollback está confirmada nem o problema declarado corrigido. Exigir CI no HEAD final e aceite manual Long Strip perto da transição de capítulo, scroll reverso/auto-append, seek, retomada, Single/Double e pan/zoom. Não tocar no backend Tsunagu funcional enquanto os contratos de páginas não indicarem necessidade.
