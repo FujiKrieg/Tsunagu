@@ -1115,3 +1115,15 @@ A primeira verificação de Svelte/TypeScript após integrar `inspectPanRange` a
 - Moku Desktop Validation run `52882624970`: **success** no Moku SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2` (Svelte/TS, traduções, unit tests e production build).
 - Windows Rust Validation run `52882624926`: o passo de testes Rust nativos concluiu **success**, mas o workflow ainda constava em cleanup/in_progress na última consulta.
 - Próximo gate: confirmar encerramento do Windows workflow; depois completar revisão funcional e preparar um candidato Setup somente quando o port estiver coeso. Ainda não há teste visual/aceite do usuário nem declaração de correção do rollback.
+
+
+### Atualização — retenção Long Strip e ProgressSaver (30/12/2026)
+
+| Item | Estado | Gate |
+|---|---|---|
+| Retenção Long Strip | Portado o limite de dois capítulos anteriores, com âncora visual e restauração do índice de progresso após o DOM trim | CI no HEAD atual e leitura de sessão longa atravessando 4+ capítulos, sem salto e com progresso correto |
+| ProgressSaver | Módulo isolado + testes; flush em troca de capítulo/obra, coalescência por capítulo, estado `completed` do fork preservado | Unit tests e integração verificando progresso/retomada nas transições e ao fechar o leitor |
+| CI pós-ProgressSaver | Pendente no HEAD `aaacf803519367fa94edd4881292f799abea93e2` | Desktop Validation e Windows Rust Validation verdes neste SHA exato ou mais recente |
+| Aceite visual / Setup | Não executado | Não gerar Setup até CI final e port coerente; testar Long Strip em sessões longas e transição automática, Single/Double e retomada |
+
+A regra de negócio do usuário — cada capítulo diferente começa na página 1, enquanto reabrir o mesmo capítulo mantém o progresso — continua sendo prioritária sobre a navegação default do upstream.
