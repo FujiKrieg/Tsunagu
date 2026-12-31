@@ -2587,3 +2587,12 @@ O CI encontrou uma duplicação de `clampInspectPan` após o port da geometria. 
 ### Resultado de CI — primeira fatia do port (30/12/2026)
 
 No Moku SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2`, Moku Desktop Validation run `52882624970` concluiu **success** (Svelte/TypeScript, traduções, unit tests e build de produção). No Windows Rust Validation run `52882624926`, a etapa de testes Rust nativos concluiu **success**, mas o job ainda aparecia em limpeza/cache posterior no último snapshot; verificar o estado final do workflow antes de registrar o run como integralmente concluído. Sem Setup e sem teste visual/aceite manual até agora. O rollback não está declarado resolvido.
+
+
+### Addendum — retenção Long Strip e ProgressSaver (30/12/2026)
+
+O port ganhou mais duas peças do leitor upstream 0.17:
+- Retenção limitada no Long Strip, mantendo o capítulo atual e dois anteriores. A remoção de capítulos antigos usa o slot ainda visível como âncora e ajusta a posição de scroll; após a reconciliação do DOM, o índice da página ativa é recalculado para não deixar o salvamento de progresso apontando para o índice removido.
+- `ProgressSaver` isolado em `src/lib/components/media/manga/lib/progressSaver.ts`, com testes. O componente flush pendente ao trocar capítulo/obra, coalesce atualizações no mesmo capítulo e mantém o campo `completed` do fork.
+
+Commits Moku: `61dbb338d52faaff62dd111c78770d9fbcfdab50`, `9513ca906049e77cc457a18a3bcfffa434e6b19c`, `4a3deb640f8f88921da8584e96f1b622cd8c27f2`, `6f819043287b91c3067878e0d49050cf523f344a`, `ac542d8cf6c2cad649ebb248b49601b39b35bbd3`, `aaacf803519367fa94edd4881292f799abea93e2`. O CI iniciado no HEAD anterior ao ProgressSaver precisa ser substituído por validação no HEAD atual. Sem Setup e sem teste manual/aceite do usuário; rollback não declarado corrigido.
