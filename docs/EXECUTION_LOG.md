@@ -107,3 +107,39 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Nenhum build ou teste foi executado porque esta etapa não alterou código funcional.
 - Nenhum Setup foi gerado.
 - Nenhum banco, AppData, backup, extensão de terceiros, instalação local, Suwayomi, main, upstream ou PR foi alterado.
+
+
+## Integração experimental do leitor upstream 0.17 — primeira fatia (30/12/2026)
+
+**Tipo:** início autorizado de port seletivo do leitor, em branches isoladas. A atividade não representa aceite funcional nem autorização para mesclar.
+
+**Referências exatas**
+- Moku upstream v0.17.0: `6f758488e7a35f3d4c73833fbff3936e0e3f180b`.
+- Base Moku `work/windows-desktop`: `986db9536f0320a7607a74112d44a56511a82cec`.
+- Base Tsunagu `work/windows-desktop`: `296015172b9d55404c51c20244ed03c43e743aa2`.
+- Branch isolada Moku: `integration/upstream-017-reader-port-20261230`.
+- Branch isolada Tsunagu (documentação/paridade; sem alteração funcional): `integration/upstream-017-reader-port-20261230`.
+
+**Alterações funcionais no Moku**
+- `src/lib/components/media/manga/viewer/LongstripViewer.svelte`: renderer adaptado a partir do upstream 0.17.0. O estado de carregamento/resolução passa a ser keyed por `chapterId + localIndex`, evitando que a identidade visual da página dependa apenas do índice mutável da lista concatenada. Foi removida a captura/restauração automática de âncora disparada após cada resolução de imagem; a implementação usa o comportamento de renderização upstream para essa parte.
+- Preservados do fork a janela limitada de carregamento e prioridades, a opção `normalizePageSize`, a integração com os retries/cache existentes e uma proteção por epoch para seeks pendentes. Foram mantidos métodos de compatibilidade com o `PageView` atual; os hooks antigos de captura/restauração de âncora são no-op porque o renderer portado não executa esse ciclo por imagem.
+- Handlers de pointer down/move/up foram adaptados ao contrato `StripGestureTarget` do fork para preservar drag e gestos.
+- Adicionado `src/lib/components/media/manga/viewer/PanelSkeleton.svelte` do upstream para placeholders do renderer.
+
+**Commits e validação**
+- Moku: `74ddf95b68f591b4562f2ede658db4577f1ef672` — primeiro port do renderer.
+- Moku: `127d864a71d8373a797b145c5a391c5578fb1723` — skeleton upstream.
+- Moku: `9cde72be50a477059f7a53e025f10d10ef73211a` — compatibilidade dos handlers pointer.
+- PR Moku #2 criada em rascunho: https://github.com/mYagoSec/Moku/pull/2, base `work/windows-desktop`, head `integration/upstream-017-reader-port-20261230`; não mesclada.
+- Moku Desktop Validation run `52881525351` e Windows Rust Validation run `52881525270` foram observados em execução. Nenhum resultado final foi declarado neste registro; verificar novamente o estado e associar a validação ao SHA exato do head atualizado.
+- Nenhum Setup foi gerado.
+
+**Escopo que permanece pendente**
+- Esta é somente a primeira fatia focada em Long Strip; não substitui ainda o conjunto completo de `MangaReader`, `PageView`, Single/Double e fluxo de progresso.
+- O retorno/rollback de páginas não está declarado corrigido. Exige CI verde no head final e teste manual no Windows perto do fim do capítulo, durante append/transição automática, além de scroll manual, retorno, retomada e carregamento tardio.
+- O código Tsunagu não foi alterado: as rotas e o contrato de conteúdo/páginas ainda não foram modificados.
+
+**Proteções**
+- Nenhuma alteração foi feita em `work/windows-desktop`, `main`, upstream, banco, AppData, backups, dados do Suwayomi, extensões de terceiros ou PRs existentes.
+- A branch experimental antiga `experiment/upstream-0.17` foi preservada sem alteração.
+- Nenhum rollback destrutivo, migration ou alteração de schema foi executado.
