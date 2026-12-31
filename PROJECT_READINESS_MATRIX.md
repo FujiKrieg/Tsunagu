@@ -1090,3 +1090,16 @@ A distinção de `SourceID` e a tabela `extension_source_variants` não garantem
 | Reader / Long Strip | Seleção/navegação ainda incerta no teste | Continuar como gate separado; sem aprovação geral do leitor |
 
 O detalhamento e os critérios estão em docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md. Nenhum destes itens está marcado como implementado no fork apenas porque foi observado no upstream. A integração permanece seletiva e exige inspeção do código, testes e aceite visual no Windows.
+
+
+## Leitor upstream Moku 0.17 — port em andamento (30/12/2026)
+
+| Frente | Estado atual | Gate de saída |
+|---|---|---|
+| Long Strip renderer | Port parcial do upstream 0.17; estado por `chapterId + localIndex`, sem restauração automática de âncora por imagem | CI no HEAD final e teste Windows com scroll para frente/trás, late image load, auto-append e transição de capítulo |
+| Identificação da página ativa | Busca binária/centro mais próximo alinhada ao upstream, sem histerese customizada anterior | Teste real garantindo progress/page/chapter corretos nas fronteiras e durante scroll contínuo |
+| Single/Double page panner | `pagePan`, `pagePanner` e geometria `inspectPanRange` integrados parcialmente ao PageView/MangaReader | Teste Windows em página maior que viewport, wheel, pan, zoom, RTL/LTR e corner-entry/retomada |
+| CI Moku | Runs iniciados em heads anteriores tiveram falhas de integração corrigidas; novo run deve ser conferido no HEAD atual | Moku Desktop Validation e Windows Rust Validation verdes no SHA exato final |
+| Aceite manual / Setup | Ainda não executado; Setup não gerado | Não gerar/entregar Setup antes de CI verde e candidato coerente; pedir aceite Windows somente após port estável |
+
+O usuário esclareceu que testou o leitor do upstream 0.17 sem perceber rollback; no fork, o retorno de páginas apareceu depois do rollback amplo feito para recuperar a Home. Essa evidência orienta priorizar o port do leitor upstream, mas não comprova ainda a causa. O usuário autorizou a integração; PR Moku #2 permanece draft e não mesclada. Moku branch: `integration/upstream-017-reader-port-20261230` (base `986db9536f0320a7607a74112d44a56511a82cec`); upstream: `6f758488e7a35f3d4c73833fbff3936e0e3f180b`. Tsunagu não recebeu mudanças funcionais nesta etapa.
