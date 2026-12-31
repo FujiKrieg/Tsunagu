@@ -5863,3 +5863,12 @@ A implementação agora inclui o limite de dois capítulos anteriores no Long St
 A geometria de pan foi adaptada para compor o transform da imagem com a propriedade CSS zoom usada pelos viewers do fork. O upstream 0.17 usa transform scale(); o fork não. O helper includeCssZoom foi adicionado a readerZoomLayout.ts e inspectGestures agora lê o zoom real do .inspect-wrap. Testes cobrem CSS zoom, transform e fallback de valores inválidos.
 
 Um CI intermediário falhou somente porque o callback mock do ProgressSaver retornava Promise<void> e o tipo original exigia Promise<ReadingProgress>; o tipo do callback foi corrigido para Promise<unknown>, mantendo o tipo exato do payload. O HEAD atual é 760da68fcb9f949cce0260034e95dc3fdd42d42f e ainda requer Desktop Validation e Windows Rust Validation completos. Sem Setup e sem teste visual no Windows.
+
+
+### Resultado da validação consolidada do leitor (30/12/2026)
+
+O HEAD de código `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d` concluiu o Moku Desktop Validation run `52884412005` em success. Todos os gates frontend passaram: Svelte/TypeScript, traduções, unit tests e production build. Os logs registram 618 testes aprovados e zero falhas. O Windows Rust Validation run `52884412020` tem o passo nativo `Run Windows Rust unit tests` em success; o job ainda aparecia em cleanup pós-cache na última consulta.
+
+As correções mais recentes: ProgressSaver não importa o adaptador Tsunagu em runtime de teste; MangaReader injeta a função real do servidor. Long Strip não perde mais o índice ativo quando a lista simplesmente recebe novo chunk; uma troca real de capítulo-base reseta, e trim recalcula o índice depois da reconciliação do DOM. O efeito de progresso também observa `activeManga.id` para flush em troca de obra.
+
+Ainda sem Setup e sem teste visual/aceite no Windows do usuário. O rollback permanece sem conclusão funcional.
