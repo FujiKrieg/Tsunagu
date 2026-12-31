@@ -168,3 +168,12 @@ O estado agora é CI verde, mas aceite visual/funcional pendente. Não gerar Set
 Comparados os trees da pasta `src/lib/components/media/manga/` no Moku upstream release SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b` e no fork após o commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`. O upstream contém 33 entradas e o fork 51, incluindo diretórios. O único arquivo-fonte do upstream sem o mesmo caminho no fork é `lib/pageTurn.svelte.ts`; seu comportamento de peel/flip foi localizado implementado inline em `PageView.svelte` do fork, usando geometria/easing e estados de animação equivalentes. O fork contém helpers/testes adicionais para chapter-start, transições, scroll anchors, seek, append, load window, page groups e normalização. Vários componentes compartilhados diferem por adaptações locais (identidade/proveniência de fonte, Tsunagu, cache, progresso e guardas).
 
 Este resultado não é prova de paridade funcional: há 22 caminhos compartilhados com conteúdo diferente e cada diferença relevante ainda precisa ser revisada/validada antes do port ser declarado completo. Não copiar a pasta inteira por cima nem remover os helpers do fork. A prioridade segue leitor primeiro; extensões depois do aceite funcional.
+
+
+### Paridade temporal do trim do Long Strip — correção em 31/12/2026
+
+Revisão do upstream `PageView.svelte` (SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b`, trecho do trim) vs fork revelou uma diferença temporal:
+- upstream notifica/rebaseia o centro dentro do callback de mudança de chunks passado a `holdInPlace`;
+- fork fazia o rebase de `lastCenterIdx`, `lastTrackedPage/Chapter` e a notificação somente no `.then()` após o DOM `tick()`.
+
+Commit experimental Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` move a atualização lógica para o callback síncrono e guarda previamente a página que permanecerá, preservando `stripRootChapterId` e metadados por capítulo. Isto aproxima a ordem efetiva do upstream e evita restaurar um índice obsoleto após o DOM tick. A relação com o rollback reportado ainda depende de teste funcional; sem causa raiz confirmada, sem Setup novo e sem merge.

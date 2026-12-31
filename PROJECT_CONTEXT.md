@@ -5926,3 +5926,10 @@ Os workflows terminaram com sucesso no SHA Moku `7932af56fbad07a370e79477aaa4c6a
 - Windows Rust Validation run `52920742289`: 13 testes de biblioteca Tauri passaram, zero falhas.
 
 Estes resultados provam validação automatizada do código, não correção visual/funcional do rollback. O aceite Windows continua pendente; nenhum Setup novo foi gerado. Manter a ordem reader-first até essa validação.
+
+
+## 31/12/2026 — Paridade do trim do Long Strip com o upstream 0.17
+
+Na função de trim de `PageView.svelte`, upstream executa a remoção de chunks e `notifyScrollCenter(rebasedIndex)` no mesmo callback síncrono passado a `LongstripViewer.holdInPlace`. O fork anterior adiava a reindexação de `lastCenterIdx`, `lastTrackedPage/Chapter` e notificação para um `.then()` depois do DOM `tick()`, usando um índice capturado antes da mutação. A diferença pode reintroduzir estado lógico de página anterior após o DOM já ter sido atualizado.
+
+A correção experimental no Moku SHA `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` agora calcula a página retida antes de alterar a lista e atualiza chunks, raiz, índice, progresso local e centro no callback síncrono; `holdInPlace` permanece responsável apenas pela compensação física após `tick()`. Causa raiz ainda não confirmada; CI e sessão funcional no Windows pendentes.

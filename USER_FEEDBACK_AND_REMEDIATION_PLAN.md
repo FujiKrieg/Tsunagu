@@ -3526,3 +3526,10 @@ Moku commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`, branch `integration/upst
 - Desktop Validation run `52920742286`, SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: success; 618/618 unit tests, Svelte/TypeScript diagnostics, translations e build de produção.
 - Windows Rust Validation run `52920742289`, mesmo SHA: success; 13 testes passaram, 0 falhas.
 - A aprovação do CI não equivale a aceite visual/funcional. O usuário ainda precisa validar sessão longa de Long Strip e a barra em janela não maximizada depois de um Setup candidato final; nenhum Setup foi gerado nesta etapa.
+
+
+### Segunda divergência do rollback investigada — trim/auto-append (31/12/2026)
+
+Comparação do upstream Moku 0.17.0 confirmou que o trim remove capítulos antigos e notifica o novo índice no callback síncrono de `holdInPlace`. O fork fazia a notificação/reindexação em um `.then()` após `tick()`, o que não é a mesma ordem e poderia reaplicar um índice antigo depois da atualização do DOM.
+
+Correção experimental em Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`: calcular a página retida antes da mudança e realizar rebase de índice, tracking local e `notifyScrollCenter` dentro do callback síncrono, mantendo a preservação de raiz/chunks do fork. A divergência é confirmada pelo diff; sua relação causal com o sintoma relatado ainda precisa de validação funcional. Não marcar rollback corrigido antes dos testes Windows de auto-append/trim/scroll reverso e retomada.

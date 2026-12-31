@@ -2693,3 +2693,20 @@ Comparação das árvores Git no upstream Moku SHA `6f758488e7a35f3d4c73833fbff3
 - Existem diferenças de conteúdo em 22 caminhos compartilhados, incluindo MangaReader, PageView, ReaderControls, ReaderOverlay, ReaderPresetPanel, ReaderProgressBar, viewers, page/chapter loaders, navigation, progress saver, gestures e reader state. Muitas contêm integrações próprias (Tsunagu, origem/idioma, seek, cache, progresso e proteções); uma diferença de hash não significa por si só função ausente.
 
 **Limite:** esta é uma comparação estrutural e uma inspeção direcionada da lógica de page turn, não prova de paridade comportamental completa. O port permanece em validação funcional. A correção do Long Strip/barra no commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7` passou CI, mas aguarda teste visual/funcional real no Windows. A fase de extensões continua depois do aceite do leitor.
+
+
+## Ajuste da ordem de trim do Long Strip em paridade com upstream — 31/12/2026
+
+A comparação do fluxo real de trim no upstream 0.17.0 e no fork encontrou uma divergência adicional:
+- Upstream `PageView.svelte`: dentro do callback síncrono passado a `holdInPlace`, remove os chunks e chama `strip.notifyScrollCenter(...)` imediatamente; depois `holdInPlace` aguarda `tick()` e ajusta o scroll físico.
+- Fork anterior: removia os chunks no callback, mas aguardava o `.then()` de `holdInPlace` para reindexar `lastCenterIdx`, recuperar `flatPages[nextCenter]`, corrigir `lastTrackedPage/Chapter` e notificar o centro. Isso aplicava a reindexação após o DOM tick usando o índice capturado antes da mudança.
+
+A ordem tardia não é idêntica ao upstream e poderia reaplicar um índice antigo depois da atualização da lista visual; é uma causa plausível para rollback próximo ao trim/auto-append, mas não é causa raiz comprovada sem sessão reproduzível.
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` ([diff](https://github.com/mYagoSec/Moku/commit/ccfcffd8e99c02c3f78c305769f20bf19fd1aa51)) corrige a ordem:
+- calcula a página atual retida antes de alterar a lista;
+- atualiza raiz, chunks, índice rebaseado e dados de página local no mesmo callback síncrono da mutação;
+- chama `notifyScrollCenter(nextCenter)` antes que `holdInPlace` aguarde `tick()`;
+- preserva as proteções/identidade local do fork.
+
+O commit altera somente `src/lib/components/media/manga/PageView.svelte`. Aguarda CI. A aceitação funcional real no Windows permanece pendente; não gerar Setup ainda.

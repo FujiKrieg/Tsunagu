@@ -400,3 +400,30 @@ GitHub API operações executadas sem shell local: criar blobs, criar tree basea
 - Resultado: 33 entradas upstream e 51 no fork, incluindo diretórios. Único arquivo-fonte do upstream sem caminho equivalente no fork: `lib/pageTurn.svelte.ts`. Inspecionada a função correspondente no fork `PageView.svelte`: `runPeelAnim` e `runSpreadPeelAnim` executam animação single/spread diretamente, usando `peelGeometry`, `easeOutCubic`, `PEEL_MS` e `FLIP_MS`; por isso não se adicionou o helper como arquivo duplicado.
 - O fork tem 19 helpers/testes adicionais sem caminho correspondente no upstream: chapterStartPolicy, pageGroups, pageNormalization, progressSaver tests, readerTransitionGuard, readerZoomLayout, scrollHandler, seekActivation, stripAppendGuard, stripLoadWindow e zoomHelpers. Existem 22 caminhos compartilhados com hashes/content diferente, incluindo componentes e lógica de reader. Diferenças requerem revisão funcional; não são automaticamente ausências.
 - Esta inspeção é estrutural e direcionada, não é uma auditoria completa de paridade funcional. Nenhum código funcional foi alterado por este passo; continua pendente validação real do leitor no Windows.
+
+
+## Segunda correção experimental de rollback: ordem síncrona do trim — 31/12/2026
+
+### Investigação e evidência
+
+- Consultado upstream Moku `PageView.svelte` no SHA `6f758488e7a35f3d4c73833fbff3936e0e3f180b`, linhas 145–180. Upstream remove chunks e chama `strip.notifyScrollCenter(rebasedIndex)` dentro do callback síncrono de `holdInPlace`; o helper depois aguarda `tick()` e ajusta o scroll físico.
+- Consultado fork Moku `PageView.svelte` antes do patch, blob `036e288f5e7f482d047b5654febbb37bb2093541`, linhas 201–234. A remoção ocorria no callback, mas rebase de `lastCenterIdx`, atualização de `lastTrackedPage/Chapter` e `notifyScrollCenter` eram adiados para `.then()` pós-`tick()`.
+- Histórico dos commits que introduziram a adaptação: `61dbb338d52faaff62dd111c78770d9fbcfdab50` (port bounded trim), `9513ca906049e77cc457a18a3bcfffa434e6b19c` (rebase pós-tick), `b55667dc60edab1cbd8f2412ff25a1681e02ee96` (identidade de raiz ao append/trim).
+- A diferença temporal poderia reaplicar um índice calculado antes da remoção depois que a lista/DOM já mudou. Plausível para rollback perto de auto-append/trim; não é causa raiz confirmada.
+
+### Alteração
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` — [Fix: Rebase Long Strip trim index before layout restoration](https://github.com/mYagoSec/Moku/commit/ccfcffd8e99c02c3f78c305769f20bf19fd1aa51). Parent `dda3251efe0750bc01d8af49782dfa290361027d`; branch `integration/upstream-017-reader-port-20261230`; force não utilizado; expected parent verificado.
+
+Arquivo alterado:
+- `src/lib/components/media/manga/PageView.svelte`: captura a página lógica atual antes do trim; dentro do callback síncrono atualiza raiz/chunks, índice rebaseado, tracking local por capítulo/página e notifica o novo centro. Removida a mutação lógica adiada no `.then()`; `LongstripViewer.holdInPlace` continua compensando somente a posição física depois do DOM tick.
+
+Blob novo `378aded12094bde1bebb578644525edd370bef53`; tree `f893f0a29199ffb3ac82f3c0ceee9edbcd772326`.
+
+### Testes e limites
+
+- Inspeção estrutural do patch confirmou um único arquivo funcional alterado e a mudança de ordenação descrita.
+- Nenhum teste local ou teste funcional de aplicativo foi executado nesta etapa.
+- CI ainda não tinha criado runs para o novo SHA no momento do commit; consultar Actions depois.
+- O patch depende de CI e de teste manual no Windows: 4+ capítulos, auto-append, trim repetido, scroll para trás/frente durante mudanças, capítulo atual/progresso, retomada e barra inferior em janela redimensionada.
+- Nenhum Setup novo foi produzido; nenhum merge, alteração upstream, main, branch estável, banco, backup ou dado local.

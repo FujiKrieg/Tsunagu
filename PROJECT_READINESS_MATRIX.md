@@ -1208,3 +1208,10 @@ Esta ordem supersede a prioridade extension-first registrada em 29/12/2026.
 - [Windows Rust Validation run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289), mesmo SHA: success — 13 Windows Tauri library tests passed, 0 failed.
 - CI automatizado passou. **Aceite visual/funcional do leitor continua pendente**; não marcar rollback ou barra como corrigidos em produção até teste manual no Windows.
 - Setup novo não gerado. O usuário ainda precisa verificar o candidato final depois dos gates de reader.
+
+
+### Regressão do índice durante o trim — correção experimental em 31/12/2026
+
+O diff upstream 0.17.0 vs fork identificou diferença no momento da reindexação durante `trimStrip`: upstream remove chunks e chama `notifyScrollCenter` no callback síncrono de `holdInPlace`; o fork aguardava `.then()` pós-`tick()` para reindexar e notificar. Isso poderia fazer o índice antigo ser reaplicado após atualização visual. Hipótese, ainda não causa raiz confirmada.
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` alinha a ordem ao upstream e preserva a raiz e identidade do fork. CI pendente no momento deste registro; não existe Setup novo. Gate funcional: auto-append com 4+ capítulos, trim depois de mais dois capítulos, scroll manual antes/durante/após o trim, reversão, página/progresso corretos e barra inferior em janela não maximizada.

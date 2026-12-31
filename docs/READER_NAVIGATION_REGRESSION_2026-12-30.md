@@ -128,3 +128,10 @@ No commit Moku `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
 - [Windows Rust Validation run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289): success; 13 testes passaram, 0 falhas.
 
 CI está verde; a regressão continua aberta até a reprodução/validação visual e funcional no Windows. Não foi gerado Setup novo.
+
+
+### Diferença de ordenação no trim identificada em 31/12/2026
+
+Upstream Moku 0.17.0 `PageView.svelte` executa `stripChunks = stripChunks.slice(drop)` e `strip.notifyScrollCenter(rebasedIndex)` dentro do callback síncrono de `holdInPlace`. No fork, a remoção era síncrona, mas a reindexação de `lastCenterIdx`, `lastTrackedPage/Chapter` e notificação ocorriam em `.then()` depois do `tick()` interno de `holdInPlace`. O fork, portanto, podia reaplicar um centro capturado anteriormente depois que a lista visual já havia mudado.
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` move o rebase e notificação para o callback síncrono e pré-calcula a página retida na lista antiga. Isso alinha a sequência com upstream sem remover identidade e proteção do fork. É hipótese plausível para a regressão, não causa raiz provada. Testar no Windows auto-append com 4+ capítulos, trim e rolagem manual durante as mudanças; validar progress/save e sequência monotônica.
