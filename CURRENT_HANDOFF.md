@@ -2615,3 +2615,21 @@ No Moku HEAD de código `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d`, Desktop Vali
 Depois da rodada intermediária, ProgressSaver foi desacoplado do import runtime de Tsunagu e recebe uma função injetada; MangaReader injeta o sender real. Também foi corrigida a seleção de página ativa durante append: anexar o capítulo seguinte preserva o índice; trocar capítulo-base reseta; trim recalcula a posição após o DOM; a identidade da obra agora é observada no efeito que faz flush de progresso.
 
 O port continua sem Setup e sem teste manual/aceite no Windows. Não declarar rollback corrigido. A PR #2 permanece draft e não mesclada.
+
+
+### Addendum — Setup candidato Moku Test 0.17.1 gerado (31/12/2026)
+
+O workflow Windows Test Installer #200 concluiu com success: https://github.com/mYagoSec/Moku/actions/runs/52897308471. O artefato Actions 18303002278 contém somente:
+- Moku-Test_0.17.1_x64-setup.exe (125.082.370 bytes)
+- Moku-Test_0.17.1_x64-setup.exe.sha256
+- BUILD-MANIFEST.txt
+
+SHA-256 do Setup: 9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831. O checksum foi recalculado sobre o executável extraído do artefato e conferiu com o sidecar. O ZIP continha exatamente esses três arquivos, sem pacote portable ou formatos extras.
+
+Validações no Moku SHA 0aea6bb254629ce4c2cdee75e861f5921fa2deaa: Desktop Validation run 52897316109 success, 618/618 testes; Windows Rust Validation run 52897316069 success. Tsunagu SHA 296015172b9d55404c51c20244ed03c43e743aa2, CI run 52856369118 success; o backend Windows, sandbox JAR e runtime Java reduzido foram construídos do fork. Manifesto registra os mesmos SHAs e runs.
+
+O Setup foi compilado com target x86_64-pc-windows-msvc, nome Moku Test, identificador separado io.github.MokuProject.Moku.Test e hooks NSIS de teste vazios; não há ações globais de encerramento de processos ou firewall. A inspeção estática do envelope NSIS retorna PE32/i386 (launcher); não foi extraído/inspecionado separadamente o executável interno. Confirmar a arquitetura do aplicativo instalado no Windows.
+
+Próximo passo obrigatório: instalar o candidato Moku Test e executar aceite manual do leitor. Validar Long Strip com 4+ capítulos, append automático, fim/transição, scroll para trás, trim, progresso/retomada e Single/Double com pan/zoom/wheel/RTL/LTR. A regra permanece: capítulo novo começa na página 1; reabrir o mesmo capítulo retoma o progresso.
+
+O Setup estar gerado e o CI estar verde não prova que o rollback foi corrigido. Não mesclar PR #2, não alterar work/windows-desktop e não tratar o aceite manual como concluído antes do teste do usuário.
