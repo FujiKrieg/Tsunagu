@@ -119,3 +119,12 @@ Executar no Windows, com mais de quatro capítulos em Long Strip:
 7. redimensionar a janela, maximizar/restaurar, e confirmar barra inferior inteira sem cortes.
 
 CI no SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: Desktop run `52920742286` e Windows Rust run `52920742289` estavam queued no registro inicial. Sem Setup novo e sem aceite manual nesta etapa.
+
+
+### Resultado dos checks automatizados da correção inicial (31/12/2026)
+
+No commit Moku `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
+- [Desktop Validation run 52920742286](https://github.com/mYagoSec/Moku/actions/runs/52920742286): success; diagnostics e traduções passaram, 618/618 unit tests, production frontend build passou.
+- [Windows Rust Validation run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289): success; 13 testes passaram, 0 falhas.
+
+CI está verde; a regressão continua aberta até a reprodução/validação visual e funcional no Windows. Não foi gerado Setup novo.

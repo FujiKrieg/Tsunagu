@@ -374,3 +374,11 @@ GitHub API operações executadas sem shell local: criar blobs, criar tree basea
 - Nenhum Setup novo foi produzido, nenhum artefato novo foi publicado e nenhum dado/backup local, banco, extensão de terceiros, `main`, upstream, branch estável ou PR foi modificado/mesclado.
 - Tsunagu recebeu apenas a cópia documental compartilhada; não houve commit de código no backend.
 - Próxima ação: aguardar/consultar os dois runs no SHA exato; corrigir eventuais falhas; depois executar os testes visuais/funcionais Windows antes de declarar resolução e antes de iniciar o port das melhorias de extensões.
+
+
+## Resultado dos workflows no SHA 7932af5 — 31/12/2026
+
+- Moku Desktop Validation run `52920742286`, commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: workflow success. Job `Frontend check, tests and static build` (`163839942055`) passou Svelte/TypeScript diagnostics, interface translation checks, unit tests e production frontend build. Log de teste: `tests 618`, `pass 618`; sem falhas reportadas.
+- Windows Rust Validation run `52920742289`, mesmo commit: workflow success. Job `Windows Tauri library tests` (`163839942518`) terminou `13 passed; 0 failed`.
+- Os workflows foram consultados novamente após o estado queued inicial; ambos agora estão `completed/success`.
+- Não foi executado teste visual/funcional do aplicativo no Windows do usuário. Não foram testados Long Strip 4+ capítulos, late image decode em sessão real, auto-append, retorno manual, trim, retomada, nem layout da barra em janela redimensionada. Nenhum Setup novo foi gerado. Portanto, o patch passou CI, mas o bug ainda não pode ser declarado corrigido.

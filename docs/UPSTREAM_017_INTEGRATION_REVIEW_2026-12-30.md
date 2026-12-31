@@ -152,3 +152,12 @@ A análise confirmou que a integração 0.17.1 havia deixado os hooks de âncora
 ### Mudança de prioridade aprovada
 
 A partir de 31/12/2026, fechar a integração e validação do leitor upstream 0.17 vem antes do port das melhorias de extensões. Após aceite funcional do leitor, avançar nos itens de `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Pesquisa Global não aprovada; não fazer merge amplo nem mesclar PR #2 sem autorização.
+
+
+### Resultado dos workflows para o commit 7932af5
+
+Os workflows completaram com sucesso no SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
+- Desktop Validation run `52920742286`: 618/618 unit tests, Svelte/TypeScript, traduções e build frontend passaram.
+- Windows Rust Validation run `52920742289`: 13 testes passaram, 0 falhas.
+
+O estado agora é CI verde, mas aceite visual/funcional pendente. Não gerar Setup novo até fechar os cenários Long Strip e responsividade da barra; não iniciar o port de extensões antes da aceitação do leitor.

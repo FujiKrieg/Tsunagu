@@ -3519,3 +3519,10 @@ A barra de `ReaderProgressBar.svelte` usava largura calculada com `100vw`, sem r
 ### Estado e gates
 
 Moku commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`, branch `integration/upstream-017-reader-port-20261230`. Moku Desktop Validation run `52920742286` e Windows Rust Validation `52920742289` estavam queued no SHA exato no início da atualização. Sem Setup novo e sem aceite manual nesta etapa.
+
+
+### Atualização dos checks automáticos — correção inicial do leitor (31/12/2026)
+
+- Desktop Validation run `52920742286`, SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: success; 618/618 unit tests, Svelte/TypeScript diagnostics, translations e build de produção.
+- Windows Rust Validation run `52920742289`, mesmo SHA: success; 13 testes passaram, 0 falhas.
+- A aprovação do CI não equivale a aceite visual/funcional. O usuário ainda precisa validar sessão longa de Long Strip e a barra em janela não maximizada depois de um Setup candidato final; nenhum Setup foi gerado nesta etapa.

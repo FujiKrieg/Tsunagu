@@ -1200,3 +1200,11 @@ Esta ordem supersede a prioridade extension-first registrada em 29/12/2026.
 - Moku Desktop Validation run `52920742286`: queued no SHA `7932af56fbad07a370e79477aaa4c6a40bc74ce7`.
 - Moku Windows Rust Validation run `52920742289`: queued no mesmo SHA.
 - Nenhum teste local, validação visual, novo Setup ou aceite funcional ocorreu nesta etapa documental.
+
+
+### Resultado final dos workflows — correção inicial do leitor (31/12/2026)
+
+- [Moku Desktop Validation run 52920742286](https://github.com/mYagoSec/Moku/actions/runs/52920742286), commit `7932af56fbad07a370e79477aaa4c6a40bc74ce7`: success — Svelte/TypeScript diagnostics, translations, 618/618 unit tests, production frontend build.
+- [Windows Rust Validation run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289), mesmo SHA: success — 13 Windows Tauri library tests passed, 0 failed.
+- CI automatizado passou. **Aceite visual/funcional do leitor continua pendente**; não marcar rollback ou barra como corrigidos em produção até teste manual no Windows.
+- Setup novo não gerado. O usuário ainda precisa verificar o candidato final depois dos gates de reader.

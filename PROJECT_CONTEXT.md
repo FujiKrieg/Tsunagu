@@ -5917,3 +5917,12 @@ A correção experimental está no Moku SHA `7932af56fbad07a370e79477aaa4c6a40bc
 ### Ordem de trabalho aprovada em 31/12/2026
 
 Primeiro recuperar o leitor upstream Moku 0.17 e fechar rollback + responsividade da barra inferior. Somente após aceite funcional do leitor, implementar os recursos de extensões aprovados no documento `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Essa ordem substitui a prioridade extension-first antiga. Pesquisa Global continua não aprovada; não fazer merge amplo nem tocar em main/upstream/PR estável/dados/backup/extensões de terceiros.
+
+
+## 31/12/2026 — Resultado dos checks automáticos da correção inicial do leitor
+
+Os workflows terminaram com sucesso no SHA Moku `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
+- Desktop Validation run `52920742286`: Svelte/TypeScript, traduções, 618/618 unit tests e build frontend de produção passaram.
+- Windows Rust Validation run `52920742289`: 13 testes de biblioteca Tauri passaram, zero falhas.
+
+Estes resultados provam validação automatizada do código, não correção visual/funcional do rollback. O aceite Windows continua pendente; nenhum Setup novo foi gerado. Manter a ordem reader-first até essa validação.

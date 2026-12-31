@@ -2673,3 +2673,12 @@ Correção experimental commitada no Moku: `7932af56fbad07a370e79477aaa4c6a40bc7
 - Moku Windows Rust Validation run `52920742289`: queued no mesmo commit.
 - Nenhum Setup novo foi gerado. Não reutilizar a versão 0.17.1; seguir `docs/BUILD_VERSIONING_POLICY.md` apenas depois de CI e aceitação.
 - Após CI: revisar logs/diff, corrigir eventuais falhas e validar manualmente Long Strip por 4+ capítulos, append automático, scroll para trás, trim, troca de capítulo, retomada, e barra inferior em janela redimensionada/não maximizada. Só então iniciar a fase de extensões.
+
+
+## Fechamento dos workflows de validação da correção do leitor — 31/12/2026
+
+Os dois workflows concluíram com sucesso no SHA exato do código Moku `7932af56fbad07a370e79477aaa4c6a40bc74ce7`:
+- [Moku Desktop Validation — run 52920742286](https://github.com/mYagoSec/Moku/actions/runs/52920742286): success; Svelte/TypeScript, traduções, 618/618 unit tests e production frontend build.
+- [Windows Rust Validation — run 52920742289](https://github.com/mYagoSec/Moku/actions/runs/52920742289): success; Windows Tauri library tests, 13 passed / 0 failed.
+
+Isso libera a validação visual/funcional no Windows, mas **não prova que o rollback foi corrigido**. Nenhum Setup novo foi produzido. O próximo gate continua sendo sessão Long Strip 4+ capítulos, append, scroll reverso, trim, troca de capítulo, retomada e redimensionamento da janela; depois do aceite do leitor, iniciar a etapa de extensões.
