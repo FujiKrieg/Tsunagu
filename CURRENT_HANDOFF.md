@@ -2582,3 +2582,8 @@ O usuário esclareceu que, no teste manual dele, **não percebeu o retorno/rollb
 O port foi ampliado com o panner oficial 0.17 para páginas maiores: `pagePan.ts`, `pagePan.test.ts`, `pagePanner.svelte.ts`, geometria `inspectPanRange` em `inspectGestures.ts`, integração no `PageView` e roteamento em `MangaReader`. O pan é tentado antes de virar páginas Single/Double, com wheel, RTL/LTR e canto de entrada; o offset salvo do capítulo/página deve ser preservado na retomada.
 
 O CI encontrou uma duplicação de `clampInspectPan` após o port da geometria. Ela foi removida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. O Execution Log contém os runs que falharam em heads anteriores e esse ajuste. O código permanece parcial; aguardar CI no HEAD atual, revisar eventuais novos erros e só então avançar a próxima fatia. Ainda não há Setup nem teste manual; não declarar rollback corrigido.
+
+
+### Resultado de CI — primeira fatia do port (30/12/2026)
+
+No Moku SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2`, Moku Desktop Validation run `52882624970` concluiu **success** (Svelte/TypeScript, traduções, unit tests e build de produção). No Windows Rust Validation run `52882624926`, a etapa de testes Rust nativos concluiu **success**, mas o job ainda aparecia em limpeza/cache posterior no último snapshot; verificar o estado final do workflow antes de registrar o run como integralmente concluído. Sem Setup e sem teste visual/aceite manual até agora. O rollback não está declarado resolvido.
