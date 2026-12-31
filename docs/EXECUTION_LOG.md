@@ -506,3 +506,11 @@ No momento desta entrada, a mudança de versão/workflow está sendo preparada p
 - Artefato: gerado; manifesto validado; conteúdo do ZIP confirmado; SHA-256 independentemente verificado.
 - Leitor: **não declarado corrigido**. O Setup precisa de validação manual: Long Strip com 4+ capítulos, auto-append, trim repetido, rolagem reversa durante carregamento/trim, sequência sem páginas repetidas, capítulo diferente começa na página 1, retomada do mesmo capítulo e rodapé em janela redimensionada/restaurada com `readerContainerized`.
 - Somente depois do aceite funcional do leitor iniciar as melhorias de extensões aprovadas em `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Pesquisa Global continua fora do escopo.
+
+
+## Commits que registram o candidato 0.17.2 e a conferência documental — 31/12/2026
+
+- Moku commit de documentação do candidato/artefato: `7783f5aa731882481ecb31d6b3468418b08bbf25`, parent `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`.
+- Tsunagu espelho documental correspondente: `149d77ac2b0b7fc9ffa9fa55cd9d96cb5fe22952`, parent `724a732cf1d997df7213d1885c3ebcc4d03efd24`.
+- Os dois commits atualizaram as mesmas seis cópias compartilhadas: `CURRENT_HANDOFF.md`, `PROJECT_READINESS_MATRIX.md`, `USER_FEEDBACK_AND_REMEDIATION_PLAN.md`, `docs/READER_NAVIGATION_REGRESSION_2026-12-30.md`, `docs/UPSTREAM_017_INTEGRATION_REVIEW_2026-12-30.md` e `docs/EXECUTION_LOG.md`. Os blobs Git foram conferidos iguais após o push.
+- `docs/BUILD_VERSIONING_POLICY.md` permanece canônico somente no Moku e foi atualizado no commit Moku `7783f5aa731882481ecb31d6b3468418b08bbf25` com a linha do Setup 0.17.2, SHA e situação consumida/aguardando aceite. `DOCUMENTATION_INDEX.md` não precisou de atualização: nenhum Markdown foi criado, renomeado ou removido.
