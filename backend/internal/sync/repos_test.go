@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,124 +20,91 @@ import (
 func TestArchivedRepositoryKeepsInstalledExtensionOwnership(t *testing.T) {
 	dir := t.TempDir()
 	conn, err := db.Open(filepath.Join(dir, "t.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { conn.Close() })
-	q := sqlcgen.New(conn)
-	s := New(conn, q, dir, dir)
-	ctx := context.Background()
-	repoA, err := s.ensureRepository(ctx, "https://a/index.min.json", "A", "manga")
-	if err != nil {
-		t.Fatal(err)
-	}
-	repoB, err := s.ensureRepository(ctx, "https://b/index.min.json", "B", "manga")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pkg := "eu.kanade.tachiyomi.extension.en.x"
-	index := func(apk string) []repository.ParsedExtension {
-		return []repository.ParsedExtension{{PackageName: pkg, Name: "X", VersionName: "1", Lang: "en", ApkURL: apk}}
-	}
-
-	if err := s.applyRepoIndex(ctx, repoA.ID, index("https://a/x.apk")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.applyRepoIndex(ctx, repoB.ID, index("https://b/x.apk")); !errors.Is(err, ErrExtensionPackageOwnedByAnotherRepository) {
-		t.Fatalf("second repository package collision error = %v, want explicit ownership conflict", err)
-	}
-	ext, err := q.GetExtensionByPackageName(ctx, pkg)
-	if err != nil || ext.RepositoryID != repoA.ID || ext.ApkUrl != "https://a/x.apk" {
-		t.Fatalf("mirror overwrote the owning repo's row: %+v %v", ext, err)
-	}
-
-	if _, err := conn.Exec(`UPDATE extensions SET installed = TRUE, installed_version = '1' WHERE id = ?`, ext.ID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.DeleteRepository(ctx, repoA.ID); err != nil {
-		t.Fatal(err)
-	}
-	ext, err = q.GetExtensionByPackageName(ctx, pkg)
-	if err != nil || ext.RepositoryID != repoA.ID || !ext.Installed {
-		t.Fatalf("archiving changed installed extension ownership/state: %+v %v", ext, err)
-	}
-
-	// A still-active mirror must not silently take over an extension whose source
-	// repository was archived. Re-link/reinstall belongs to a later explicit step.
-	if err := s.applyRepoIndex(ctx, repoB.ID, index("https://b/updated.apk")); !errors.Is(err, ErrExtensionPackageOwnedByAnotherRepository) {
-		t.Fatalf("archived-owner conflict error = %v, want explicit ownership conflict", err)
-	}
-	ext, err = q.GetExtensionByPackageName(ctx, pkg)
-	if err != nil || ext.RepositoryID != repoA.ID || ext.ApkUrl != "https://a/x.apk" || !ext.Installed {
-		t.Fatalf("active mirror silently took over an archived repository's extension: %+v %v", ext, err)
-	}
-	if active, err := q.ListExtensionsByRepository(ctx, repoA.ID); err != nil || len(active) != 0 {
-		t.Fatalf("archived repository still exposed catalog entries: %d, %v", len(active), err)
-	}
-}
-
-func TestApplyRepoIndexReportsPackageConflictAndPreservesExistingOwner(t *testing.T) {
-	dir := t.TempDir()
-	conn, err := db.Open(filepath.Join(dir, "repository-package-conflict.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	t.Cleanup(func() { _ = conn.Close() })
 	q := sqlcgen.New(conn)
 	s := New(conn, q, dir, dir)
 	ctx := context.Background()
+	repoA, err := s.ensureRepository(ctx, "https://a/index.min.json", "A", "manga")
+	if err != nil { t.Fatal(err) }
+	repoB, err := s.ensureRepository(ctx, "https://b/index.min.json", "B", "manga")
+	if err != nil { t.Fatal(err) }
+	const pkg = "eu.kanade.tachiyomi.extension.en.x"
+	index := func(name, apk string) []repository.ParsedExtension {
+		return []repository.ParsedExtension{{PackageName:pkg, Name:name, VersionName:"1", Lang:"en", ApkURL:apk}}
+	}
+	if err := s.applyRepoIndex(ctx, repoA.ID, index("X from A", "https://a/x.apk")); err != nil { t.Fatal(err) }
+	if err := s.applyRepoIndex(ctx, repoB.ID, index("X from B", "https://b/x.apk")); err != nil {
+		t.Fatalf("composite identity should allow same package in another repository: %v", err)
+	}
+	type owner struct { id int64; name, apk string }
+	readOwner := func(repositoryID int64) owner {
+		t.Helper()
+		var got owner
+		if err := conn.QueryRowContext(ctx, "SELECT id, name, apk_url FROM extensions WHERE repository_id = ? AND package_name = ?", repositoryID, pkg).Scan(&got.id, &got.name, &got.apk); err != nil { t.Fatal(err) }
+		return got
+	}
+	a, b := readOwner(repoA.ID), readOwner(repoB.ID)
+	if a.id == b.id || a.name != "X from A" || a.apk != "https://a/x.apk" || b.name != "X from B" || b.apk != "https://b/x.apk" {
+		t.Fatalf("same package rows were not independently owned: A=%+v B=%+v", a, b)
+	}
+	if _, err := conn.ExecContext(ctx, "UPDATE extensions SET installed = TRUE, installed_version = '1' WHERE id = ?", a.id); err != nil { t.Fatal(err) }
+	if err := s.DeleteRepository(ctx, repoA.ID); err != nil { t.Fatal(err) }
+	a = readOwner(repoA.ID)
+	if a.name != "X from A" || a.apk != "https://a/x.apk" { t.Fatalf("archiving A changed its retained owner: %+v", a) }
+	if err := s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{{PackageName:pkg, Name:"X from B updated", VersionName:"2", Lang:"en", ApkURL:"https://b/x-v2.apk"}}); err != nil { t.Fatal(err) }
+	a, b = readOwner(repoA.ID), readOwner(repoB.ID)
+	var aInstalled bool
+	if err := conn.QueryRowContext(ctx, "SELECT installed FROM extensions WHERE id = ?", a.id).Scan(&aInstalled); err != nil { t.Fatal(err) }
+	if !aInstalled || a.apk != "https://a/x.apk" || b.apk != "https://b/x-v2.apk" || b.name != "X from B updated" {
+		t.Fatalf("updating B crossed repository ownership: A=%+v installed=%v B=%+v", a, aInstalled, b)
+	}
+	if active, err := q.ListExtensionsByRepository(ctx, repoA.ID); err != nil || len(active) != 0 {
+		t.Fatalf("archived repository exposed catalog entries: %d, %v", len(active), err)
+	}
+}
 
+func TestApplyRepoIndexAllowsSamePackageAcrossRepositories(t *testing.T) {
+	dir := t.TempDir()
+	conn, err := db.Open(filepath.Join(dir, "repository-package-coexistence.db"))
+	if err != nil { t.Fatal(err) }
+	t.Cleanup(func() { _ = conn.Close() })
+	q := sqlcgen.New(conn)
+	s := New(conn, q, dir, dir)
+	ctx := context.Background()
 	repoA, err := s.ensureRepository(ctx, "https://conflict-a.example/index.min.json", "A", "manga")
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	repoB, err := s.ensureRepository(ctx, "https://conflict-b.example/index.min.json", "B", "manga")
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	if err != nil { t.Fatal(err) }
 	const sharedPackage = "org.example.shared.reader"
 	const repoBOnlyPackage = "org.example.repo-b.only"
 	if err := s.applyRepoIndex(ctx, repoA.ID, []repository.ParsedExtension{{
-		PackageName: sharedPackage, Name: "Reader A", VersionName: "1.0",
-		Lang: "en", ApkURL: "https://conflict-a.example/reader.apk",
-	}}); err != nil {
-		t.Fatal(err)
-	}
+		PackageName:sharedPackage, Name:"Reader A", VersionName:"1.0", Lang:"en",
+		ApkURL:"https://conflict-a.example/reader.apk",
+	}}); err != nil { t.Fatal(err) }
+	if err := s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{
+		{PackageName:sharedPackage, Name:"Reader B", VersionName:"2.0", Lang:"pt-br", ApkURL:"https://conflict-b.example/reader.apk"},
+		{PackageName:repoBOnlyPackage, Name:"B-only", VersionName:"1.0", Lang:"en", ApkURL:"https://conflict-b.example/only.apk"},
+	}); err != nil { t.Fatalf("repository B composite sync: %v", err) }
 
-	err = s.applyRepoIndex(ctx, repoB.ID, []repository.ParsedExtension{
-		{PackageName: sharedPackage, Name: "Reader B", VersionName: "2.0", Lang: "pt-br", ApkURL: "https://conflict-b.example/reader.apk"},
-		{PackageName: repoBOnlyPackage, Name: "B-only", VersionName: "1.0", Lang: "en", ApkURL: "https://conflict-b.example/only.apk"},
-	})
-	if !errors.Is(err, ErrExtensionPackageOwnedByAnotherRepository) {
-		t.Fatalf("repository B sync error = %v, want package ownership conflict", err)
+	var count int
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM extensions WHERE package_name = ?", sharedPackage).Scan(&count); err != nil { t.Fatal(err) }
+	if count != 2 { t.Fatalf("same package in two repositories produced %d rows, want 2", count) }
+	var aName, aAPK, bName, bAPK string
+	if err := conn.QueryRowContext(ctx, "SELECT name, apk_url FROM extensions WHERE repository_id = ? AND package_name = ?", repoA.ID, sharedPackage).Scan(&aName,&aAPK); err != nil { t.Fatal(err) }
+	if err := conn.QueryRowContext(ctx, "SELECT name, apk_url FROM extensions WHERE repository_id = ? AND package_name = ?", repoB.ID, sharedPackage).Scan(&bName,&bAPK); err != nil { t.Fatal(err) }
+	if aName != "Reader A" || aAPK != "https://conflict-a.example/reader.apk" || bName != "Reader B" || bAPK != "https://conflict-b.example/reader.apk" {
+		t.Fatalf("repository extension metadata crossed owners: A=%q/%q B=%q/%q", aName,aAPK,bName,bAPK)
 	}
-	if !strings.Contains(err.Error(), sharedPackage) {
-		t.Fatalf("conflict error does not identify package %q: %v", sharedPackage, err)
+	if _, err := q.GetExtensionByPackageName(ctx, sharedPackage); !errors.Is(err, ErrAmbiguousExtensionPackageName) {
+		t.Fatalf("legacy package-only lookup error = %v, want explicit ambiguity", err)
 	}
-
-	shared, err := q.GetExtensionByPackageName(ctx, sharedPackage)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shared.RepositoryID != repoA.ID || shared.Name != "Reader A" || shared.ApkUrl != "https://conflict-a.example/reader.apk" {
-		t.Fatalf("conflicting repository replaced existing owner: %+v", shared)
-	}
-	bOnly, err := q.GetExtensionByPackageName(ctx, repoBOnlyPackage)
-	if err != nil {
-		t.Fatalf("non-conflicting entry from partial index was not retained: %v", err)
-	}
-	if bOnly.RepositoryID != repoB.ID {
-		t.Fatalf("non-conflicting entry belongs to repository %d, want %d", bOnly.RepositoryID, repoB.ID)
-	}
-
+	var bOnlyCount int
+	if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM extensions WHERE repository_id = ? AND package_name = ?", repoB.ID, repoBOnlyPackage).Scan(&bOnlyCount); err != nil { t.Fatal(err) }
+	if bOnlyCount != 1 { t.Fatal("non-conflicting repository B entry was not retained") }
 	var lastSynced sql.NullTime
-	if err := conn.QueryRowContext(ctx, "SELECT last_synced_at FROM repositories WHERE id = ?", repoB.ID).Scan(&lastSynced); err != nil {
-		t.Fatal(err)
-	}
-	if lastSynced.Valid {
-		t.Fatalf("repository with an unhandled package conflict was marked synced at %v", lastSynced.Time)
-	}
+	if err := conn.QueryRowContext(ctx, "SELECT last_synced_at FROM repositories WHERE id = ?", repoB.ID).Scan(&lastSynced); err != nil { t.Fatal(err) }
+	if !lastSynced.Valid { t.Fatal("repository B with fully applied composite index was not marked synced") }
 }
 
 func TestSyncAllRepositoriesFetchesIndexesConcurrentlyAndPreservesOrder(t *testing.T) {

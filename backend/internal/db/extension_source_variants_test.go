@@ -72,6 +72,7 @@ func TestUnavailableImportedVariantRelinksByRetainedIdentity(t *testing.T) {
 				SupportsLatest: true,
 				BaseUrl: "https://example.test",
 				IsPreferred: false,
+				Available: true,
 			}
 			if tc.catalogExistsBefore {
 				// A previously discovered catalog entry has lost its extension row.
@@ -173,6 +174,7 @@ func TestUnavailableImportedVariantWithoutPackageIsNotGuessed(t *testing.T) {
 		Lang: "pt-BR",
 		ContentType: "manga",
 		IsPreferred: false,
+		Available: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -284,6 +286,7 @@ func TestUpsertExtensionSourceVariantRejectsMismatchedOwnerPackage(t *testing.T)
 		Name: "Wrong owner",
 		Lang: "en",
 		ContentType: "manga",
+		Available: true,
 	}
 	if err := q.UpsertExtensionSourceVariant(ctx, mismatch); !errors.Is(err, sqlcgen.ErrExtensionSourceVariantOwnerMismatch) {
 		t.Fatalf("mismatched variant owner error = %v, want ErrExtensionSourceVariantOwnerMismatch", err)
@@ -446,6 +449,7 @@ func TestExtensionSourceVariantIdentityModeIsCachedAcrossRepeatedUpserts(t *test
 			Lang:        "en",
 			ContentType: "manga",
 			IsPreferred: i == 10,
+			Available: true,
 		})
 		if err != nil {
 			t.Fatalf("upsert source variant %d: %v", i, err)

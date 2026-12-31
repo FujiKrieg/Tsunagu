@@ -79,7 +79,7 @@ func TestExtensionLifecycleByIDTouchesOnlySelectedLocalRow(t *testing.T) {
 	if !installed.Installed || !installed.JarPath.Valid {
 		t.Fatalf("target extension was not installed: %+v", installed)
 	}
-	if got, want := filepath.Base(installed.JarPath.String), "ext-2-1.0.apk"; got != want {
+	if got, want := filepath.Base(installed.JarPath.String), installed.RuntimeID+"-1.0.apk"; got != want {
 		t.Fatalf("artifact filename = %q, want %q", got, want)
 	}
 
@@ -104,7 +104,7 @@ func TestExtensionLifecycleByIDTouchesOnlySelectedLocalRow(t *testing.T) {
 	if !updated.InstalledVersion.Valid || updated.InstalledVersion.String != "2.0" || !updated.JarPath.Valid {
 		t.Fatalf("target extension did not update: %+v", updated)
 	}
-	if got, want := filepath.Base(updated.JarPath.String), "ext-2-2.0.apk"; got != want {
+	if got, want := filepath.Base(updated.JarPath.String), updated.RuntimeID+"-2.0.apk"; got != want {
 		t.Fatalf("updated artifact filename = %q, want %q", got, want)
 	}
 	if secondVersionRequests != 1 {
@@ -158,8 +158,6 @@ func TestExtensionLifecycleUsesPersistedRuntimeIDWhenAvailable(t *testing.T) {
 	repoKey, err := repository.RepositoryIdentityKey(repoURL)
 	if err != nil { t.Fatal(err) }
 	if _, err := conn.ExecContext(ctx, "INSERT INTO repositories (id, index_url, name, repository_key) VALUES (1, ?, 'Runtime IDs', ?)", repoURL, repoKey); err != nil { t.Fatal(err) }
-	if _, err := conn.ExecContext(ctx, "ALTER TABLE extensions ADD COLUMN runtime_id TEXT"); err != nil { t.Fatalf("add runtime_id column: %v", err) }
-	if _, err := conn.ExecContext(ctx, "CREATE UNIQUE INDEX idx_extensions_runtime_id_test ON extensions(runtime_id)"); err != nil { t.Fatalf("add runtime_id unique index: %v", err) }
 	if _, err := conn.ExecContext(ctx, `
 		INSERT INTO extensions (repository_id, package_name, name, version, content_type, lang, apk_url, runtime_id)
 		VALUES (1, 'eu.example.reader', 'Reader', '1.0', 'manga', 'en', ?, ?)

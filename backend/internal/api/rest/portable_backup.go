@@ -1034,115 +1034,109 @@ func restorePortableSourceVariants(ctx context.Context, db *sql.DB, archive *bac
 	if archive == nil || archive.Manifest.Version < 3 || len(archive.SourceVariants) == 0 {
 		return nil
 	}
+	q := sqlcgen.New(db)
 	var warnings []string
 	for _, item := range archive.SourceVariants {
+		if !validPortableRepositoryKey(item.RepositoryKey) || !validPortablePackageName(item.PackageName) || item.SourceID <= 0 {
+			warnings = append(warnings, fmt.Sprintf("source variant %s/%d has an invalid repository identity and was skipped", item.PackageName, item.SourceID))
+			continue
+		}
+
 		var ownerID int64
-		var ownerURL, ownerKey, ownerAPK string
+		var ownerURL, ownerKey string
 		ownerErr := db.QueryRowContext(ctx, `
-SELECT e.id, r.index_url, COALESCE(r.repository_key, ''), e.apk_url
-FROM extensions e
-JOIN repositories r ON r.id = e.repository_id
-WHERE e.package_name = ?
-LIMIT 1`, item.PackageName).Scan(&ownerID, &ownerURL, &ownerKey, &ownerAPK)
-		hasOwner := ownerErr == nil
+			SELECT e.id, r.index_url, COALESCE(r.repository_key, '')
+			FROM extensions e
+			JOIN repositories r ON r.id = e.repository_id
+			WHERE r.repository_key = ? AND e.package_name = ?
+			ORDER BY e.id
+			LIMIT 1
+		`, item.RepositoryKey, item.PackageName).Scan(&ownerID, &ownerURL, &ownerKey)
+		exactOwner := ownerErr == nil
 		if ownerErr != nil && ownerErr != sql.ErrNoRows {
 			warnings = append(warnings, fmt.Sprintf("source variant %s/%d owner lookup failed: %v", item.PackageName, item.SourceID, ownerErr))
 			continue
 		}
-		if hasOwner && ownerKey == "" {
-			if ownerURL == "local:sideload" {
-				if ownerAPK == "" {
-					ownerKey = repository.SideloadRepositoryKey
-				}
-			} else {
-				ownerKey, _ = repository.RepositoryIdentityKey(ownerURL)
-			}
-		}
-		exactOwner := hasOwner && ownerKey == item.RepositoryKey
-		extensionID := any(nil)
-		if exactOwner {
-			extensionID = ownerID
+		if exactOwner && ownerKey != item.RepositoryKey {
+			// The owner query is scoped by repository_key, but fail closed if the
+			// stored row disagrees rather than deriving a different owner.
+			warnings = append(warnings, fmt.Sprintf("source variant %s/%d has a conflicting local repository identity", item.PackageName, item.SourceID))
+			continue
 		}
 
-		var existingKey string
+		extensionID := sql.NullInt64{}
+		if exactOwner {
+			extensionID = sql.NullInt64{Int64: ownerID, Valid: true}
+		}
+
+		// Inspect only the same composite identity. A copy from another repository
+		// is an independent row, not a conflict that may be overwritten.
 		var existingExtensionID sql.NullInt64
 		existingErr := db.QueryRowContext(ctx, `
-SELECT COALESCE(repository_key, ''), extension_id
-FROM extension_source_variants
-WHERE package_name = ? AND source_id = ?`, item.PackageName, item.SourceID).Scan(&existingKey, &existingExtensionID)
+			SELECT extension_id
+			FROM extension_source_variants
+			WHERE repository_key = ? AND package_name = ? AND source_id = ?
+		`, item.RepositoryKey, item.PackageName, item.SourceID).Scan(&existingExtensionID)
 		if existingErr != nil && existingErr != sql.ErrNoRows {
 			warnings = append(warnings, fmt.Sprintf("source variant %s/%d could not be checked: %v", item.PackageName, item.SourceID, existingErr))
 			continue
 		}
-		if existingKey != "" && existingKey != item.RepositoryKey {
-			warnings = append(warnings, fmt.Sprintf("source variant %s/%d belongs to another repository and was left unchanged", item.PackageName, item.SourceID))
-			continue
-		}
 		if existingExtensionID.Valid {
-			var currentOwnerURL, currentOwnerKey, currentOwnerAPK string
+			var currentOwnerKey string
 			err := db.QueryRowContext(ctx, `
-SELECT r.index_url, COALESCE(r.repository_key, ''), e.apk_url
-FROM extensions e
-JOIN repositories r ON r.id = e.repository_id
-WHERE e.id = ? AND e.package_name = ?`, existingExtensionID.Int64, item.PackageName).
-				Scan(&currentOwnerURL, &currentOwnerKey, &currentOwnerAPK)
+				SELECT COALESCE(r.repository_key, '')
+				FROM extensions e
+				JOIN repositories r ON r.id = e.repository_id
+				WHERE e.id = ? AND e.package_name = ?
+			`, existingExtensionID.Int64, item.PackageName).Scan(&currentOwnerKey)
 			if err != nil {
 				warnings = append(warnings, fmt.Sprintf("source variant %s/%d has an unverifiable existing owner; left unchanged", item.PackageName, item.SourceID))
 				continue
 			}
-			if currentOwnerKey == "" {
-				if currentOwnerURL == "local:sideload" {
-					if currentOwnerAPK == "" {
-						currentOwnerKey = repository.SideloadRepositoryKey
-					}
-				} else {
-					currentOwnerKey, _ = repository.RepositoryIdentityKey(currentOwnerURL)
-				}
-			}
 			if currentOwnerKey != item.RepositoryKey {
-				if existingKey == item.RepositoryKey {
-					// Its stored snapshot proves the historical owner; detach
-					// this variant from the extension row that has moved away.
-					extensionID = nil
-					exactOwner = false
-				} else {
-					warnings = append(warnings, fmt.Sprintf("source variant %s/%d is already linked to another repository; left unchanged", item.PackageName, item.SourceID))
+				// Keep the historical repository snapshot while detaching the
+				// extension row that no longer belongs to it.
+				if _, err := db.ExecContext(ctx, `
+					UPDATE extension_source_variants
+					SET extension_id = NULL, available = FALSE, is_preferred = FALSE, updated_at = CURRENT_TIMESTAMP
+					WHERE repository_key = ? AND package_name = ? AND source_id = ? AND extension_id = ?
+				`, item.RepositoryKey, item.PackageName, item.SourceID, existingExtensionID.Int64); err != nil {
+					warnings = append(warnings, fmt.Sprintf("source variant %s/%d could not be detached from its moved owner: %v", item.PackageName, item.SourceID, err))
 					continue
 				}
+				existingExtensionID = sql.NullInt64{}
 			}
 		}
 
-		available := exactOwner && item.Available
-		result, err := db.ExecContext(ctx, `
-INSERT INTO extension_source_variants
-    (package_name, source_id, extension_id, repository_key, name, lang, icon_url,
-     content_type, supports_latest, base_url, is_preferred, available, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-ON CONFLICT(package_name, source_id) DO UPDATE SET
-    extension_id = excluded.extension_id,
-    repository_key = COALESCE(extension_source_variants.repository_key, excluded.repository_key),
-    name = excluded.name,
-    lang = excluded.lang,
-    icon_url = excluded.icon_url,
-    content_type = excluded.content_type,
-    supports_latest = excluded.supports_latest,
-    base_url = excluded.base_url,
-    is_preferred = excluded.is_preferred,
-    available = excluded.available,
-    updated_at = CURRENT_TIMESTAMP
-WHERE extension_source_variants.repository_key IS NULL
-   OR extension_source_variants.repository_key = excluded.repository_key`,
-			item.PackageName, item.SourceID, extensionID, item.RepositoryKey, item.Name,
-			item.Lang, item.IconURL, item.ContentType, item.SupportsLatest, item.BaseURL,
-			item.IsPreferred, available)
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("source variant %s/%d could not be restored: %v", item.PackageName, item.SourceID, err))
-			continue
+		lang := strings.ToLower(strings.TrimSpace(strings.ReplaceAll(item.Lang, "_", "-")))
+		variant := sqlcgen.ExtensionSourceVariant{
+			PackageName:    item.PackageName,
+			SourceID:       item.SourceID,
+			ExtensionID:    extensionID,
+			RepositoryKey:  sql.NullString{String: item.RepositoryKey, Valid: true},
+			Name:           item.Name,
+			Lang:           lang,
+			IconUrl:        nullPortableString(item.IconURL),
+			ContentType:    item.ContentType,
+			SupportsLatest: item.SupportsLatest,
+			BaseUrl:        item.BaseURL,
+			IsPreferred:    exactOwner && item.IsPreferred,
+			Available:      exactOwner && item.Available,
 		}
-		affected, err := result.RowsAffected()
-		if err != nil || affected != 1 {
-			warnings = append(warnings, fmt.Sprintf("source variant %s/%d conflicted during restore; left unchanged", item.PackageName, item.SourceID))
+		if err := q.UpsertExtensionSourceVariant(ctx, variant); err != nil {
+			if err == sqlcgen.ErrExtensionSourceVariantProvenanceMismatch {
+				warnings = append(warnings, fmt.Sprintf("source variant %s/%d belongs to another repository and was left unchanged", item.PackageName, item.SourceID))
+			} else {
+				warnings = append(warnings, fmt.Sprintf("source variant %s/%d could not be restored: %v", item.PackageName, item.SourceID, err))
+			}
 		}
 	}
 	return warnings
+}
+
+func nullPortableString(value string) sql.NullString {
+	if value == "" {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: value, Valid: true}
 }

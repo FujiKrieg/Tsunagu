@@ -1,0 +1,6 @@
+-- Rebuild migration executed by migrateRepositoryIdentityV2 in db.go.
+-- Repository URL keys were canonically backfilled by 0041 and source provenance
+-- was conservatively captured by 0042. This rebuild adds repository-scoped
+-- extension and variant keys plus persistent runtime IDs without guessing NULL
+-- provenance. The script is generated in Go so repository key validation and
+-- SQLite DDL share one transaction with foreign_key_check.

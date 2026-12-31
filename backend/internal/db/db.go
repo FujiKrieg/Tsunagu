@@ -115,6 +115,13 @@ func migrate(conn *sql.DB) error {
 			log.Printf("database: applied migration %s in %s", m.name, time.Since(migrationStarted).Round(time.Millisecond))
 			continue
 		}
+		if m.name == "0047_repository_scoped_extension_identity.sql" {
+			if err := migrateRepositoryIdentityV2(conn, m.name); err != nil {
+				return err
+			}
+			log.Printf("database: applied migration %s in %s", m.name, time.Since(migrationStarted).Round(time.Millisecond))
+			continue
+		}
 		tx, err := conn.Begin()
 		if err != nil {
 			return fmt.Errorf("begin migration %s: %w", m.name, err)
@@ -276,4 +283,59 @@ func KnownMigration(name string) bool {
 		}
 	}
 	return false
+}
+
+// migrateRepositoryIdentityV2 rebuilds extensions and source variants using
+// the canonical repository keys already committed by migration 0041. It aborts
+// rather than guessing if any repository provenance is missing or inconsistent.
+func migrateRepositoryIdentityV2(conn *sql.DB, name string) error {
+	ctx := context.Background()
+	rows, err := conn.QueryContext(ctx, `SELECT id, index_url, repository_key FROM repositories ORDER BY id`)
+	if err != nil {
+		return fmt.Errorf("read repository identities for %s: %w", name, err)
+	}
+	repoKeys := make(map[int64]string)
+	seen := make(map[string]int64)
+	for rows.Next() {
+		var id int64
+		var indexURL string
+		var storedKey sql.NullString
+		if err := rows.Scan(&id, &indexURL, &storedKey); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan repository identity for %s: %w", name, err)
+		}
+		if !storedKey.Valid || storedKey.String == "" {
+			_ = rows.Close()
+			return fmt.Errorf("repository %d has no canonical key before %s; refusing identity rebuild", id, name)
+		}
+		want := repository.SideloadRepositoryKey
+		if indexURL != "local:sideload" {
+			want, err = repository.RepositoryIdentityKey(indexURL)
+			if err != nil {
+				_ = rows.Close()
+				return fmt.Errorf("repository %d has invalid URL before %s: %w", id, name, err)
+			}
+		}
+		if storedKey.String != want {
+			_ = rows.Close()
+			return fmt.Errorf("repository %d key %q disagrees with canonical URL key %q before %s; refusing identity rebuild",
+				id, storedKey.String, want, name)
+		}
+		if prior, ok := seen[want]; ok {
+			_ = rows.Close()
+			return fmt.Errorf("repository identity collision before %s: rows %d and %d share key %q",
+				name, prior, id, want)
+		}
+		seen[want] = id
+		repoKeys[id] = want
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate repository identities for %s: %w", name, err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close repository identities for %s: %w", name, err)
+	}
+
+	return migrateRebuild(conn, name, repositoryIdentityV2RebuildScript(repoKeys, true))
 }

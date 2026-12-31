@@ -7,10 +7,12 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"tsunagu/backend/internal/db"
 	"tsunagu/backend/internal/db/sqlcgen"
+	"tsunagu/backend/internal/repository"
 	"tsunagu/backend/internal/titles"
 )
 
@@ -31,10 +33,15 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { conn.Close() })
 	f := &fixture{t: t, ctx: context.Background(), db: conn, q: sqlcgen.New(conn), store: titles.New(conn), exts: map[string]sqlcgen.Extension{}}
-	f.exec(`INSERT INTO repositories (id, index_url) VALUES (1, 'https://r/index.min.json')`)
+	repositoryKey, err := repository.RepositoryIdentityKey("https://r/index.min.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(`INSERT INTO repositories (id, index_url, repository_key) VALUES (1, 'https://r/index.min.json', ?)`, repositoryKey)
 	for i, pkg := range []string{"src.a", "src.b", "src.c"} {
-		f.exec(`INSERT INTO extensions (id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
-			VALUES (?, 1, ?, ?, '1', 'manga', 'en', 'x.apk', 1)`, i+1, pkg, "Source "+pkg[4:])
+		runtimeID := fmt.Sprintf("00000000-0000-4000-8000-%012d", i+1)
+		f.exec(`INSERT INTO extensions (id, runtime_id, repository_id, package_name, name, version, content_type, lang, apk_url, installed)
+			VALUES (?, ?, 1, ?, ?, '1', 'manga', 'en', 'x.apk', 1)`, i+1, runtimeID, pkg, "Source "+pkg[4:])
 		ext, err := f.q.GetExtensionByPackageName(f.ctx, pkg)
 		if err != nil {
 			t.Fatal(err)
@@ -65,12 +72,33 @@ func (f *fixture) setExtensionLanguage(pkg string, sourceID int64, lang string) 
 	f.t.Helper()
 	ext := f.exts[pkg]
 	f.exec(`UPDATE extensions SET source_id = ?, lang = ? WHERE id = ?`, sourceID, lang, ext.ID)
-	// The source-variant catalog is authoritative when it contains a record.
-	// Keep it aligned with the test fixture's selected language too.
-	f.exec(`UPDATE extension_source_variants SET lang = ? WHERE package_name = ? AND source_id = ?`,
-		lang, ext.PackageName, sourceID)
+	// Seed the same repository-scoped variant contract used by runtime
+	// hydration. This avoids relying on package/source global joins in fixtures.
+	var repositoryKey sql.NullString
+	if err := f.db.QueryRowContext(f.ctx, `SELECT r.repository_key FROM extensions e
+		JOIN repositories r ON r.id = e.repository_id WHERE e.id = ?`, ext.ID).Scan(&repositoryKey); err != nil {
+		f.t.Fatal(err)
+	}
+	if !repositoryKey.Valid {
+		f.t.Fatalf("fixture extension %q has no canonical repository key", pkg)
+	}
 	ext.SourceID = sourceID
 	ext.Lang = lang
+	if err := f.q.UpsertExtensionSourceVariant(f.ctx, sqlcgen.ExtensionSourceVariant{
+		PackageName: ext.PackageName,
+		SourceID: sourceID,
+		ExtensionID: sql.NullInt64{Int64: ext.ID, Valid: true},
+		RepositoryKey: repositoryKey,
+		Name: ext.Name,
+		Lang: strings.ToLower(strings.ReplaceAll(lang, "_", "-")),
+		ContentType: ext.ContentType,
+		SupportsLatest: ext.SupportsLatest,
+		BaseUrl: ext.BaseUrl,
+		IsPreferred: true,
+		Available: true,
+	}); err != nil {
+		f.t.Fatalf("seed repository-scoped source variant %s/%d: %v", ext.PackageName, sourceID, err)
+	}
 	f.exts[pkg] = ext
 }
 

@@ -67,6 +67,7 @@ func TestExtensionSourceVariantAvailabilityIsScopedToLocalExtensionRow(t *testin
 			Lang:        "en",
 			ContentType: "manga",
 			IsPreferred: true,
+			Available: true,
 		})
 		if err != nil {
 			t.Fatal(err)

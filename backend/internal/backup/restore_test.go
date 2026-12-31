@@ -104,6 +104,7 @@ func TestRestoreSnapshotOntoAnotherDevice(t *testing.T) {
 	}
 	snap, err := CreateSnapshot(ctx, pc, filepath.Join(dir, "pc-backups"))
 	pcNode := scalar[string](t, pc, `SELECT value FROM sync_meta WHERE key = 'node'`)
+	pcRepositoryKey := scalar[string](t, pc, `SELECT repository_key FROM repositories WHERE index_url = 'https://pc.example/index.json'`)
 	pc.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -133,9 +134,20 @@ func TestRestoreSnapshotOntoAnotherDevice(t *testing.T) {
 	if n := scalar[int](t, db, `SELECT count(*) FROM media WHERE title = 'Old Phone Title'`); n != 0 {
 		t.Error("old phone library still there")
 	}
-	// Titles follow the phone's own extension IDs; one whose extension the phone lacks has none.
-	if id := scalar[sql.NullInt64](t, db, `SELECT extension_id FROM media WHERE title = 'Shared Source'`); !id.Valid || id.Int64 != 7 {
-		t.Errorf("shared title extension_id = %v, want the phone's 7", id)
+	// The same APK package in the phone belongs to a different repository.
+	// Restore must keep the title attached to the exact PC repository instead.
+	var sharedExtensionID int64
+	var sharedRepositoryKey, sharedAPK string
+	var sharedInstalled bool
+	if err := db.QueryRowContext(ctx, `SELECT e.id, r.repository_key, e.apk_url, e.installed
+		FROM media m JOIN extensions e ON e.id = m.extension_id
+		JOIN repositories r ON r.id = e.repository_id
+		WHERE m.title = 'Shared Source'`).Scan(&sharedExtensionID, &sharedRepositoryKey, &sharedAPK, &sharedInstalled); err != nil {
+		t.Fatal(err)
+	}
+	if sharedExtensionID == 7 || sharedRepositoryKey != pcRepositoryKey || sharedAPK != "b.apk" || sharedInstalled {
+		t.Errorf("shared title mapped to wrong repository: id=%d key=%q apk=%q installed=%v; want restored PC owner %q, uninstalled",
+			sharedExtensionID, sharedRepositoryKey, sharedAPK, sharedInstalled, pcRepositoryKey)
 	}
 	// One whose extension the phone lacks keeps it, listed but not installed, so it stays in sync and can be
 	// installed; nothing from the PC's install (its jar) comes along.

@@ -1403,6 +1403,7 @@ func persistExtensionVariantsTx(ctx context.Context, tx *sql.Tx, qtx *sqlcgen.Qu
 			SupportsLatest: source.GetSupportsLatest(),
 			BaseUrl:        source.GetBaseUrl(),
 			IsPreferred:    i == preferredIndex,
+			Available:      true,
 		}
 		if err := qtx.UpsertExtensionSourceVariant(ctx, variant); err != nil {
 			return fmt.Errorf("save source variant %s/%d: %w", ext.PackageName, variant.SourceID, err)
