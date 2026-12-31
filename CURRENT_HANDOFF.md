@@ -2575,3 +2575,10 @@ O usuário esclareceu que, no teste manual dele, **não percebeu o retorno/rollb
 - Moku Desktop Validation e Windows Rust Validation precisam terminar em sucesso no HEAD exato que contém o código e a documentação atuais; consultar os runs mais recentes antes de marcar CI como verde.
 - Não foi gerado Setup, nem houve teste manual deste port no Windows. **Não declarar rollback corrigido** até validar no Windows em Long Strip perto do fim e durante auto-append/transição, além de scroll reverso, seek, retomada, Single/Double, pan, wheel e RTL/LTR.
 - Nenhuma alteração foi feita em `work/windows-desktop`, `main`, upstream, Tsunagu funcional, Home, banco, AppData, dados/backup Suwayomi, extensões de terceiros ou PRs preexistentes.
+
+
+### Addendum — panner do 0.17 e correção do primeiro CI (30/12/2026)
+
+O port foi ampliado com o panner oficial 0.17 para páginas maiores: `pagePan.ts`, `pagePan.test.ts`, `pagePanner.svelte.ts`, geometria `inspectPanRange` em `inspectGestures.ts`, integração no `PageView` e roteamento em `MangaReader`. O pan é tentado antes de virar páginas Single/Double, com wheel, RTL/LTR e canto de entrada; o offset salvo do capítulo/página deve ser preservado na retomada.
+
+O CI encontrou uma duplicação de `clampInspectPan` após o port da geometria. Ela foi removida no Moku SHA `c0a071900719ad824cf088d122b15ffcf4f3581c`. O Execution Log contém os runs que falharam em heads anteriores e esse ajuste. O código permanece parcial; aguardar CI no HEAD atual, revisar eventuais novos erros e só então avançar a próxima fatia. Ainda não há Setup nem teste manual; não declarar rollback corrigido.
