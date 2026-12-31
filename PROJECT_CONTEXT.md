@@ -5872,3 +5872,22 @@ O HEAD de código `690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d` concluiu o Moku Des
 As correções mais recentes: ProgressSaver não importa o adaptador Tsunagu em runtime de teste; MangaReader injeta a função real do servidor. Long Strip não perde mais o índice ativo quando a lista simplesmente recebe novo chunk; uma troca real de capítulo-base reseta, e trim recalcula o índice depois da reconciliação do DOM. O efeito de progresso também observa `activeManga.id` para flush em troca de obra.
 
 Ainda sem Setup e sem teste visual/aceite no Windows do usuário. O rollback permanece sem conclusão funcional.
+
+
+### Estado atualizado — candidato Moku Test 0.17.1 disponível (31/12/2026)
+
+A integração parcial do leitor upstream 0.17 avançou até um candidato instalável. Moku branch experimental integration/upstream-017-reader-port-20261230, código funcional testado em 690b3dfb7ecd9c6ec2fcbe0332d96965f6230b8d; os commits posteriores até 0aea6bb254629ce4c2cdee75e861f5921fa2deaa ajustam versão, workflow e documentação, sem alterar os arquivos funcionais do leitor. A ponta atual da branch inclui ainda correções exclusivas do workflow do instalador.
+
+Validações Moku no SHA 0aea6bb254629ce4c2cdee75e861f5921fa2deaa:
+- Desktop Validation run 52897316109: success; Svelte/TypeScript, traduções, 618 testes (618 pass / 0 fail) e build de produção.
+- Windows Rust Validation run 52897316069: success, incluindo testes Rust nativos.
+- Installer run 52897308471: success.
+- Tsunagu work branch permaneceu no SHA 296015172b9d55404c51c20244ed03c43e743aa2; CI run 52856369118: success. Não houve alteração funcional do backend Tsunagu nesta rodada.
+
+Artefato: GitHub Actions artifact 18303002278, workflow run 52897308471, arquivo Moku-Test_0.17.1_x64-setup.exe, tamanho 125.082.370 bytes, SHA-256 9ea125dcae2c3d8014a763bdd7681016c9e0521473d0f61506ad26c50fe9b831. O artefato contém somente Setup, checksum e manifesto. O SHA-256 foi recalculado localmente e confere com o sidecar.
+
+O build usa x86_64-pc-windows-msvc, produto Moku Test, identificador io.github.MokuProject.Moku.Test e installer-hooks-test.nsh sem hooks globais de processos/firewall. Observação de inspeção estática: o envelope NSIS é PE32/i386 (launcher); a arquitetura do executável interno do aplicativo não foi extraída separadamente nesta etapa. Conferir no Windows.
+
+Gate ainda aberto: aceite visual e funcional no Windows do usuário. Nenhuma afirmação de rollback corrigido até testar Long Strip de 4+ capítulos, transições e append, scroll reverso, trim, progresso/retomada e modos Single/Double com pan, zoom, wheel e RTL/LTR. Capítulo diferente continua começando na página 1; reabrir o mesmo capítulo continua retomando a posição.
+
+PR #2 continua draft, aberta e não mesclada. Não tocar na branch estável nem em upstream.
