@@ -206,3 +206,24 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - O sucesso do frontend elimina os erros de compilação que ocorreram nos heads anteriores e valida a compilação, testes unitários e build estático no SHA de código atual.
 - Não houve Setup, teste visual no Windows, nem aceite manual do Long Strip. O rollback de páginas continua sem declaração de correção/aceite.
 - A PR #2 segue draft, aberta, não mesclada. Nenhum código funcional foi alterado depois do SHA testado; este registro é documental.
+
+
+## Continuação do port — retenção Long Strip e ProgressSaver (30/12/2026)
+
+**Retenção de capítulos no Long Strip**
+- Moku commit `61dbb338d52faaff62dd111c78770d9fbcfdab50`: portado o mecanismo upstream de retenção limitada no `PageView.svelte`, mantendo o capítulo ativo e dois anteriores; capítulos anteriores são removidos somente quando há um slot-âncora disponível.
+- Moku commit `9513ca906049e77cc457a18a3bcfffa434e6b19c`: após a mudança de `stripChunks`, a correção preserva o mesmo índice de leitura depois da reconciliação do DOM e atualiza a janela de carregamento do filho. A posição de progresso deixa de depender de um índice antigo durante o corte do DOM.
+- A remoção usa `LongstripViewer.holdInPlace()` para compensar a alteração do layout sem saltar a posição visual. Não remove os dois capítulos imediatamente anteriores ao ativo.
+
+**ProgressSaver**
+- Moku commits `4a3deb640f8f88921da8584e96f1b622cd8c27f2` e `6f819043287b91c3067878e0d49050cf523f344a`: adicionado `progressSaver.ts` e testes unitários do mecanismo de fila.
+- Moku commit `ac542d8cf6c2cad649ebb248b49601b39b35bbd3`: `MangaReader.svelte` passa a usar ProgressSaver e faz flush quando a identidade capítulo/obra muda.
+- Moku commit `aaacf803519367fa94edd4881292f799abea93e2`: removido o import direto não mais utilizado do adaptador Tsunagu no componente.
+- O módulo preserva o payload do fork, inclusive `completed`; a fila envia posição pendente antes de substituir por posição de outro capítulo/obra, coalesce atualizações do mesmo capítulo, e descarta posição antiga quando a leitura já foi marcada como concluída.
+- Testes cobrem troca de capítulo, coalescência, progresso completo e descarte após conclusão.
+
+**CI / limites**
+- O CI do commit `9513ca906049e77cc457a18a3bcfffa434e6b19c` foi iniciado (Desktop run `52883405741`, Windows Rust run `52883405681`); consultar os resultados, pois o HEAD depois recebeu a integração do ProgressSaver.
+- HEAD de código/documentação atual: `aaacf803519367fa94edd4881292f799abea93e2`; ainda requer nova validação completa no HEAD exato.
+- PR #2 continua draft, aberta e não mesclada. Não foi gerado Setup, nem feito teste visual no Windows. O rollback continua sem aceite funcional.
+- Tsunagu recebeu somente espelho documental; nenhuma alteração funcional/backend foi feita.
