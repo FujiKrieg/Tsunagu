@@ -186,3 +186,16 @@ Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
 - Windows Rust Validation run `52922514773`: success; 13/13 testes, zero falhas.
 
 CI confirma compilação/testes automatizados; teste visual/funcional do rollback e da barra inferior no Windows continua pendente. Não gerar Setup ou fazer merge até aceite.
+
+
+### Candidato Moku Test 0.17.2 construído após os ajustes do leitor — 31/12/2026
+
+Moku SHA `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`, Tsunagu SHA `296015172b9d55404c51c20244ed03c43e743aa2`. O workflow [Windows Test Installer run 52924743080](https://github.com/mYagoSec/Moku/actions/runs/52924743080) concluiu success e criou `Moku-Test_0.17.2_x64-setup.exe`. SHA-256: `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`; tamanho 125.088.147 bytes.
+
+Pré-requisitos de build:
+- Moku Desktop Validation run `52924748717`: 622/622 testes, zero erros Svelte/TypeScript (41 warnings), traduções e build frontend passaram.
+- Moku Windows Rust run `52924748716`: 13/13 testes passaram.
+- Tsunagu CI run `52856369118`: success.
+- Build Go do backend Tsunagu, sandbox JAR, runtime Java reduzido, validação dos componentes staged e build Tauri Windows passaram. Validação de versão/manifesto e conteúdo de três arquivos passou; o SHA-256 do Setup foi recalculado independentemente após extração e confere com o manifesto/sidecar.
+
+O Setup continua sendo candidato para teste manual. Não prova que rollback ou clipping da barra foram corrigidos em uso real. A etapa de extensões continua bloqueada até aceite do leitor. PR #2 permanece draft, sem merge.

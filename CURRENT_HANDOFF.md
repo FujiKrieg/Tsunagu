@@ -2719,3 +2719,32 @@ No commit de código Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
 - [Windows Rust Validation run 52922514773](https://github.com/mYagoSec/Moku/actions/runs/52922514773): success; 13/13 testes, zero falhas.
 
 CI verde não prova correção visual do rollback. Sem Setup novo e sem teste manual Windows; aguarda validação do Long Strip com append/trim e barra em janela não maximizada.
+
+
+## Candidato Moku Test 0.17.2 gerado — 31/12/2026
+
+<badge color="success">Setup gerado e checksum conferido</badge>
+
+O workflow [Windows Test Installer #52924743080](https://github.com/mYagoSec/Moku/actions/runs/52924743080) terminou com `success` e publicou o candidato **Moku Test 0.17.2**.
+
+### Revisões e validações
+
+- Moku: `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`, branch `integration/upstream-017-reader-port-20261230`.
+- [Moku Desktop Validation #52924748717](https://github.com/mYagoSec/Moku/actions/runs/52924748717): success; 622/622 testes, zero erros Svelte/TypeScript (41 warnings), traduções e build frontend passaram.
+- [Windows Rust Validation #52924748716](https://github.com/mYagoSec/Moku/actions/runs/52924748716): success; 13/13 testes Windows passaram.
+- Tsunagu empacotado: `296015172b9d55404c51c20244ed03c43e743aa2`, branch `work/windows-desktop`; [CI #52856369118](https://github.com/mYagoSec/Tsunagu/actions/runs/52856369118): success.
+- Tsunagu não recebeu mudança funcional nesta etapa.
+
+### Instalador
+
+- Arquivo: `Moku-Test_0.17.2_x64-setup.exe`
+- Tamanho: 125.088.147 bytes.
+- SHA-256: `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`.
+- Artifact id: `18314685385`; ZIP: 124.824.872 bytes, SHA-256 `ebdae4a47bed5b476cb930c35cccf27fb2e43a68143af3455833fc8f4cdeefb9`; expira em 14/01/2027 07:55 UTC.
+- O ZIP contém exatamente Setup, sidecar SHA-256 e `BUILD-MANIFEST.txt`. O SHA-256 do Setup foi recalculado após extração e coincide com o sidecar/manifesto.
+
+### Aceite funcional ainda pendente
+
+Este é um candidato para validação manual, não prova de que os defeitos foram resolvidos. Testar Long Strip por 4+ capítulos, auto-append, trim repetido, rolar para trás/frente durante carregamento/trim, evitar páginas antigas, abrir capítulo diferente na página 1, retomar o mesmo capítulo e conferir o rodapé em janela restaurada/redimensionada com `readerContainerized`.
+
+A ordem permanece reader-first. Não iniciar extensões antes do aceite do leitor. PR #2 continua draft e sem merge.

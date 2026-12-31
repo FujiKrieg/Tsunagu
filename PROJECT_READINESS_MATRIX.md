@@ -1223,3 +1223,19 @@ Moku SHA `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
 - Desktop Validation run `52922514808`: success — Svelte/TypeScript sem erros (41 warnings), traduções, 618/618 unit tests e build de produção.
 - Windows Rust Validation run `52922514773`: success — 13/13 testes, 0 falhas.
 Aceite funcional/visual continua pendente; nenhum Setup novo gerado. Não marcar rollback corrigido até teste real no Windows.
+
+
+### Candidato 0.17.2: CI e artefato concluídos, aceite funcional pendente (31/12/2026)
+
+Moku Test `0.17.2` foi gerado e teve a integridade do artefato verificada. Isso não fecha o gate funcional do leitor.
+
+| Área | Estado | Evidência / próximo gate |
+|---|---|---|
+| Rollback/trim Long Strip | **P0 — aceite funcional pendente.** | Pré-decode/âncora, rebase síncrono no trim e helper com quatro testes puros. CI passou. Exigir sessão real com 4+ capítulos, auto-append, trim repetido e scroll reverso sem páginas antigas. |
+| Barra inferior em janela restaurada/containerizada | **P1 — aceite visual pendente.** | Barra `position:absolute` ancorada à raiz do leitor. Testar redimensionamento/restauração e `readerContainerized`. |
+| Frontend Desktop | **CI aprovada.** | [Run 52924748717](https://github.com/mYagoSec/Moku/actions/runs/52924748717): 622/622 testes; 0 erros Svelte/TypeScript (41 warnings); traduções e build de produção passaram. |
+| Rust Windows | **CI aprovada.** | [Run 52924748716](https://github.com/mYagoSec/Moku/actions/runs/52924748716): 13/13 testes passaram. |
+| Setup | **Gerado; aguarda teste do usuário.** | [Installer run 52924743080](https://github.com/mYagoSec/Moku/actions/runs/52924743080); `Moku-Test_0.17.2_x64-setup.exe`, SHA-256 `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`. |
+| Extensões upstream 0.17 | **Ainda não iniciadas.** | Só iniciar após aceite funcional do leitor conforme `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Pesquisa Global fora do escopo. |
+
+Não houve merge para branch estável. PR #2 continua draft. Próximo gate: validação manual do Setup 0.17.2 no Windows.

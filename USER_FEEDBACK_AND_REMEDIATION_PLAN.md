@@ -3538,3 +3538,12 @@ Correção experimental em Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`: calc
 ### CI da correção do trim — 31/12/2026
 
 Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`: Desktop Validation run `52922514808` passou (618/618 testes; Svelte/TypeScript sem erros, 41 warnings; traduções e build frontend); Windows Rust Validation run `52922514773` passou (13/13, zero falhas). A correção ainda precisa da validação manual do usuário no Windows; CI não substitui o aceite funcional do rollback ou da barra inferior.
+
+
+### Candidato 0.17.2 disponibilizado para validação manual — 31/12/2026
+
+O candidato `Moku-Test_0.17.2_x64-setup.exe` foi gerado no workflow [52924743080](https://github.com/mYagoSec/Moku/actions/runs/52924743080), a partir de Moku SHA `ec582d6fda1347aca4c7f9a31cb616e6e88227d7` e Tsunagu SHA `296015172b9d55404c51c20244ed03c43e743aa2`. Tamanho: 125.088.147 bytes. SHA-256 independente: `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`.
+
+Moku Desktop run `52924748717`: 622/622 testes, zero erros Svelte/TypeScript (41 warnings), traduções e build de produção. Windows Rust run `52924748716`: 13/13. Tsunagu CI run `52856369118`: success no SHA empacotado.
+
+A existência do Setup e os checks automatizados **não comprovam** que o rollback foi resolvido nem que a barra inferior está visualmente correta. O aceite manual do usuário permanece pendente. Manter reader-first; não iniciar extensões antes do aceite. A versão 0.17.2 está consumida pela criação deste artefato; qualquer rebuild exige 0.17.3 ou superior.

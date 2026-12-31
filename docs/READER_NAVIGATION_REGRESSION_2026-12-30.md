@@ -144,3 +144,12 @@ Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
 - [Windows Rust Validation run 52922514773](https://github.com/mYagoSec/Moku/actions/runs/52922514773): success — 13 testes passaram, zero falhas.
 
 A regressão segue aberta até a validação visual/funcional no Windows; sem Setup novo.
+
+
+### Candidato Setup 0.17.2 para reteste do rollback e do rodapé — 31/12/2026
+
+Candidato gerado com Moku SHA `ec582d6fda1347aca4c7f9a31cb616e6e88227d7` e Tsunagu SHA `296015172b9d55404c51c20244ed03c43e743aa2`: [Windows Test Installer run 52924743080](https://github.com/mYagoSec/Moku/actions/runs/52924743080). Setup `Moku-Test_0.17.2_x64-setup.exe`, 125.088.147 bytes, SHA-256 `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`.
+
+No SHA Moku exato, Desktop Validation run `52924748717` passou com 622/622 testes, zero erros Svelte/TypeScript, 41 warnings, traduções e build de produção; Windows Rust run `52924748716` passou 13/13. Tsunagu CI `52856369118` passou para a revisão empacotada.
+
+Teste manual ainda precisa confirmar: Long Strip com 4+ capítulos, auto-append, trim, rolagem manual durante carregamento/trim, sequência monotônica sem reapresentar páginas, capítulo diferente na página 1, retomada do mesmo capítulo e barra inferior inteira em janela restaurada/redimensionada e no modo containerizado. Não declarar a regressão corrigida antes dessa validação.

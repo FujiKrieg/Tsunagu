@@ -464,3 +464,45 @@ Blob novo `378aded12094bde1bebb578644525edd370bef53`; tree `f893f0a29199ffb3ac82
 
 ### Artefato
 No momento desta entrada, a mudança de versão/workflow está sendo preparada para o commit de candidato; ainda não existe Setup 0.17.2 nem SHA-256. A versão só ficará definitivamente consumida se o workflow produzir o Setup. Após o run, registrar Moku SHA, Tsunagu SHA, workflow/run, artefato, tamanho e SHA-256 na política antes de entregar.
+
+
+## Setup Moku Test 0.17.2 gerado e verificado — 31/12/2026
+
+### Objetivo e estado inicial
+
+- Objetivo: produzir somente um Setup Windows x64 para retestar os ajustes do leitor, depois do CI do código no SHA exato.
+- Moku branch `integration/upstream-017-reader-port-20261230`: SHA inicial `bb59c3c98650aa377724afb535de22fac7e7b93a`; versão anterior `0.17.1` consumida/reprovada pelo usuário.
+- Tsunagu branch `work/windows-desktop` pinada para o empacotamento: `296015172b9d55404c51c20244ed03c43e743aa2`, CI run `52856369118` success.
+- Versão exclusiva reservada: `0.17.2`. Arquivos de versão Moku atualizados: `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, entrada do pacote Moku em `src-tauri/Cargo.lock`, `nix/versions.nix`, `packaging/moku/PKGBUILD`. O About usa `platformService.getVersion()`; sem versão hardcoded.
+- Moku commit de preparação: `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`, parent `bb59c3c98650aa377724afb535de22fac7e7b93a`. Tsunagu commit documental de sincronização: `724a732cf1d997df7213d1885c3ebcc4d03efd24`, parent `e9d35a4854f91589231f5af02ee9722105c2401e`; sem mudanças funcionais do backend.
+- A versão `0.17.2` foi consumida porque um Setup foi efetivamente criado. Qualquer rebuild exige novo PATCH; próximo candidato `0.17.3`.
+
+### CI e workflow de empacotamento
+
+- Moku Desktop Validation run `52924748717`, SHA `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`, job `163853064825`: success; Svelte/TypeScript sem erros (41 warnings em 14 arquivos), i18n passou, testes `622` / `622` passaram, build frontend de produção passou.
+- Windows Rust Validation run `52924748716`, mesmo SHA, job `163853064503`: success; `13 passed; 0 failed`.
+- Tsunagu CI run `52856369118`, SHA `296015172b9d55404c51c20244ed03c43e743aa2`: success (evento pull_request).
+- Windows Test Installer run `52924743080`, SHA `ec582d6fda1347aca4c7f9a31cb616e6e88227d7`: success. Etapas passaram: pinagem/checkout de Moku e Tsunagu; CI exato Moku/Tsunagu; instalação de toolchains; `pnpm install --frozen-lockfile`; build Go do backend Tsunagu; Gradle `shadowJar -x test`; `jlink` e verificação do runtime Java; validação dos componentes staged; Tauri Windows x64 NSIS build; conferência de versões, manifesto e SHA-256; validação do payload; upload do artefato.
+
+### Artefato e verificação independente
+
+- Artifact id `18314685385`, nome `Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7`, ZIP `124824872` bytes, SHA-256 `ebdae4a47bed5b476cb930c35cccf27fb2e43a68143af3455833fc8f4cdeefb9`; retenção até 14/01/2027 07:55 UTC.
+- Conteúdo do ZIP validado: exatamente `BUILD-MANIFEST.txt`, `Moku-Test_0.17.2_x64-setup.exe`, `Moku-Test_0.17.2_x64-setup.exe.sha256`.
+- Setup: `Moku-Test_0.17.2_x64-setup.exe`, `125088147` bytes.
+- SHA-256 no manifesto e sidecar: `b0e4f4dc3847c39abdb3bab6753992f5d7a9ea5edb76b788fd6ac816a7f995c3`. Recalculado independentemente após extração para `/mnt/data/Moku-Test_0.17.2_x64-setup.exe`; resultado idêntico.
+- SHA-256 independente do ZIP materializado em `/mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip`: `ebdae4a47bed5b476cb930c35cccf27fb2e43a68143af3455833fc8f4cdeefb9`, coincide com o digest do artifact informado pelo GitHub.
+- Comandos de inspeção executados:
+  - `unzip -l /mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip` — confirmou os três arquivos esperados.
+  - `unzip -p /mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip BUILD-MANIFEST.txt` — manifesto confere versão, SHAs, runs, nome e hash.
+  - `unzip -p /mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip Moku-Test_0.17.2_x64-setup.exe.sha256` — sidecar contém o hash esperado.
+  - `unzip -p /mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip Moku-Test_0.17.2_x64-setup.exe > /mnt/data/Moku-Test_0.17.2_x64-setup.exe` — extraiu o Setup.
+  - `sha256sum /mnt/data/Moku-Test-Windows-x64-ec582d6fda1347aca4c7f9a31cb616e6e88227d7.zip` e `sha256sum /mnt/data/Moku-Test_0.17.2_x64-setup.exe` — hashes independentes iguais ao artifact digest e sidecar.
+  - `stat -c '%n %s bytes' /mnt/data/Moku-Test_0.17.2_x64-setup.exe` — `125088147` bytes.
+- Não foram executados testes locais `pnpm check`, `pnpm test`, `cargo test` nem testes visuais no computador do usuário nesta etapa; as validações automatizadas ocorreram nos workflows citados.
+- Nenhuma release/tag foi publicada; nenhum dado local, banco, backup, extensão de terceiros, upstream, `main` ou branch estável foi alterado. PR #2 permanece draft e sem merge.
+
+### Estado final e próximo passo
+
+- Artefato: gerado; manifesto validado; conteúdo do ZIP confirmado; SHA-256 independentemente verificado.
+- Leitor: **não declarado corrigido**. O Setup precisa de validação manual: Long Strip com 4+ capítulos, auto-append, trim repetido, rolagem reversa durante carregamento/trim, sequência sem páginas repetidas, capítulo diferente começa na página 1, retomada do mesmo capítulo e rodapé em janela redimensionada/restaurada com `readerContainerized`.
+- Somente depois do aceite funcional do leitor iniciar as melhorias de extensões aprovadas em `docs/UPSTREAM_017_USER_ACCEPTANCE_2026-12-30.md`. Pesquisa Global continua fora do escopo.
