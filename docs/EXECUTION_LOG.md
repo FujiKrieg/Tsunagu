@@ -187,3 +187,12 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - Após os commits de código, Moku Desktop Validation `52882212701` e Windows Rust Validation `52882212643` foram observados em execução no HEAD `26bda676419dbed066b792e9fc28c7683fe4189d`. Status final ainda pendente neste registro.
 - PR #2 continua draft e não mesclada. Não foi criado Setup nem efetuado teste manual no Windows.
 - Esta etapa não alterou código Tsunagu; a branch Tsunagu recebeu somente o espelho documental deste registro.
+
+
+## Correção de duplicação em inspectGestures após integração do panner (30/12/2026)
+
+- O Moku Desktop Validation run `52882389906`, no HEAD `7beebf2e002ba436e461d7f3d76c00df9ed1e739`, falhou em Svelte/TypeScript. O erro apontado foi a duplicação de duas declarações idênticas de `clampInspectPan` em `src/lib/components/media/manga/lib/inspectGestures.ts`, causada ao incorporar o bloco upstream de `inspectPanRange` e também adicionar manualmente a função de clamp.
+- Removida a segunda declaração duplicada e mantida uma única versão baseada em `inspectPanRange`.
+- Moku fix commit: `c0a071900719ad824cf088d122b15ffcf4f3581c`.
+- Após a correção, a branch Moku PR #2 reportou HEAD `c0a071900719ad824cf088d122b15ffcf4f3581c`, draft/open/not merged/mergeable. No momento desta entrada, ainda não havia um run CI retornado para este SHA; não declarar os checks verdes até consultar os runs do HEAD exato.
+- O código Tsunagu permanece sem alterações funcionais. Nenhum Setup ou teste manual Windows foi feito.
