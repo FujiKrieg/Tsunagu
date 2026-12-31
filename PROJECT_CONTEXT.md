@@ -5845,3 +5845,12 @@ O primeiro CI dessa integração detectou duas declarações `clampInspectPan` i
 ### Resultado do CI da primeira fatia do leitor (30/12/2026)
 
 Moku Desktop Validation `52882624970` no SHA `147748ad7cc90fa05aed3fb130cac4aec478a6e2` concluiu success, incluindo Svelte/TypeScript, traduções, testes unitários e build estático. Em Windows Rust Validation `52882624926`, o passo `Run Windows Rust unit tests` terminou com sucesso; o workflow ainda estava em etapas posteriores de cleanup no último snapshot. Ainda não houve Setup nem validação manual do leitor; não declarar o rollback resolvido.
+
+
+### Port adicional: retenção contínua e persistência de progresso (30/12/2026)
+
+O Long Strip agora acompanha o upstream 0.17 no descarte de capítulos antigos: mantém o capítulo atual e dois anteriores, usa um slot de âncora ainda visível para segurar a posição durante a remoção e reestabelece o índice local da página ativa após o DOM ser reconciliado. Isso reduz o crescimento ilimitado dos slots sem trocar a página sob a linha de leitura.
+
+O mecanismo inline de progresso foi substituído por `ProgressSaver`, com teste unitário e payload compatível com o fork (inclui `completed`). A mudança de capítulo/obra faz flush da posição anterior, as atualizações no mesmo capítulo são coalescidas e uma obra concluída não mantém um offset de retomada obsoleto.
+
+Os pontos acima estão em branch experimental isolada; precisam de Svelte/TS, unit tests, build e testes Windows no HEAD `aaacf803519367fa94edd4881292f799abea93e2` ou posterior. Não há Setup nem teste manual. A regra do usuário de começar capítulos diferentes na página 1 foi preservada; não copiar a regra upstream de começar capítulo anterior na última página.
