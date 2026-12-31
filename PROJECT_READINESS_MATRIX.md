@@ -1127,3 +1127,15 @@ A primeira verificação de Svelte/TypeScript após integrar `inspectPanRange` a
 | Aceite visual / Setup | Não executado | Não gerar Setup até CI final e port coerente; testar Long Strip em sessões longas e transição automática, Single/Double e retomada |
 
 A regra de negócio do usuário — cada capítulo diferente começa na página 1, enquanto reabrir o mesmo capítulo mantém o progresso — continua sendo prioritária sobre a navegação default do upstream.
+
+
+### Gate adicional do leitor — trim, ProgressSaver e zoom/pan (30/12/2026)
+
+| Frente | Implementação | Gate atual |
+|---|---|---|
+| Trim Long Strip | Mantém capítulo atual + dois anteriores; compensa remoção via âncora e atualiza índice ativo | CI atual + teste de sessão 4+ capítulos e progresso sem salto |
+| ProgressSaver | Módulo testável; flush na troca de capítulo/obra; coalesce no mesmo capítulo; completed preservado | CI atual + teste de transições/retomada no Windows |
+| Pan sob CSS zoom | Composição entre transform e CSS zoom adicionada a includeCssZoom; testes puros novos | CI atual + validação visual em Single/Double com zoom, pan e RTL/LTR |
+| CI intermediário | Desktop 52883405741 success antes do ProgressSaver; Desktop 52883718957 falhou só no mock e foi corrigido; Windows runs intermediários cancelados | Revalidar SHA atual 760da68fcb9f949cce0260034e95dc3fdd42d42f |
+
+Não houve Setup nem aceite manual. A regra de iniciar capítulo novo na página 1 continua obrigatória.
