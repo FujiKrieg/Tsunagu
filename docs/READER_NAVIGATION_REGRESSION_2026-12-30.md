@@ -135,3 +135,12 @@ CI está verde; a regressão continua aberta até a reprodução/validação vis
 Upstream Moku 0.17.0 `PageView.svelte` executa `stripChunks = stripChunks.slice(drop)` e `strip.notifyScrollCenter(rebasedIndex)` dentro do callback síncrono de `holdInPlace`. No fork, a remoção era síncrona, mas a reindexação de `lastCenterIdx`, `lastTrackedPage/Chapter` e notificação ocorriam em `.then()` depois do `tick()` interno de `holdInPlace`. O fork, portanto, podia reaplicar um centro capturado anteriormente depois que a lista visual já havia mudado.
 
 Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` move o rebase e notificação para o callback síncrono e pré-calcula a página retida na lista antiga. Isso alinha a sequência com upstream sem remover identidade e proteção do fork. É hipótese plausível para a regressão, não causa raiz provada. Testar no Windows auto-append com 4+ capítulos, trim e rolagem manual durante as mudanças; validar progress/save e sequência monotônica.
+
+
+### Resultado da CI da mudança de trim (31/12/2026)
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
+- [Desktop Validation run 52922514808](https://github.com/mYagoSec/Moku/actions/runs/52922514808): success — 618/618 testes; diagnósticos Svelte/TypeScript sem erros (41 warnings); tradução e build de produção passaram.
+- [Windows Rust Validation run 52922514773](https://github.com/mYagoSec/Moku/actions/runs/52922514773): success — 13 testes passaram, zero falhas.
+
+A regressão segue aberta até a validação visual/funcional no Windows; sem Setup novo.

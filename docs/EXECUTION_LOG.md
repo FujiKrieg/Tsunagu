@@ -427,3 +427,11 @@ Blob novo `378aded12094bde1bebb578644525edd370bef53`; tree `f893f0a29199ffb3ac82
 - CI ainda não tinha criado runs para o novo SHA no momento do commit; consultar Actions depois.
 - O patch depende de CI e de teste manual no Windows: 4+ capítulos, auto-append, trim repetido, scroll para trás/frente durante mudanças, capítulo atual/progresso, retomada e barra inferior em janela redimensionada.
 - Nenhum Setup novo foi produzido; nenhum merge, alteração upstream, main, branch estável, banco, backup ou dado local.
+
+
+## Resultado da CI da correção de ordem do trim — 31/12/2026
+
+- Moku Desktop Validation run `52922514808`, commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`, job `163845786383`: success. Svelte/TypeScript: 0 erros e 41 warnings; checks de tradução passaram; unit tests `618` / `618` passaram; production frontend build passou.
+- Windows Rust Validation run `52922514773`, mesmo SHA, job `163845786647`: success; `13 passed; 0 failed`.
+- O patch de trim foi submetido a CI por PR; os dois workflows completaram com sucesso no SHA exato. Não houve novo teste local, visual ou funcional do usuário.
+- Nenhum Setup novo foi gerado; o rollback permanece aberto até teste Windows no Long Strip com append/trim, navegação manual e retomada. A responsividade da barra inferior também depende de validação visual.

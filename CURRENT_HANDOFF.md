@@ -2710,3 +2710,12 @@ Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` ([diff](https://github.co
 - preserva as proteções/identidade local do fork.
 
 O commit altera somente `src/lib/components/media/manga/PageView.svelte`. Aguarda CI. A aceitação funcional real no Windows permanece pendente; não gerar Setup ainda.
+
+
+### CI da correção do trim — resultado em 31/12/2026
+
+No commit de código Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
+- [Desktop Validation run 52922514808](https://github.com/mYagoSec/Moku/actions/runs/52922514808): success; Svelte/TypeScript sem erros (41 warnings), traduções, 618/618 testes e build frontend de produção.
+- [Windows Rust Validation run 52922514773](https://github.com/mYagoSec/Moku/actions/runs/52922514773): success; 13/13 testes, zero falhas.
+
+CI verde não prova correção visual do rollback. Sem Setup novo e sem teste manual Windows; aguarda validação do Long Strip com append/trim e barra em janela não maximizada.

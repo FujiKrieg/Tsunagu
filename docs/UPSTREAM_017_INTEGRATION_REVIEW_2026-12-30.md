@@ -177,3 +177,12 @@ Revisão do upstream `PageView.svelte` (SHA `6f758488e7a35f3d4c73833fbff3936e0e3
 - fork fazia o rebase de `lastCenterIdx`, `lastTrackedPage/Chapter` e a notificação somente no `.then()` após o DOM `tick()`.
 
 Commit experimental Moku `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51` move a atualização lógica para o callback síncrono e guarda previamente a página que permanecerá, preservando `stripRootChapterId` e metadados por capítulo. Isto aproxima a ordem efetiva do upstream e evita restaurar um índice obsoleto após o DOM tick. A relação com o rollback reportado ainda depende de teste funcional; sem causa raiz confirmada, sem Setup novo e sem merge.
+
+
+### CI da paridade temporal do trim — 31/12/2026
+
+Moku commit `ccfcffd8e99c02c3f78c305769f20bf19fd1aa51`:
+- Desktop Validation run `52922514808`: success; 618/618 testes, zero erros Svelte/TypeScript (41 warnings), checks de tradução e build frontend concluídos.
+- Windows Rust Validation run `52922514773`: success; 13/13 testes, zero falhas.
+
+CI confirma compilação/testes automatizados; teste visual/funcional do rollback e da barra inferior no Windows continua pendente. Não gerar Setup ou fazer merge até aceite.
