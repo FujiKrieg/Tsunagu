@@ -227,3 +227,30 @@ Não crie automaticamente um arquivo separado `ACTIVE_WORK.md` ou `TODO_NOW.md` 
 - HEAD de código/documentação atual: `aaacf803519367fa94edd4881292f799abea93e2`; ainda requer nova validação completa no HEAD exato.
 - PR #2 continua draft, aberta e não mesclada. Não foi gerado Setup, nem feito teste visual no Windows. O rollback continua sem aceite funcional.
 - Tsunagu recebeu somente espelho documental; nenhuma alteração funcional/backend foi feita.
+
+
+## Continuação — retenção, ProgressSaver e compatibilidade CSS zoom (30/12/2026)
+
+**Retenção Long Strip**
+- Commit Moku `61dbb338d52faaff62dd111c78770d9fbcfdab50`: portado o mecanismo upstream de manter o capítulo atual e dois anteriores no DOM.
+- Commit Moku `9513ca906049e77cc457a18a3bcfffa434e6b19c`: após a reconciliação do DOM, o índice ativo de leitura é preservado e a janela de carregamento do filho é atualizada. O corte usa `LongstripViewer.holdInPlace()` e um slot-âncora ainda visível para não deslocar a leitura.
+
+**ProgressSaver**
+- Commits Moku `4a3deb640f8f88921da8584e96f1b622cd8c27f2` e `6f819043287b91c3067878e0d49050cf523f344a`: módulo de fila de progresso e testes unitários.
+- Commit Moku `ac542d8cf6c2cad649ebb248b49601b39b35bbd3`: MangaReader usa ProgressSaver, faz flush na mudança de capítulo/obra, mantém o flag `completed` e descarta a posição de retomada quando o capítulo já foi marcado como concluído.
+- Commit Moku `aaacf803519367fa94edd4881292f799abea93e2`: removido import direto do adaptador que deixou de ser usado.
+
+**Correção do modelo de zoom para pan**
+- Commit Moku `cced095d1f671ef5f7cd84d92acbe245d19e83ff`: `readerZoomLayout.ts` agora inclui um helper puro para compor transform e CSS zoom.
+- Commit Moku `b654dd8604f61d8ef916bc97f7870ca49cece7fe`: o cálculo de geometria do pan em `inspectGestures.ts` passa a considerar `getComputedStyle(.inspect-wrap).zoom`, compondo escala e translação com o transform efetivamente desenhado. Isso é necessário porque Single/Double do fork usam CSS `zoom`, ao contrário do `transform: scale()` do upstream.
+- Commit Moku `706dd3d05f22d8511f46ec12d1154cd8b5f77381`: testes unitários da composição CSS zoom/transform.
+- CI Desktop run `52883718957` no SHA `9ba0f941d3f2047b1a9d8c2632cf7ec4b09b7edb` falhou em Svelte/TypeScript somente nos mocks do ProgressSaver: os testes retornavam `Promise<void>`, enquanto o callback de produção estava tipado com `Promise<ReadingProgress>`. O tipo de injeção do módulo foi corrigido para `Promise<unknown>` sem relaxar o tipo do payload.
+- Commit Moku `760da68fcb9f949cce0260034e95dc3fdd42d42f`: correção do tipo de retorno do adaptador de teste.
+
+**Histórico de CI nesta continuação**
+- Desktop run `52883405741` no SHA `9513ca906049e77cc457a18a3bcfffa434e6b19c`: success (código de retenção Long Strip; anterior ao ProgressSaver).
+- Windows Rust run `52883405681` no mesmo SHA: cancelled após novo commit.
+- Desktop run `52883718957` no SHA `9ba0f941d3f2047b1a9d8c2632cf7ec4b09b7edb`: failure pelos cinco erros de retorno do mock descritos acima.
+- Windows Rust run `52883718946` nesse SHA: cancelled.
+- HEAD atual com correção do ProgressSaver e CSS zoom: `760da68fcb9f949cce0260034e95dc3fdd42d42f`. CI completo nesse SHA ainda pendente; consultar antes de declarar verde.
+- Nenhum Setup ou teste manual no Windows foi feito. PR #2 continua draft e não mesclada. Tsunagu recebeu somente este espelho documental; código backend não foi alterado.
